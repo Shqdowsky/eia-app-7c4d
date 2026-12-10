@@ -8685,3 +8685,502 @@ I wrote the Phase 0 README to the root `README.md`. The old one was a single tit
 - This README describes Phase 0 only. Each phase branch will have it rewritten with that phase's tasks, and I'll do that when the phase's tasks are written.
 - Phase 7 needs a real project README (architecture, how to run, test account). Do you want the "how to run locally" steps added now, or kept until then?
 
+### [2026-12-10T19:38:01.593Z] user
+
+<ide_selection>The user selected the lines 33 to 33 from c:\Users\user\Desktop\eneba\build\package\Dockerfile:
+EX
+
+This may or may not be related to the current task.</ide_selection>
+
+App is deployed and live on https://eia-app-7c4d.onrender.com/. I changed my mind to deploy it on paid heroku host and decided use neon+render instead
+
+### [2026-12-10T19:38:14.020Z] assistant
+
+**tool_use: Bash**
+
+```
+command: curl -sS -m 90 -w '\nHTTP %{http_code} in %{time_total}s\n' https://eia-app-7c4d.onrender.com/healthz; curl -sS -m 30 -o /dev/null -w 'home HTTP %{http_code} %{content_type}\n' https://eia-app-7c4d.onrender.com/; curl -sS -m 30 -w '\nHTTP %{http_code}\n' https://eia-app-7c4d.onrender.com/api/nope; curl -sS -m 30 -o /dev/null -w 'spa route HTTP %{http_code} %{content_type}\n' https://eia-app-7c4d.onrender.com/does-not-exist
+description: Check the live Render deployment endpoints
+timeout: 200000
+```
+
+### [2026-12-10T19:38:22.100Z] tool
+
+**tool_result**
+
+```
+{"status":"ok","db":"ok"}
+
+HTTP 200 in 0.798483s
+home HTTP 200 text/html; charset=utf-8
+{"error":{"code":"not_found","message":"resource not found"}}
+
+HTTP 404
+spa route HTTP 200 text/html; charset=utf-8
+```
+
+### [2026-12-10T19:38:31.021Z] assistant
+
+The Phase 0 goal is met on the live site. I sent four read-only GET requests to https://eia-app-7c4d.onrender.com/:
+
+| Request | Result |
+|---|---|
+| `/healthz` | 200 `{"status":"ok","db":"ok"}`, 0.8 s, so Neon is connected |
+| `/` | 200 HTML |
+| `/api/nope` | 404 JSON in the error shape |
+| `/does-not-exist` | 200 HTML, so the SPA fallback works |
+
+I didn't open the page in a browser, so the "API: ok" footer is unchecked.
+
+Render plus Neon is a good fit. The free tier matches the assignment's "free-tier" wording, and it removes my D10 note about that mismatch. The Dockerfile works on Render unchanged, since the server reads `PORT`.
+
+**Risks the move brings**
+1. **Neon pooled connections.** If `DATABASE_URL` uses the `-pooler` host, which is PgBouncer in transaction mode, pgx's prepared statements can fail with "prepared statement does not exist". Goose's locks can fail too. Use the direct connection string. Alternatively, switch pgx to simple protocol for the pooled host. This only shows up in Phase 1, when real queries arrive, so decide now.
+2. **Cold starts.**
+   - Neon suspends an idle database, and Render's free tier sleeps the web service. The first request after idle can be slow.
+   - Our `/healthz` allows 2 s for the database ping and returns 503 beyond that. A cold Neon wake-up may exceed it. That would show "API: unavailable" once after idle. I'd raise the timeout to about 5 s.
+   - This undoes the "no cold starts" reason for choosing Heroku. D10 should say so.
+3. **WebSocket and live sync (Phase 6).** Render supports WebSockets, but a sleeping service has no open sockets. The plan's refetch-on-reconnect already covers it. Neon `LISTEN/NOTIFY` doesn't work through the pooler, which only matters if we scale out.
+4. **Heroku leftovers.** `heroku.yml` is now dead. The plan's §2, §8 and §9 say Heroku. The owner-only checklist should now be: Render service, Neon database, auto-deploy after CI passes.
+
+**Files I'd update**
+- `DECISIONS.md`: replace D10 with Render plus Neon and the cold-start trade-off. Add the Eneba branding decision, the QA skipped for Phase 0, and the other Phase 0 items.
+- `dev.docs/api.md`: `/healthz` marked `built`.
+- `docs/phase-notes/phase-0-foundation.md`, `ai-logs/timeline.md`.
+- `.env.example`, with placeholders only, and a Neon note about the direct versus pooled URL.
+- `.claude/agents/backend-developer.md`: your comment rule.
+- `README.md`: the B0.6 row.
+
+**Your call**
+- Delete `heroku.yml`.
+- Raise the health ping timeout to about 5 s (a small backend task for Phase 1).
+- Update `PROJECT_PLAN.md`: the Heroku wording, and the `app/` layout still open from earlier.
+
+Should I write the six files, and do you want `heroku.yml` removed and the plan updated too?
+
+### [2026-12-10T19:43:20.883Z] user
+
+yes, write them and delete heroku.yml, however do not write .env.example I created real .env file instead, just in discussion of the next phases tell me which new env dependencies will be needed and I will add them to .env file
+
+### [2026-12-10T19:43:44.696Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+```
+
+### [2026-12-10T19:43:44.749Z] tool
+
+**tool_result**
+
+```
+1	# eia-app-7c4d: Phase 0, Foundation
+2	
+3	Branch `feature/phase-0-foundation`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Phase 0 builds the base that every later phase sits on: a running server, an app shell, and a deployable container. There are no store features yet.
+4	
+5	**Goal:** the live URL shows the app shell, and the footer calls `/healthz` and shows "API: ok".
+6	
+7	## What was set up
+8	
+9	- **Backend** (`app/backend`, Go): config from environment variables (plus `.env` in development), structured logging, a PostgreSQL pool, embedded migrations that run at start (the first one enables `pg_trgm`), a chi router, `GET /healthz` (pings the database, 503 if it fails), JSON errors, panic recovery, graceful shutdown, and static serving of the built frontend with a fallback to `index.html`.
+10	- **Frontend** (`app/frontend`, React + TypeScript): Vite, Tailwind CSS v4, ESLint, Vitest. A layout shell with header, footer, home placeholder and 404 page. Redux Toolkit with RTK Query. The footer shows the API status from `/healthz`.
+11	- **Shared** (`app/shared`): `constants.json` (WebSocket event names, auth cookie name) with a Go test that fails if the Go constants drift from it, and the design tokens in `styles/tokens.css`.
+12	- **Deployment:** `build/package/Dockerfile` (builds frontend and backend into one image) and `heroku.yml`.
+13	- **Docs and contract:** `api/openapi.yaml`, `dev.docs/` (API summary and agent tasks), `docs/design-notes.md`, `DECISIONS.md`, and `status/` (what each agent reports).
+14	
+15	## Tasks
+16	
+17	Task details are in `dev.docs/`. Results are in `status/`.
+18	
+19	### Backend ([task-backend.md](dev.docs/task-backend.md))
+20	
+21	| Task | What | Status |
+22	|---|---|---|
+23	| B0.1 | Go module, skeleton, config, logger | done |
+24	| B0.2 | Database connection and embedded migrations | done |
+25	| B0.3 | Router, `/healthz`, helpers, middleware, graceful shutdown | done |
+26	| B0.4 | Static files with SPA fallback | done |
+27	| B0.5 | Shared constants and drift test | done |
+28	| B0.6 | Dockerfile, `heroku.yml`, `.env.example` | done (`.env.example` still missing; Docker image not built) |
+29	
+30	### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+31	
+32	| Task | What | Status |
+33	|---|---|---|
+34	| F0.1 | Project scaffold (Vite, React, TS, Tailwind, tests, dev proxy) | done |
+35	| F0.2 | Design tokens and design notes | done |
+36	| F0.3 | Router and layout shell | done |
+37	| F0.4 | Redux store, RTK Query and health status in the footer | done |
+38	
+39	### Tester ([task-tester.md](dev.docs/task-tester.md))
+40	
+41	Not run in this phase. The behavior was checked by hand.
+42
+```
+
+### [2026-12-10T19:43:44.861Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\ai-logs\timeline.md
+```
+
+### [2026-12-10T19:43:44.931Z] tool
+
+**tool_result**
+
+```
+1	# Timeline
+2	
+3	One line per task. Label tasks `Task #N -> agent` so they match the logs.
+4	
+5	| Time | Task | Agent | Description | Outcome |
+6	|---|---|---|---|---|
+7	| 2026-12-09 | Task #0 | team-lead | Agent setup, logging, skills, Phase 0 discussion and briefs (`api/openapi.yaml`, `dev.docs/*`, `DECISIONS.md`) | done |
+8
+```
+
+### [2026-12-10T19:43:49.399Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string:
+| D10 | 0 | Heroku (paid, container stack) instead of a free-tier host | No cold starts. The same container also runs on free hosts. This differs from the assignment's "free-tier" wording. |
+| D11 | 0 | Generated seed data and placeholder images instead of real catalog data | No scraped assets; nothing copied from Eneba. |
+new_string:
+| D10 | 0 | ~~Heroku (paid, container stack) instead of a free-tier host~~ Superseded by D25 | It was chosen to avoid cold starts. The owner moved to a free tier. |
+| D11 | 0 | Generated seed data and placeholder images instead of real catalog data | No scraped catalog data. Eneba's brand assets are the exception: see D26. |
+```
+
+### [2026-12-10T19:43:51.500Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string:
+| D22 | 0 | Placeholder brand `eia-app-7c4d` (the repository name), not Eneba's name or logo | The app is Eneba-style, not an imitation of the real site. The name can be changed in one place later. |
+| D23 | 0 | Design tokens are extracted from eneba.com; fonts, images, logos and text are not copied | Tokens (colors, sizes, spacing) are style values, not assets. If the site blocks automation the owner supplies screenshots. |
+new_string:
+| D22 | 0 | ~~Placeholder brand `eia-app-7c4d`, not Eneba's name or logo~~ Superseded by D26 | The repository name is still `eia-app-7c4d`. |
+| D23 | 0 | Design tokens are extracted from eneba.com (colors, sizes, spacing). The "no fonts, images, logos or text" part is superseded by D26 and D27 | eneba.com did not block automation, so no manual screenshots were needed. |
+```
+
+### [2026-12-10T19:43:59.714Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string:
+| D24 | 0 | YAML files (OpenAPI, CI) are indented with spaces, not tabs | YAML does not allow tabs for indentation. All other code uses tabs. |
+
+new_string:
+| D24 | 0 | YAML files (OpenAPI, CI) are indented with spaces, not tabs | YAML does not allow tabs for indentation. All other code uses tabs. |
+| D25 | 0 | Hosting on Render (Docker web service) with Neon PostgreSQL, both on free tiers. `heroku.yml` is deleted | The owner decided against paid Heroku. This matches the assignment's "free-tier" wording. Trade-off: cold starts, because Render sleeps idle services and Neon suspends idle databases. `/healthz` allows 2 s for the database ping, so the first request after idle can return 503; the timeout may need to be raised. Use Neon's direct connection string, not the `-pooler` one: pgx prepared statements and goose locks do not work with transaction pooling. |
+| D26 | 0 | The app uses Eneba's name, logo, favicon, touch icon, and the 404 page's text and artwork. The footer says it is a demo, not the real Eneba | Owner's request, so the demo looks like the real site. Risk accepted by the owner: a public site using a third party's trademark and artwork. Supersedes D22 and the "nothing copied" parts of D11 and D23. |
+| D27 | 0 | The Metropolis font is bundled with the app through `@fontsource/metropolis` (weights 400, 600, 700, 800) | Owner's request; matches Eneba's typography. Replaces the "do not download fonts" rule of F0.2. |
+| D28 | 0 | The Tailwind spacing step is 5 px, not 4 px | Eneba works on a 5 px rhythm; this makes Tailwind classes match its measurements. |
+| D29 | 0 | Frontend dependencies pinned below the newest: React Router 7, jsdom 29, TypeScript 6 | Router 8 and jsdom 31 need Node 22.22 or later (local Node is 22.18), and typescript-eslint does not support TypeScript 7. |
+| D30 | 0 | Phase 0 QA tasks T0.1 (health integration test), T0.2 (CI) and T0.3 (Playwright smoke) were not run. The owner checked the phase by hand | Phase 0 has almost no logic. Consequence: there is no CI yet, so no required checks and no "deploy after CI passes". T0.2 should be done early in Phase 1. |
+| D31 | 0 | Code gets few comments: only where the main idea of an implementation is not obvious, otherwise none | Owner's rule for the agents. Replaces the plan's "short comments where Go differs from JS". |
+| D32 | 0 | The backend has an extra package `internal/platform/server` (router, server, shutdown), and migrations use goose `NewProvider` instead of the global `goose.Up` | It keeps `main.go` tiny and lets the router be tested; the provider has no global state. |
+| D33 | 0 | `.env.example` is not committed; the owner keeps a real git-ignored `.env`. New variables are listed in each phase discussion | The owner prefers one real file. The Dockerfile and `heroku.yml` need no example file. |
+| D34 | 0 | A missing `/assets/*` file returns a JSON 404 instead of `index.html`; paths with `..` or a backslash return 404; non-GET/HEAD requests to static paths return 405 | Stops a broken asset link from silently serving HTML as JavaScript or CSS. |
+| D35 | 0 | Known limit: the `fg-muted` color on the `surface` color is 3.7:1, below 4.5:1 for small text | Use `fg-secondary` on `surface`. To be fixed in the Phase 7 accessibility pass. |
+
+```
+
+### [2026-12-10T19:44:00.438Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string:
+- Phase: 0
+- Status: planned
+new_string:
+- Phase: 0
+- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+```
+
+### [2026-12-10T19:44:02.029Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\ai-logs\timeline.md
+old_string:
+`DECISIONS.md`) | done |
+
+new_string:
+`DECISIONS.md`) | done |
+| 2026-12-09 | Task #1 | backend-developer | Phase 0 backend, B0.1–B0.6 | done (`.env.example` not committed, D33) |
+| 2026-12-10 | Task #2 | frontend-developer | Phase 0 frontend, F0.1–F0.4, plus three owner requests (Eneba branding, Metropolis font, 404 page) | done |
+| 2026-12-10 | Task #3 | team-lead | Phase 0 review, live-site check, `DECISIONS.md` D25–D35, handoff note | done |
+
+```
+
+### [2026-12-10T19:44:03.634Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\.claude\agents\backend-developer.md
+old_string: - **Readable over clever.** The owner knows JS/TS and just learned Go. Use simple idiomatic Go, no heavy abstractions, and add short comments where Go differs from what a JS developer expects (error returns, pointers, interfaces, goroutines, `defer`, `context`).
+new_string:
+- **Readable over clever.** The owner knows JS/TS and just learned Go. Use simple idiomatic Go and no heavy abstractions.
+- **Few comments.** Comment only where the main idea of an implementation is not clear from the code, or where the logic is confusing or complicated. Never comment the whole flow. No comment is better than an obvious one.
+```
+
+### [2026-12-10T19:44:04.403Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\.claude\agents\backend-developer.md
+old_string: write tests for new code and keep the short comments where Go differs from JS.
+new_string: write tests for new code and keep comments to the few that explain the main idea.
+```
+
+### [2026-12-10T19:44:05.395Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\README.md
+old_string: - **Deployment:** `build/package/Dockerfile` (builds frontend and backend into one image) and `heroku.yml`.
+new_string: - **Deployment:** `build/package/Dockerfile` (builds frontend and backend into one image). Live on Render with a Neon PostgreSQL database: https://eia-app-7c4d.onrender.com/
+```
+
+### [2026-12-10T19:44:06.710Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\README.md
+old_string: | B0.6 | Dockerfile, `heroku.yml`, `.env.example` | done (`.env.example` still missing; Docker image not built) |
+new_string: | B0.6 | Dockerfile, `heroku.yml`, `.env.example` | done, with changes: the image builds and runs on Render, `heroku.yml` was removed (Render replaces Heroku), and `.env.example` was replaced by a local `.env` |
+```
+
+### [2026-12-10T19:44:17.395Z] assistant
+
+**tool_use: Write**
+
+````
+file_path: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-0-foundation.md
+content:
+# Phase 0: Foundation: handoff note
+
+Branch `feature/phase-0-foundation`. Written by the team-lead on 2026-12-10.
+
+## Goal
+
+The live URL shows the app shell, and the frontend successfully calls the live `/healthz`.
+
+## What changed
+
+- **Backend** (`app/backend`): Go module, config from environment variables (plus `.env` in development), `slog` logging, pgx pool, embedded goose migrations run at start (`0001` enables `pg_trgm`), chi router, `GET /healthz` (database ping, 503 on failure), JSON error and panic handling, graceful shutdown, static serving of the built frontend with SPA fallback, shared constants with a drift test.
+- **Frontend** (`app/frontend`): Vite, React, strict TypeScript, Tailwind v4, ESLint, Vitest. Router, layout shell (header, footer, home placeholder, 404 page), Redux Toolkit with RTK Query, "API: ok" status in the footer. Design tokens in `app/shared/styles/tokens.css` and `docs/design-notes.md`.
+- **Deployment:** `build/package/Dockerfile`. Live on Render with Neon PostgreSQL. `heroku.yml` was removed.
+- **Docs:** `api/openapi.yaml`, `dev.docs/`, `DECISIONS.md` (D1–D35), `status/`, `README.md`.
+
+Commits so far: `b70a184` (backend), `b1ee222` (frontend). This note and the documentation updates are not committed yet.
+
+## Acceptance criteria
+
+| Criterion | Status |
+|---|---|
+| The live URL shows the app shell | Met. https://eia-app-7c4d.onrender.com/ returns the page. |
+| The frontend calls the live `/healthz` | Met by hand. `GET /healthz` returns `{"status":"ok","db":"ok"}` (checked 2026-12-10, 0.8 s). The "API: ok" footer text was not checked in a browser by the team-lead. |
+| Unknown `/api/*` returns a JSON 404 | Met. Checked on the live site. |
+| Unknown client route returns the SPA page | Met. Checked on the live site. |
+| CI pipeline (Phase 0 QA) | **Not met.** T0.2 was not run (D30). |
+
+## Test results
+
+As reported by the agents; the team-lead did not rerun them.
+
+- Backend: `go vet`, `go build ./...` and `go test -count=1 ./...` pass; `gofmt` clean. `TestMigrate` skips without `TEST_DATABASE_URL`, so run it once against a real database to cover it.
+- Frontend: lint, typecheck, 8 tests and the build pass. Checked in a browser at 1440 px and 390 px.
+- QA tester: not run. T0.1 (health integration test), T0.2 (CI) and T0.3 (Playwright smoke) are open.
+
+## Changes from the plan
+
+- Code lives under `app/` (D3, D4).
+- Render and Neon instead of Heroku (D25).
+- Eneba's name, logo, favicon and 404 page text and artwork are used; Metropolis font is bundled (D26, D27).
+- Few code comments (D31). No committed `.env.example` (D33).
+
+## Open items for Phase 1
+
+1. Run T0.2 (CI) first, so required checks and "deploy after CI passes" can be set up.
+2. Raise the `/healthz` database ping timeout from 2 s to about 5 s, because a suspended Neon database can take longer to wake up (D25).
+3. Use Neon's direct connection string, not the pooled one (D25).
+4. Run `TestMigrate` once with `TEST_DATABASE_URL` set.
+5. Accessibility: `fg-muted` on `surface` is 3.7:1 (D35).
+
+## Suggested commit message
+
+```
+Phase 0: documentation, handoff note and hosting change
+
+Record the move from Heroku to Render + Neon, remove heroku.yml,
+add decisions D25-D35, the Phase 0 README and handoff note, and
+the few-comments rule for the backend agent.
+```
+
+## Draft PR description
+
+**Phase 0: Foundation** (`feature/phase-0-foundation` into `development`)
+
+Sets up the base for all later phases: a Go API (config, logging, PostgreSQL with embedded migrations, `/healthz`, static serving with SPA fallback), a React + Tailwind app shell with RTK Query and a live API status in the footer, shared constants and design tokens, and a Docker image.
+
+Live: https://eia-app-7c4d.onrender.com/ (Render + Neon). `/healthz` returns `{"status":"ok","db":"ok"}`.
+
+Not done: QA tasks T0.1–T0.3 (including CI); the owner checked the phase by hand. See `DECISIONS.md` D25–D35 and `docs/phase-notes/phase-0-foundation.md` for changes from the plan and open items.
+
+````
+
+### [2026-12-10T19:44:18.066Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: Remove-Item -LiteralPath 'c:\Users\user\Desktop\eneba\heroku.yml' -Confirm:$false; Test-Path 'c:\Users\user\Desktop\eneba\heroku.yml'
+description: Delete heroku.yml
+```
+
+### [2026-12-10T19:44:18.987Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\DECISIONS.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T19:44:19.850Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\DECISIONS.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T19:44:20.004Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\DECISIONS.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T19:44:20.112Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T19:44:20.179Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\ai-logs\timeline.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T19:44:20.254Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\.claude\agents\backend-developer.md has been updated successfully.
+```
+
+### [2026-12-10T19:44:20.361Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\.claude\agents\backend-developer.md has been updated successfully.
+```
+
+### [2026-12-10T19:44:21.175Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T19:44:22.035Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T19:44:22.939Z] tool
+
+**tool_result**
+
+```
+File created successfully at: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-0-foundation.md (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T19:44:27.774Z] tool
+
+**tool_result**
+
+```
+False
+```
+
+### [2026-12-10T19:44:36.452Z] assistant
+
+Done: I wrote the documentation updates and deleted `heroku.yml`. I didn't write `.env.example`, and I ran no builds or tests.
+
+**What I did and why**
+- **`DECISIONS.md`:**
+  - D10 is struck through and points to the new D25: Render plus Neon on free tiers. D25 also records the cold-start trade-off and the rule to use Neon's direct connection string, not the pooled one.
+  - D22 is superseded, and D11 and D23 are corrected.
+  - New entries D26–D35 cover: the Eneba branding, the bundled Metropolis font, the 5 px spacing step, the pinned dependency versions, the skipped QA, the few-comments rule, the extra `server` package, no `.env.example`, the asset 404 behavior, and the 3.7:1 contrast limit.
+- **`docs/phase-notes/phase-0-foundation.md`:** a new handoff note with the changes, an acceptance table, test results as the agents reported them, the open items for Phase 1, a suggested commit message and a draft PR description. The criteria I checked on the live site are marked met. The CI criterion is marked not met.
+- **`dev.docs/api.md`:** `/healthz` is now `built`, checked by hand and not yet by QA.
+- **`ai-logs/timeline.md`:** three lines for the backend, frontend and team-lead runs.
+- **`.claude/agents/backend-developer.md`:** replaced the "explain Go-specific details in comments" rule with your few-comments rule, in two places.
+- **`README.md`:** the Deployment bullet now has the live URL, and the B0.6 row says the Heroku and `.env.example` parts changed.
+- **Deleted:** `heroku.yml`. Git will show it as removed.
+
+**Stale Heroku mentions I left**
+- `PROJECT_PLAN.md`.
+- The Heroku wording in `dev.docs/task-backend.md` (B0.6).
+- A comment in the Dockerfile ("Heroku sets it").
+
+All three are outside the files I was asked to change, and none affects the app. Say if you want any updated.
+
+**Environment variables.** From now on, each phase discussion will include a "new variables for `.env`" section. Phase 1 has none, and the next one that does is Phase 5's `JWT_SECRET`. The agents also know that `.env.example` isn't committed.
+
+**Next steps for you**
+- Commit these changes. The handoff note has a suggested message.
+- Phase 1 should start by running T0.2 (CI), because the ping-timeout and pooled-connection items in the note are queued for it.
+
+I haven't reviewed the code with `/ponytail:ponytail-review`. Is the Phase 1 discussion next?
+

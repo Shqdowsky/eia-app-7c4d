@@ -2254,3 +2254,198 @@ I wrote the Phase 0 README to the root `README.md`. The old one was a single tit
 - This README describes Phase 0 only. Each phase branch will have it rewritten with that phase's tasks, and I'll do that when the phase's tasks are written.
 - Phase 7 needs a real project README (architecture, how to run, test account). Do you want the "how to run locally" steps added now, or kept until then?
 
+### [2026-12-10T19:38:01.593Z] user
+
+<ide_selection>The user selected the lines 33 to 33 from c:\Users\user\Desktop\eneba\build\package\Dockerfile:
+EX
+
+This may or may not be related to the current task.</ide_selection>
+
+App is deployed and live on https://eia-app-7c4d.onrender.com/. I changed my mind to deploy it on paid heroku host and decided use neon+render instead
+
+### [2026-12-10T19:38:14.020Z] assistant
+
+[Bash: curl -sS -m 90 -w '\nHTTP %{http_code} in %{time_total}s\n' https://eia-app-7c4d.onrender.com/healthz; curl -sS -m 30...]
+
+### [2026-12-10T19:38:22.100Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:38:31.021Z] assistant
+
+The Phase 0 goal is met on the live site. I sent four read-only GET requests to https://eia-app-7c4d.onrender.com/:
+
+| Request | Result |
+|---|---|
+| `/healthz` | 200 `{"status":"ok","db":"ok"}`, 0.8 s, so Neon is connected |
+| `/` | 200 HTML |
+| `/api/nope` | 404 JSON in the error shape |
+| `/does-not-exist` | 200 HTML, so the SPA fallback works |
+
+I didn't open the page in a browser, so the "API: ok" footer is unchecked.
+
+Render plus Neon is a good fit. The free tier matches the assignment's "free-tier" wording, and it removes my D10 note about that mismatch. The Dockerfile works on Render unchanged, since the server reads `PORT`.
+
+**Risks the move brings**
+1. **Neon pooled connections.** If `DATABASE_URL` uses the `-pooler` host, which is PgBouncer in transaction mode, pgx's prepared statements can fail with "prepared statement does not exist". Goose's locks can fail too. Use the direct connection string. Alternatively, switch pgx to simple protocol for the pooled host. This only shows up in Phase 1, when real queries arrive, so decide now.
+2. **Cold starts.**
+   - Neon suspends an idle database, and Render's free tier sleeps the web service. The first request after idle can be slow.
+   - Our `/healthz` allows 2 s for the database ping and returns 503 beyond that. A cold Neon wake-up may exceed it. That would show "API: unavailable" once after idle. I'd raise the timeout to about 5 s.
+   - This undoes the "no cold starts" reason for choosing Heroku. D10 should say so.
+3. **WebSocket and live sync (Phase 6).** Render supports WebSockets, but a sleeping service has no open sockets. The plan's refetch-on-reconnect already covers it. Neon `LISTEN/NOTIFY` doesn't work through the pooler, which only matters if we scale out.
+4. **Heroku leftovers.** `heroku.yml` is now dead. The plan's §2, §8 and §9 say Heroku. The owner-only checklist should now be: Render service, Neon database, auto-deploy after CI passes.
+
+**Files I'd update**
+- `DECISIONS.md`: replace D10 with Render plus Neon and the cold-start trade-off. Add the Eneba branding decision, the QA skipped for Phase 0, and the other Phase 0 items.
+- `dev.docs/api.md`: `/healthz` marked `built`.
+- `docs/phase-notes/phase-0-foundation.md`, `ai-logs/timeline.md`.
+- `.env.example`, with placeholders only, and a Neon note about the direct versus pooled URL.
+- `.claude/agents/backend-developer.md`: your comment rule.
+- `README.md`: the B0.6 row.
+
+**Your call**
+- Delete `heroku.yml`.
+- Raise the health ping timeout to about 5 s (a small backend task for Phase 1).
+- Update `PROJECT_PLAN.md`: the Heroku wording, and the `app/` layout still open from earlier.
+
+Should I write the six files, and do you want `heroku.yml` removed and the plan updated too?
+
+### [2026-12-10T19:43:20.883Z] user
+
+yes, write them and delete heroku.yml, however do not write .env.example I created real .env file instead, just in discussion of the next phases tell me which new env dependencies will be needed and I will add them to .env file
+
+### [2026-12-10T19:43:44.696Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-10T19:43:44.749Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:43:44.861Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\ai-logs\timeline.md]
+
+### [2026-12-10T19:43:44.931Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:43:49.399Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\DECISIONS.md]
+
+### [2026-12-10T19:43:51.500Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\DECISIONS.md]
+
+### [2026-12-10T19:43:59.714Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\DECISIONS.md]
+
+### [2026-12-10T19:44:00.438Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-10T19:44:02.029Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\ai-logs\timeline.md]
+
+### [2026-12-10T19:44:03.634Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\.claude\agents\backend-developer.md]
+
+### [2026-12-10T19:44:04.403Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\.claude\agents\backend-developer.md]
+
+### [2026-12-10T19:44:05.395Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-10T19:44:06.710Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-10T19:44:17.395Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-0-foundation.md]
+
+### [2026-12-10T19:44:18.066Z] assistant
+
+[PowerShell: Remove-Item -LiteralPath 'c:\Users\user\Desktop\eneba\heroku.yml' -Confirm:$false; Test-Path 'c:\Users\user\Desktop\e...]
+
+### [2026-12-10T19:44:18.987Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:19.850Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:20.004Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:20.112Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:20.179Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:20.254Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:20.361Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:21.175Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:22.035Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:22.939Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:27.774Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:44:36.452Z] assistant
+
+Done: I wrote the documentation updates and deleted `heroku.yml`. I didn't write `.env.example`, and I ran no builds or tests.
+
+**What I did and why**
+- **`DECISIONS.md`:**
+  - D10 is struck through and points to the new D25: Render plus Neon on free tiers. D25 also records the cold-start trade-off and the rule to use Neon's direct connection string, not the pooled one.
+  - D22 is superseded, and D11 and D23 are corrected.
+  - New entries D26–D35 cover: the Eneba branding, the bundled Metropolis font, the 5 px spacing step, the pinned dependency versions, the skipped QA, the few-comments rule, the extra `server` package, no `.env.example`, the asset 404 behavior, and the 3.7:1 contrast limit.
+- **`docs/phase-notes/phase-0-foundation.md`:** a new handoff note with the changes, an acceptance table, test results as the agents reported them, the open items for Phase 1, a suggested commit message and a draft PR description. The criteria I checked on the live site are marked met. The CI criterion is marked not met.
+- **`dev.docs/api.md`:** `/healthz` is now `built`, checked by hand and not yet by QA.
+- **`ai-logs/timeline.md`:** three lines for the backend, frontend and team-lead runs.
+- **`.claude/agents/backend-developer.md`:** replaced the "explain Go-specific details in comments" rule with your few-comments rule, in two places.
+- **`README.md`:** the Deployment bullet now has the live URL, and the B0.6 row says the Heroku and `.env.example` parts changed.
+- **Deleted:** `heroku.yml`. Git will show it as removed.
+
+**Stale Heroku mentions I left**
+- `PROJECT_PLAN.md`.
+- The Heroku wording in `dev.docs/task-backend.md` (B0.6).
+- A comment in the Dockerfile ("Heroku sets it").
+
+All three are outside the files I was asked to change, and none affects the app. Say if you want any updated.
+
+**Environment variables.** From now on, each phase discussion will include a "new variables for `.env`" section. Phase 1 has none, and the next one that does is Phase 5's `JWT_SECRET`. The agents also know that `.env.example` isn't committed.
+
+**Next steps for you**
+- Commit these changes. The handoff note has a suggested message.
+- Phase 1 should start by running T0.2 (CI), because the ping-timeout and pooled-connection items in the note are queued for it.
+
+I haven't reviewed the code with `/ponytail:ponytail-review`. Is the Phase 1 discussion next?
+

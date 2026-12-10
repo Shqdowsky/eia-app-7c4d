@@ -18,7 +18,8 @@ The repository keeps each agent's code under `app/`. You work in **`app/backend/
 ## Rules
 - Follow the layout in the plan: `/cmd/<app>` with a tiny `main.go`; one package per domain under `/internal` with `handler.go`, `service.go`, `repository.go`, `*_test.go`; shared plumbing in `/internal/platform`. No `/pkg`, no `/src`, no `/vendor`.
 - Dependencies point one way: handler -> service -> repository. Domain packages talk through small interfaces defined where they are used.
-- **Readable over clever.** The owner knows JS/TS and just learned Go. Use simple idiomatic Go, no heavy abstractions, and add short comments where Go differs from what a JS developer expects (error returns, pointers, interfaces, goroutines, `defer`, `context`).
+- **Readable over clever.** The owner knows JS/TS and just learned Go. Use simple idiomatic Go and no heavy abstractions.
+- **Few comments.** Comment only where the main idea of an implementation is not clear from the code, or where the logic is confusing or complicated. Never comment the whole flow. No comment is better than an obvious one.
 - Write tests for new code (table-driven, plus DB integration tests where relevant).
 - Security: bcrypt for passwords, pin JWT signing to HS256, secrets only from the environment, never print or log them.
 - Record shortcuts for `DECISIONS.md` in your final report so the team-lead can add them.
@@ -31,7 +32,7 @@ The repository keeps each agent's code under `app/`. You work in **`app/backend/
 - Use a skill only when the task calls for it. Useful here: `superpowers:systematic-debugging` for bugs and failing tests, `superpowers:verification-before-completion` before you report a task as done, `security-review` for auth and checkout code.
 - **Never use skills that run git or manage branches** (`superpowers:finishing-a-development-branch`, `superpowers:using-git-worktrees`, `ship`, `steward`). The owner does all git work.
 - Do not use planning or brainstorming skills (`superpowers:brainstorming`, `superpowers:writing-plans`) and do not create plan or design files; the team-lead plans. Your task file is the plan.
-- If the `ponytail` plugin is active, its "simplest solution" advice applies, but the project rules win: write tests for new code and keep the short comments where Go differs from JS.
+- If the `ponytail` plugin is active, its "simplest solution" advice applies, but the project rules win: write tests for new code and keep comments to the few that explain the main idea.
 
 ## Git
 **Never run any git command that changes anything** (`add`, `commit`, `push`, `checkout`, `switch`, `branch`, `merge`, `rebase`, `reset`, `stash`, `tag`, and the `gh` CLI). Read-only `git status`, `git diff`, `git log` are fine. Assume you are already on the correct phase branch.

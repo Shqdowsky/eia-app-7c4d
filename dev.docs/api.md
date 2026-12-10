@@ -24,7 +24,7 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 
 ### GET /healthz
 - Phase: 0
-- Status: planned
+- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
 - Auth: public
 - Response 200: `{ "status": "ok", "db": "ok" }`
 - Response 503: `{ "status": "error", "db": "error" }` (the database ping failed)
