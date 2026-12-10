@@ -2133,3 +2133,124 @@ I updated `docs/design-notes.md` and `status/frontend.md`. This copies Eneba's t
 
 The only other pages in the app are the home placeholder and this one. The store, product and search pages come in Phases 1 to 3.
 
+### [2026-12-10T11:33:57.745Z] user
+
+Phase 0 is done. Check the status folder, docs and DECISIONS.md, and consume what was done. For this phase I omitted running qa-tester, because there is no logic to check here and I checked it manually.
+
+### [2026-12-10T11:34:05.955Z] assistant
+
+Reading the status files, docs and the actual repo state first. I won't change anything.
+
+### [2026-12-10T11:34:07.220Z] assistant
+
+[Bash: git branch --show-current && git log --oneline -8 && echo "--- status" && git status --short | head -60 && echo "--- ...]
+
+### [2026-12-10T11:34:07.574Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\status\frontend.md]
+
+### [2026-12-10T11:34:07.597Z] tool
+
+[Result: ok]
+
+### [2026-12-10T11:34:07.899Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\status\backend.md]
+
+### [2026-12-10T11:34:07.921Z] tool
+
+[Result: ok]
+
+### [2026-12-10T11:34:08.168Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\DECISIONS.md]
+
+### [2026-12-10T11:34:08.190Z] tool
+
+[Result: ok]
+
+### [2026-12-10T11:34:08.638Z] tool
+
+[Result: error]
+
+### [2026-12-10T11:34:11.958Z] assistant
+
+[Bash: git log --oneline -8 && echo "--- status" && git status --short | head -60 && echo "--- tracked" && git ls-files | gr...]
+
+### [2026-12-10T11:34:13.836Z] tool
+
+[Result: error]
+
+### [2026-12-10T11:34:23.660Z] assistant
+
+[Bash: echo "--- env.example history"; git log --all --oneline -- .env.example; echo "--- env keys only"; cut -d= -f1 .env; ...]
+
+### [2026-12-10T11:34:25.668Z] tool
+
+[Result: ok]
+
+### [2026-12-10T11:34:38.280Z] assistant
+
+Phase 0's code is in and committed (`b70a184` backend, `b1ee222` frontend), and the working tree is clean. I read the status files, `DECISIONS.md` and key files. I didn't run any builds or tests, so the pass results are the agents' own reports.
+
+**Built:** B0.1–B0.6 and F0.1–F0.4 are all marked done:
+- Go server with config, logging, migrations, `/healthz` and static serving.
+- React shell with design tokens, RTK Query and the "API: ok" footer.
+- Dockerfile and `heroku.yml`.
+
+**Open before I'd call it closed**
+1. **`.env.example` is missing.** It was never committed. Your `.env` starts with its "Copy to .env" header, so it looks like it was renamed rather than copied. It needs recreating, without your values.
+2. **There is no CI.** T0.2 was skipped along with the rest of QA. Your manual check covers the behavior, but without CI you can't add required checks or have Heroku wait for CI. I'd run T0.2 alone, without the Playwright job.
+3. **Is it deployed?** "Done when" means the live URL shows "API: ok". The Dockerfile has never been built, including the `golang:1.27-alpine` tag, so the first Heroku deploy is its real test.
+4. **The migration test may never have run.** It skips without `TEST_DATABASE_URL`. Run `go test -count=1 ./...` once with it set.
+
+**Changes from the plan**
+- **Eneba branding.** At your request the app now uses Eneba's name, logo, favicon, 404 text and artwork. This contradicts the plan, D11, D22 and D23. On a public URL, that is a trademark and copyright risk, even with the "demo" footer. I recommend getting an OK from your Eneba contact, or swapping in placeholders before deploying.
+- **Other changes:** the Metropolis font is bundled, spacing uses a 5 px step, and React Router 7, jsdom 29 and TypeScript 6 are pinned for compatibility.
+- **Comment rule.** You told both agents to write few comments, but `backend-developer.md` still asks for explanatory Go comments.
+- **Contrast.** `fg-muted` on `surface` is 3.7:1. Keep it for Phase 7.
+
+**Files I'd write to close the phase**
+- `DECISIONS.md`: the changes above and the skipped QA.
+- `dev.docs/api.md`: mark `/healthz` as `built`, checked manually.
+- `docs/phase-notes/phase-0-foundation.md`: the handoff note and PR description.
+- `ai-logs/timeline.md`: one line per agent run.
+- `.env.example`: placeholders only.
+- `.claude/agents/backend-developer.md`: your comment rule.
+
+Skipped: I didn't review the Go or React code line by line; `/ponytail:ponytail-review` on the two commits would do that.
+
+Should I write those six files?
+
+### [2026-12-10T19:18:25.507Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\build\package\Dockerfile in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+For each phase branch, I would like to set up a README.md file. It will contain a short description of the phase, what was set up, and a table with the tasks for the backend, frontend and, in some cases, tester agents, which are in dev.docs. So can you write such readme file for current phase
+
+### [2026-12-10T19:18:43.072Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-10T19:18:44.067Z] tool
+
+[Result: ok]
+
+### [2026-12-10T19:18:49.180Z] assistant
+
+I wrote the Phase 0 README to the root `README.md`. The old one was a single title line, saved as UTF-16 rather than UTF-8, so I replaced it. I haven't run or built anything.
+
+**What it contains**
+- A short description of the phase and its goal, which is "API: ok" in the footer on the live URL.
+- A "What was set up" list covering the backend, frontend, shared folder, deployment, and docs/contract.
+- Three task tables (backend, frontend, tester). They list each task ID with a one-line description and its status, copied from `status/` and linking to the matching file in `dev.docs/`.
+
+**Statuses in the tables**
+- **B0.6** is marked done with a caveat. `.env.example` is still missing, and the Docker image has never been built.
+- **T0.1–T0.3** are marked "not done", with a note that the behavior was checked by hand. I didn't invent a status for them.
+- The README doesn't mention the Eneba branding or the other open items, so it stays a plain phase summary. Say if you want a short "Known gaps" section.
+
+**For the next phases**
+- This README describes Phase 0 only. Each phase branch will have it rewritten with that phase's tasks, and I'll do that when the phase's tasks are written.
+- Phase 7 needs a real project README (architecture, how to run, test account). Do you want the "how to run locally" steps added now, or kept until then?
+

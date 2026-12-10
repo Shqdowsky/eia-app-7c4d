@@ -7991,3 +7991,697 @@ I updated `docs/design-notes.md` and `status/frontend.md`. This copies Eneba's t
 
 The only other pages in the app are the home placeholder and this one. The store, product and search pages come in Phases 1 to 3.
 
+### [2026-12-10T11:33:57.745Z] user
+
+Phase 0 is done. Check the status folder, docs and DECISIONS.md, and consume what was done. For this phase I omitted running qa-tester, because there is no logic to check here and I checked it manually.
+
+### [2026-12-10T11:34:05.955Z] assistant
+
+Reading the status files, docs and the actual repo state first. I won't change anything.
+
+### [2026-12-10T11:34:07.220Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git branch --show-current && git log --oneline -8 && echo "--- status" && git status --short | head -60 && echo "--- tracked" && git ls-files | grep -vE '^(\.claude/skills|ai-logs)' | head -150 && echo "--- present" && ls -a . app docs docs/* api build build/* .github 2>&1
+description: Inspect branch, commits, and repository files
+```
+
+### [2026-12-10T11:34:07.574Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\status\frontend.md
+```
+
+### [2026-12-10T11:34:07.597Z] tool
+
+**tool_result**
+
+```
+1	# Frontend status
+2	
+3	Written by the frontend-developer. Add one row per task from `dev.docs/task-frontend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| F0.1 | done | Vite + React + strict TS app `eia-app-frontend`, Tailwind v4, ESLint, Vitest with RTL and jsdom, `.editorconfig`, dev proxy, `@shared` alias. | 2026-12-10 | lint, typecheck, 8 tests, build pass; `npm run dev` serves 200. Pinned react-router 7 (8 needs Node 22.22), jsdom 29 (31 needs 22.22) and TypeScript 6 (typescript-eslint does not support 7). Local Node is 22.18. |
+10	| F0.2 | done | `app/shared/styles/tokens.css` (Tailwind `@theme`) and `docs/design-notes.md`, from eneba.com home, store and product pages at 1440 and 390 px. | 2026-12-10 | No bot check. For DECISIONS.md: the Tailwind spacing step is 5 px, not 4 px, to match Eneba; Metropolis is named in the font stack but not downloaded. `fg-muted` on `surface` is only 3.7:1. |
+11	| F0.3 | done | Router, `Layout`, `Header`, `Footer`, home placeholder, 404, skip link, focus styles. | 2026-12-10 | Component tests pass. Checked in the browser at 1440 and 390 px. |
+12	| F0.4 | done | Store, RTK Query `getHealth`, `HealthStatus`, `src/shared.ts`. Code and tests are complete (ok, 503, network error, loading). | 2026-12-10 | Verified against the running backend: footer shows "API: ok". Question for team-lead: `.env.example` (B0.6) is not in the backend commit or on disk. Docker image not built; a root `.dockerignore` is still advisable. Tests shim `Request` because Node rejects relative URLs. |
+13	| Owner request | done | Replaced the placeholder name `eia-app-7c4d` with the Eneba name, logo, favicon and touch icon; footer says it is a demo and not the real Eneba. | 2026-12-10 | Overrides "no Eneba logos or images" (plan section 1, D22, F0 rules): team-lead to update those and the `openapi.yaml` title. |
+14	| Owner request | done | Added the Metropolis font (`@fontsource/metropolis`, weights 400, 600, 700, 800), bundled with the app. | 2026-12-10 | New dependency, public domain. Replaces the "do not download fonts" part of F0.2. |
+15	| Owner request | done | 404 page now matches Eneba's: same text, button, ghost artwork and background. | 2026-12-10 | Copies Eneba text and images, which the plan and D22 forbid: team-lead to update. |
+16	
+17	Notes column: test results (lint, typecheck, tests, build), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+18
+```
+
+### [2026-12-10T11:34:07.899Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\status\backend.md
+```
+
+### [2026-12-10T11:34:07.921Z] tool
+
+**tool_result**
+
+```
+1	# Backend status
+2	
+3	Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+10	| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+11	| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+12	| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+13	| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+14	| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+15	
+16	Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+17
+```
+
+### [2026-12-10T11:34:08.168Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+```
+
+### [2026-12-10T11:34:08.190Z] tool
+
+**tool_result**
+
+```
+1	# Decisions
+2	
+3	Every decision, shortcut and cut scope, with a short reason. Written by the team-lead. Agents report shortcuts in their status files; the team-lead adds them here.
+4	
+5	| # | Phase | Decision | Why |
+6	|---|---|---|---|
+7	| D1 | 0 | Go instead of PHP; REST instead of GraphQL | Go is the chosen backend language. REST fits the simple resource-style endpoints here and is easy to explain and test. |
+8	| D2 | 0 | Standard Go project layout with `internal/` only, no `pkg/` | Nothing in this project is meant to be reused by other projects, and `internal/` makes the compiler enforce that. |
+9	| D3 | 0 | Code lives under `app/` (`backend`, `frontend`, `testing`, `shared`) instead of the plan's `cmd/`, `internal/`, `web/`, `test/` at the root | The owner wants each agent to work in its own folder plus `shared`. The Go module is `app/backend` (`github.com/Shqdowsky/eia-app-7c4d/app/backend`). Root-level files stay at the root: `api/openapi.yaml`, Dockerfile, `heroku.yml`, docs. |
+10	| D4 | 0 | `app/shared/` holds only plain data and styles (`constants.json`, `styles/tokens.css`) | Go cannot import files outside its module and TypeScript cannot share code with Go. Go keeps its own constants and a test fails if they drift from `constants.json`; no code generation. |
+11	| D5 | 0 | Modular monolith with independent homepage modules instead of real microservices | One deployable and one database keep it simple. Homepage blocks have their own endpoints, so they could be split later. |
+12	| D6 | 0 | Single origin: the Go server serves the API, the WebSocket and the built SPA | No CORS, first-party cookies in every browser, simple WebSocket handshake. |
+13	| D7 | 0 | JWT (HS256) in an httpOnly cookie; 24 h expiry; no refresh and no revocation | JavaScript cannot read the token, and browsers cannot set headers on a WebSocket handshake. A stateless JWT cannot be revoked early; the extension would be short-lived access tokens plus a rotating refresh token stored hashed in the database. |
+14	| D8 | 0 | RTK Query for server state; the WebSocket sends only invalidation events | One place for server data and tag-based refetching; the database stays the single source of truth. |
+15	| D9 | 0 | Simulated payments behind a `PaymentProvider` interface | No real money; the interface lets a real provider be added later. |
+16	| D10 | 0 | Heroku (paid, container stack) instead of a free-tier host | No cold starts. The same container also runs on free hosts. This differs from the assignment's "free-tier" wording. |
+17	| D11 | 0 | Generated seed data and placeholder images instead of real catalog data | No scraped assets; nothing copied from Eneba. |
+18	| D12 | 0 | Git and GitHub are handled manually by the owner; agents write status files and handoff notes | Owner control of history. A hook blocks mutating `git` and `gh` commands. |
+19	| D13 | 0 | `log/slog` from the standard library for logging | Structured logging without a dependency. |
+20	| D14 | 0 | Config from environment variables; `godotenv` loads `.env` in development only | Simplest approach for someone coming from `process.env`; Heroku sets real variables. |
+21	| D15 | 0 | Migrations run automatically at server start | One instance, so no race between instances. Heroku release-phase migrations are the alternative if it ever scales out. |
+22	| D16 | 0 | Migration `0001` enables `pg_trgm` already in Phase 0 | If Heroku Postgres refuses the extension, we learn it now, not in Phase 3. |
+23	| D17 | 0 | `/healthz` pings the database and returns 503 when it fails | A successful frontend call then also proves the database connection. |
+24	| D18 | 0 | The Go server serves the folder in `WEB_DIR` from the filesystem instead of `go:embed` | `go:embed` cannot reach `app/frontend` from the Go module; the Dockerfile copies the build output into the image. |
+25	| D19 | 0 | Tailwind CSS v4 with the Vite plugin; tokens as CSS custom properties mapped in `@theme` | Fewer config files and one place for design values. |
+26	| D20 | 0 | No TypeScript type generation from `openapi.yaml` yet; types are written by hand | Only one endpoint exists. Revisit in Phase 1. |
+27	| D21 | 0 | No `docker-compose.yml`; developers use their own local PostgreSQL | The owner has a local PostgreSQL and no Docker. `.env.example` documents `DATABASE_URL` and `TEST_DATABASE_URL`. |
+28	| D22 | 0 | Placeholder brand `eia-app-7c4d` (the repository name), not Eneba's name or logo | The app is Eneba-style, not an imitation of the real site. The name can be changed in one place later. |
+29	| D23 | 0 | Design tokens are extracted from eneba.com; fonts, images, logos and text are not copied | Tokens (colors, sizes, spacing) are style values, not assets. If the site blocks automation the owner supplies screenshots. |
+30	| D24 | 0 | YAML files (OpenAPI, CI) are indented with spaces, not tabs | YAML does not allow tabs for indentation. All other code uses tabs. |
+31
+```
+
+### [2026-12-10T11:34:08.638Z] tool
+
+**tool_result (error)**
+
+```
+PreToolUse:Bash hook error: [powershell -NoProfile -ExecutionPolicy Bypass -Command '& (Join-Path $env:CLAUDE_PROJECT_DIR scripts/log-hook.ps1) -Mode BlockGit; exit $LASTEXITCODE']: Blocked: agents must not run git or gh commands that change anything. The owner does all git work. Read-only git status/diff/log are allowed.
+```
+
+### [2026-12-10T11:34:11.958Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git log --oneline -8 && echo "--- status" && git status --short | head -60 && echo "--- tracked" && git ls-files | grep -vE '^(\.claude/skills|ai-logs)' | head -150 && echo "--- present" && ls -a . app docs api build build/package .github 2>&1; echo "--- scripts"; cat app/frontend/package.json app/shared/constants.json heroku.yml build/package/Dockerfile .env.example .dockerignore 2>&1
+description: Inspect commits, files and deploy configuration
+```
+
+### [2026-12-10T11:34:13.836Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 1
+b1ee222 Phase 0 frontend side, foundation
+b70a184 Phase 0 backend side, foundation
+e92bd21 first commit
+--- status
+--- tracked
+.claude/agents/backend-developer.md
+.claude/agents/frontend-developer.md
+.claude/agents/qa-tester.md
+.claude/agents/team-lead.md
+.claude/settings.json
+.gitignore
+DECISIONS.md
+PROJECT_PLAN.md
+README.md
+api/openapi.yaml
+app/backend/cmd/server/main.go
+app/backend/go.mod
+app/backend/go.sum
+app/backend/internal/platform/config/config.go
+app/backend/internal/platform/config/config_test.go
+app/backend/internal/platform/constants/constants.go
+app/backend/internal/platform/constants/constants_test.go
+app/backend/internal/platform/database/database.go
+app/backend/internal/platform/database/database_test.go
+app/backend/internal/platform/database/migrations/0001_init.sql
+app/backend/internal/platform/health/health.go
+app/backend/internal/platform/health/health_test.go
+app/backend/internal/platform/httpx/httpx.go
+app/backend/internal/platform/httpx/httpx_test.go
+app/backend/internal/platform/logger/logger.go
+app/backend/internal/platform/logger/logger_test.go
+app/backend/internal/platform/server/server.go
+app/backend/internal/platform/server/server_test.go
+app/backend/internal/platform/web/web.go
+app/backend/internal/platform/web/web_test.go
+app/frontend/.editorconfig
+app/frontend/eslint.config.js
+app/frontend/index.html
+app/frontend/package-lock.json
+app/frontend/package.json
+app/frontend/public/apple-touch-icon.png
+app/frontend/public/favicon.ico
+app/frontend/src/App.test.tsx
+app/frontend/src/App.tsx
+app/frontend/src/api/api.ts
+app/frontend/src/assets/eneba-logo.svg
+app/frontend/src/assets/not-found-background.png
+app/frontend/src/assets/not-found-ghosts.png
+app/frontend/src/components/layout/Footer.tsx
+app/frontend/src/components/layout/Header.tsx
+app/frontend/src/components/layout/HealthStatus.test.tsx
+app/frontend/src/components/layout/HealthStatus.tsx
+app/frontend/src/components/layout/Layout.test.tsx
+app/frontend/src/components/layout/Layout.tsx
+app/frontend/src/index.css
+app/frontend/src/main.tsx
+app/frontend/src/pages/HomePage.tsx
+app/frontend/src/pages/NotFoundPage.tsx
+app/frontend/src/router/routes.tsx
+app/frontend/src/shared.ts
+app/frontend/src/store/store.ts
+app/frontend/src/test/render.tsx
+app/frontend/src/test/setup.ts
+app/frontend/tsconfig.json
+app/frontend/vite.config.ts
+app/shared/README.md
+app/shared/constants.json
+app/shared/styles/tokens.css
+build/package/Dockerfile
+dev.docs/api.md
+dev.docs/task-backend.md
+dev.docs/task-frontend.md
+dev.docs/task-tester.md
+docs/design-notes.md
+heroku.yml
+scripts/log-hook.ps1
+status/backend.md
+status/frontend.md
+status/tester.md
+--- present
+ls: cannot access '.github': No such file or directory
+.:
+.
+..
+.claude
+.env
+.git
+.gitignore
+.playwright
+.playwright-cli
+DECISIONS.md
+PROJECT_PLAN.md
+README.md
+ai-logs
+api
+app
+build
+dev.docs
+docs
+heroku.yml
+scripts
+status
+
+api:
+.
+..
+openapi.yaml
+
+app:
+.
+..
+backend
+frontend
+shared
+testing
+
+build:
+.
+..
+package
+
+build/package:
+.
+..
+Dockerfile
+
+docs:
+.
+..
+design-notes.md
+--- scripts
+{
+	"name": "eia-app-frontend",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build",
+		"lint": "eslint .",
+		"typecheck": "tsc",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@fontsource/metropolis": "^5.3.1",
+		"@reduxjs/toolkit": "^2.16.0",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1",
+		"react-redux": "^9.3.1",
+		"react-router": "^7.18.7"
+	},
+	"devDependencies": {
+		"@eslint/js": "^10.0.1",
+		"@tailwindcss/vite": "^4.3.5",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/jest-dom": "^8.0.0",
+		"@testing-library/react": "^16.3.3",
+		"@testing-library/user-event": "^14.6.15",
+		"@types/node": "^22.20.7",
+		"@types/react": "^19.3.3",
+		"@types/react-dom": "^19.3.0",
+		"@vitejs/plugin-react": "^6.3.1",
+		"eslint": "^10.16.0",
+		"eslint-plugin-react-hooks": "^7.1.1",
+		"globals": "^17.15.0",
+		"jsdom": "^29.1.1",
+		"tailwindcss": "^4.3.5",
+		"typescript": "~6.0.3",
+		"typescript-eslint": "^8.75.0",
+		"vite": "^8.4.2",
+		"vitest": "^5.1.2"
+	}
+}
+{
+	"events": {
+		"cartInvalidated": "cart.invalidated",
+		"ordersInvalidated": "orders.invalidated"
+	},
+	"authCookieName": "eia_session"
+}
+build:
+  docker:
+    web: build/package/Dockerfile
+# Build context is the repository root:
+#   docker build -f build/package/Dockerfile .
+
+# Stage 1: build the frontend
+FROM node:22-alpine AS frontend
+WORKDIR /src/app/frontend
+COPY app/frontend/package.json app/frontend/package-lock.json ./
+RUN npm ci
+# The frontend may import files from app/shared, so keep the same folder layout as the repository.
+COPY app/shared /src/app/shared
+COPY app/frontend ./
+RUN npm run build
+
+# Stage 2: build the Go server as a static binary
+FROM golang:1.27-alpine AS backend
+WORKDIR /src/app/backend
+COPY app/backend/go.mod app/backend/go.sum ./
+RUN go mod download
+COPY app/backend ./
+RUN CGO_ENABLED=0 go build -trimpath -o /out/server ./cmd/server
+
+# Stage 3: small runtime image
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates \
+	&& adduser -D -H -u 10001 app
+WORKDIR /app
+COPY --from=backend /out/server /app/server
+COPY --from=frontend /src/app/frontend/dist /app/web
+ENV APP_ENV=production \
+	WEB_DIR=/app/web
+USER app
+# The server reads PORT itself (Heroku sets it); 8080 is only the local default.
+EXPOSE 8080
+CMD ["/app/server"]
+cat: .env.example: No such file or directory
+cat: .dockerignore: No such file or directory
+```
+
+### [2026-12-10T11:34:23.660Z] assistant
+
+**tool_use: Bash**
+
+```
+command: echo "--- env.example history"; git log --all --oneline -- .env.example; echo "--- env keys only"; cut -d= -f1 .env; cd app/frontend/src && cat components/layout/Footer.tsx pages/HomePage.tsx pages/NotFoundPage.tsx api/api.ts ../vite.config.ts; cd ../../..; cat README.md; head -4 api/openapi.yaml; cat docs/design-notes.md | head -70
+description: Check env example history and key frontend files
+```
+
+### [2026-12-10T11:34:25.668Z] tool
+
+**tool_result**
+
+```
+--- env.example history
+--- env keys only
+# Copy to .env for local development. .env is git-ignored; never commit real secrets.
+
+APP_ENV
+PORT
+
+# Required. Heroku Postgres URLs contain sslmode
+DATABASE_URL
+
+# Used only by integration tests; use a separate, disposable database.
+TEST_DATABASE_URL
+
+# Folder with the built frontend, relative to app/backend. The Docker image sets /app/web.
+WEB_DIR
+
+# JWT_SECRET
+import HealthStatus from './HealthStatus';
+
+export default function Footer() {
+	return (
+		<footer className="bg-surface-deep text-sm text-fg-secondary">
+			<div className="mx-auto flex max-w-page flex-wrap justify-between gap-2 px-4 py-6">
+				<p>A demo project, not the real Eneba. No real payments.</p>
+				<HealthStatus />
+			</div>
+		</footer>
+	);
+}
+export default function HomePage() {
+	return (
+		<>
+			<h1 className="text-2xl font-bold lg:text-4xl">Digital game keys</h1>
+			<p className="mt-2 text-fg-secondary">The store is not open yet.</p>
+		</>
+	);
+}
+import { Link } from 'react-router';
+import background from '../assets/not-found-background.png';
+import ghosts from '../assets/not-found-ghosts.png';
+
+export default function NotFoundPage() {
+	return (
+		<div className="mb-10 lg:mt-21 lg:mb-18">
+			{/* Positioned against the Layout root, so it also sits behind the header. */}
+			<img src={background} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
+			<h1 className="mb-7 text-[2.3rem] leading-[1.3] font-extrabold lg:text-[3.8125rem]">Highscore! 404</h1>
+			<p className="mb-11 text-lg leading-[1.3] lg:text-[1.3125rem]">
+				We're pretty sure something went horribly wrong
+			</p>
+			<Link
+				to="/"
+				className="inline-flex h-7 w-44 items-center justify-center border border-fg text-[0.9375rem] font-extrabold hover:bg-fg/10"
+			>
+				Continue browsing
+			</Link>
+			<img src={ghosts} alt="" width={1044} height={424} className="mx-auto mt-21 hidden h-auto lg:block" />
+		</div>
+	);
+}
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+
+export interface Health {
+	status: 'ok' | 'error';
+	db: 'ok' | 'error';
+}
+
+export const api = createApi({
+	reducerPath: 'api',
+	baseQuery: fetchBaseQuery({ baseUrl: '/' }),
+	endpoints: (build) => ({
+		getHealth: build.query<Health, void>({
+			query: () => 'healthz',
+		}),
+	}),
+});
+
+export const { useGetHealthQuery } = api;
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+// Object form on purpose: the string shorthand rewrites the Host header, which would
+// break the backend's Origin check.
+const backend = { target: 'http://localhost:8080' };
+
+export default defineConfig({
+	plugins: [react(), tailwindcss()],
+	resolve: {
+		alias: { '@shared': fileURLToPath(new URL('../shared', import.meta.url)) },
+	},
+	server: {
+		proxy: {
+			'/api': backend,
+			'/healthz': backend,
+			'/ws': { ...backend, ws: true },
+		},
+		fs: { allow: ['.', '../shared'] },
+	},
+	build: { outDir: 'dist' },
+	test: {
+		environment: 'jsdom',
+		setupFiles: './src/test/setup.ts',
+	},
+});
+��#   e i a - a p p - 7 c 4 d  
+ openapi: 3.0.3
+info:
+  title: eia-app-7c4d API
+  version: 0.1.0
+# Design notes
+
+Values observed on eneba.com (home, store listing, product page) at 1440 px and 390 px wide, on 2026-12-10. Besides style values, the logo (`app/frontend/src/assets/eneba-logo.svg`), favicon and touch icon (`app/frontend/public/`) were taken from `static.eneba.games`, at the owner's request. Apart from the 404 page, no text was copied.
+
+The tokens live in `app/shared/styles/tokens.css`. If you change a value, change both files.
+
+## Colors
+
+| Token | Value | Tailwind | Used for |
+|---|---|---|---|
+| `--color-page` | `#4618ac` | `bg-page` | Page and header background |
+| `--color-surface` | `#5825cc` | `bg-surface` | Filter groups, offer box |
+| `--color-surface-deep` | `#351183` | `bg-surface-deep` | Popovers, footer, chips |
+| `--color-card` | `#1f0a4d` | `bg-card` | Product card background |
+| `--color-line` | `#3c1395` | `border-line` | Dividers |
+| `--color-fg` | `#ffffff` | `text-fg` | Main text |
+| `--color-fg-secondary` | `#dcd8e6` | `text-fg-secondary` | Secondary text |
+| `--color-fg-muted` | `#b3aac9` | `text-fg-muted` | Old price, hints |
+| `--color-accent` | `#fad318` | `bg-accent`, `text-accent` | Primary buttons, text links, focus ring |
+| `--color-on-accent` | `#000000` | `text-on-accent` | Text on yellow |
+| `--color-badge` | `#63e3c2` | `bg-badge`, `border-badge` | Cashback badge, card border |
+| `--color-region` | `#23c299` | `text-region` | Region label ("GLOBAL") |
+| `--color-discount` | `#84e916` | `text-discount` | Discount percent, cashback amount |
+| `--color-danger` | `#eb002e` | `bg-danger` | Alerts |
+
+Contrast: `fg-muted` on `surface` is about 3.7:1, below 4.5:1 for small text. Use `fg-secondary` on `surface`.
+
+## Typography
+
+Eneba uses **Metropolis** (public domain). It is bundled from the `@fontsource/metropolis` package at weights 400, 600, 700 and 800. `--font-sans` is `Metropolis, Montserrat, 'Segoe UI', system-ui, Arial, sans-serif`; the later fonts are fallbacks.
+
+Weights: 400 body, 600 controls, 700 headings, 800 prices and buttons.
+
+| Token | Size | Line height | Used for |
+|---|---|---|---|
+| `--text-2xs` | 10 px | 1 | Tiny counters |
+| `--text-xs` | 12 px | 1.5 | Card meta |
+| `--text-sm` | 14 px | 1.5 | Card title, filter options |
+| `--text-base` | 16 px | 1.5 | Body, nav, filter headers |
+| `--text-lg` | 18 px | 1.25 | Section heading on product page |
+| `--text-xl` | 20 px | 1.25 | Small headings |
+| `--text-2xl` | 22 px | 1 | Card price |
+| `--text-3xl` | 26 px | 1.25 | Product title (desktop) |
+| `--text-4xl` | 30 px | 1.25 | Page heading (desktop; 24 px on mobile) |
+| `--text-5xl` | 32 px | 1 | Offer box price |
+
+## Spacing
+
+Eneba works on a 5 px rhythm, so `--spacing` (the Tailwind step) is 5 px: `p-1` = 5 px, `p-4` = 20 px, `h-10` = 50 px.
+
+| Token | Value |
+|---|---|
+| `--space-1` | 5 px |
+| `--space-2` | 10 px |
+| `--space-3` | 15 px |
+| `--space-4` | 20 px |
+| `--space-6` | 30 px |
+| `--space-8` | 40 px |
+
+## Radii and shadows
+
+Cards, buttons and fields are square. Only small items are rounded.
+
+| Token | Value | Used for |
+|---|---|---|
+| `--radius-sm` | 3 px | Checkboxes, small boxes |
+| `--radius-md` | 10 px | Gift card tiles |
+| `--radius-pill` | full | Filter chips, outline badges |
+| `--shadow-field` | `inset 0 1px 3px 0 #1f0a4d` | Text inputs |
+| `--shadow-dropdown` | `0 4px 4px 0 rgb(0 0 0 / 0.25)` | Dropdowns |
+```
+
+### [2026-12-10T11:34:38.280Z] assistant
+
+Phase 0's code is in and committed (`b70a184` backend, `b1ee222` frontend), and the working tree is clean. I read the status files, `DECISIONS.md` and key files. I didn't run any builds or tests, so the pass results are the agents' own reports.
+
+**Built:** B0.1–B0.6 and F0.1–F0.4 are all marked done:
+- Go server with config, logging, migrations, `/healthz` and static serving.
+- React shell with design tokens, RTK Query and the "API: ok" footer.
+- Dockerfile and `heroku.yml`.
+
+**Open before I'd call it closed**
+1. **`.env.example` is missing.** It was never committed. Your `.env` starts with its "Copy to .env" header, so it looks like it was renamed rather than copied. It needs recreating, without your values.
+2. **There is no CI.** T0.2 was skipped along with the rest of QA. Your manual check covers the behavior, but without CI you can't add required checks or have Heroku wait for CI. I'd run T0.2 alone, without the Playwright job.
+3. **Is it deployed?** "Done when" means the live URL shows "API: ok". The Dockerfile has never been built, including the `golang:1.27-alpine` tag, so the first Heroku deploy is its real test.
+4. **The migration test may never have run.** It skips without `TEST_DATABASE_URL`. Run `go test -count=1 ./...` once with it set.
+
+**Changes from the plan**
+- **Eneba branding.** At your request the app now uses Eneba's name, logo, favicon, 404 text and artwork. This contradicts the plan, D11, D22 and D23. On a public URL, that is a trademark and copyright risk, even with the "demo" footer. I recommend getting an OK from your Eneba contact, or swapping in placeholders before deploying.
+- **Other changes:** the Metropolis font is bundled, spacing uses a 5 px step, and React Router 7, jsdom 29 and TypeScript 6 are pinned for compatibility.
+- **Comment rule.** You told both agents to write few comments, but `backend-developer.md` still asks for explanatory Go comments.
+- **Contrast.** `fg-muted` on `surface` is 3.7:1. Keep it for Phase 7.
+
+**Files I'd write to close the phase**
+- `DECISIONS.md`: the changes above and the skipped QA.
+- `dev.docs/api.md`: mark `/healthz` as `built`, checked manually.
+- `docs/phase-notes/phase-0-foundation.md`: the handoff note and PR description.
+- `ai-logs/timeline.md`: one line per agent run.
+- `.env.example`: placeholders only.
+- `.claude/agents/backend-developer.md`: your comment rule.
+
+Skipped: I didn't review the Go or React code line by line; `/ponytail:ponytail-review` on the two commits would do that.
+
+Should I write those six files?
+
+### [2026-12-10T19:18:25.507Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\build\package\Dockerfile in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+For each phase branch, I would like to set up a README.md file. It will contain a short description of the phase, what was set up, and a table with the tasks for the backend, frontend and, in some cases, tester agents, which are in dev.docs. So can you write such readme file for current phase
+
+### [2026-12-10T19:18:43.072Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+content:
+# eia-app-7c4d: Phase 0, Foundation
+
+Branch `feature/phase-0-foundation`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Phase 0 builds the base that every later phase sits on: a running server, an app shell, and a deployable container. There are no store features yet.
+
+**Goal:** the live URL shows the app shell, and the footer calls `/healthz` and shows "API: ok".
+
+## What was set up
+
+- **Backend** (`app/backend`, Go): config from environment variables (plus `.env` in development), structured logging, a PostgreSQL pool, embedded migrations that run at start (the first one enables `pg_trgm`), a chi router, `GET /healthz` (pings the database, 503 if it fails), JSON errors, panic recovery, graceful shutdown, and static serving of the built frontend with a fallback to `index.html`.
+- **Frontend** (`app/frontend`, React + TypeScript): Vite, Tailwind CSS v4, ESLint, Vitest. A layout shell with header, footer, home placeholder and 404 page. Redux Toolkit with RTK Query. The footer shows the API status from `/healthz`.
+- **Shared** (`app/shared`): `constants.json` (WebSocket event names, auth cookie name) with a Go test that fails if the Go constants drift from it, and the design tokens in `styles/tokens.css`.
+- **Deployment:** `build/package/Dockerfile` (builds frontend and backend into one image) and `heroku.yml`.
+- **Docs and contract:** `api/openapi.yaml`, `dev.docs/` (API summary and agent tasks), `docs/design-notes.md`, `DECISIONS.md`, and `status/` (what each agent reports).
+
+## Tasks
+
+Task details are in `dev.docs/`. Results are in `status/`.
+
+### Backend ([task-backend.md](dev.docs/task-backend.md))
+
+| Task | What | Status |
+|---|---|---|
+| B0.1 | Go module, skeleton, config, logger | done |
+| B0.2 | Database connection and embedded migrations | done |
+| B0.3 | Router, `/healthz`, helpers, middleware, graceful shutdown | done |
+| B0.4 | Static files with SPA fallback | done |
+| B0.5 | Shared constants and drift test | done |
+| B0.6 | Dockerfile, `heroku.yml`, `.env.example` | done (`.env.example` still missing; Docker image not built) |
+
+### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+
+| Task | What | Status |
+|---|---|---|
+| F0.1 | Project scaffold (Vite, React, TS, Tailwind, tests, dev proxy) | done |
+| F0.2 | Design tokens and design notes | done |
+| F0.3 | Router and layout shell | done |
+| F0.4 | Redux store, RTK Query and health status in the footer | done |
+
+### Tester ([task-tester.md](dev.docs/task-tester.md))
+
+Not run in this phase. The behavior was checked by hand.
+
+| Task | What | Status |
+|---|---|---|
+| T0.1 | `/healthz` integration test with a real database | not done |
+| T0.2 | CI pipeline (GitHub Actions) | not done |
+| T0.3 | Playwright setup and smoke test | not done |
+
+```
+
+### [2026-12-10T19:18:44.067Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T19:18:49.180Z] assistant
+
+I wrote the Phase 0 README to the root `README.md`. The old one was a single title line, saved as UTF-16 rather than UTF-8, so I replaced it. I haven't run or built anything.
+
+**What it contains**
+- A short description of the phase and its goal, which is "API: ok" in the footer on the live URL.
+- A "What was set up" list covering the backend, frontend, shared folder, deployment, and docs/contract.
+- Three task tables (backend, frontend, tester). They list each task ID with a one-line description and its status, copied from `status/` and linking to the matching file in `dev.docs/`.
+
+**Statuses in the tables**
+- **B0.6** is marked done with a caveat. `.env.example` is still missing, and the Docker image has never been built.
+- **T0.1–T0.3** are marked "not done", with a note that the behavior was checked by hand. I didn't invent a status for them.
+- The README doesn't mention the Eneba branding or the other open items, so it stays a plain phase summary. Say if you want a short "Known gaps" section.
+
+**For the next phases**
+- This README describes Phase 0 only. Each phase branch will have it rewritten with that phase's tasks, and I'll do that when the phase's tasks are written.
+- Phase 7 needs a real project README (architecture, how to run, test account). Do you want the "how to run locally" steps added now, or kept until then?
+
