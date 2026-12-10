@@ -8,7 +8,7 @@ import (
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
 )
 
-const pingTimeout = 2 * time.Second
+const pingTimeout = 5 * time.Second
 
 // Pinger is satisfied by *pgxpool.Pool, and by a fake in tests.
 type Pinger interface {

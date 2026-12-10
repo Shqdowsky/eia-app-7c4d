@@ -9184,3 +9184,8641 @@ All three are outside the files I was asked to change, and none affects the app.
 
 I haven't reviewed the code with `/ponytail:ponytail-review`. Is the Phase 1 discussion next?
 
+### [2026-12-10T20:11:03.511Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\README.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+Let's discuss Phase 1
+
+### [2026-12-10T20:11:58.659Z] assistant
+
+# Phase 1 discussion: Catalog and Store
+
+**Goal:** the whole seeded catalog can be browsed and filtered on the live site. Filters, sort and page live in the URL.
+
+I haven't written anything yet. These are my proposals.
+
+## Recommendations
+
+| Topic | Recommendation | Why |
+|---|---|---|
+| Tables | Migration `0002` adds `products`, `sellers` and `offers`, with indexes on `offers(product_id)` and `products(platform, region)` | Phase 1 needs nothing else. License keys come in Phase 6, and the trigram index in Phase 3. |
+| "Price" of a product | The cheapest offer that is active and in stock (`price_from_cents`). The price filter and price sort use it. | A product has 3–5 offers, so the card needs one number. |
+| Products with no available offer | Not listed in the Store | Out-of-stock rendering belongs to Phase 2's product page. |
+| Popularity | A seeded `popularity` integer column on `products` | Phase 4 computes best sellers from sales, so this is a recorded shortcut. |
+| Filter values | Stored as display text (`Steam`, `Global`, `RPG`), and `GET /api/filters` returns what exists with counts | One source of truth in the database. The frontend needs no value lists, and `constants.json` stays unchanged. |
+| Filter logic | Several values of the same filter are OR, different filters are AND. Counts are over the whole catalog, not recalculated per selection. | Keeps the query simple. The plain counts are a recorded shortcut. |
+| Query builder | A pure function builds the SQL and arguments. Sort is a whitelist map, never string-built from user input. | Safe against injection and easy to test with tables. |
+| Pagination | `page` and `page_size`, default 24, maximum 60, with `total` in the response | 150 rows don't need keyset pagination. |
+| Bad input | 400 `invalid_parameter` for an unknown sort, a non-numeric value, `page < 1`, or `price_min > price_max` | A clear error is better than silently ignoring input. |
+| Cover images | `cover_url` stays empty. The frontend draws a placeholder tile from the product name. | Publishers' cover art is copyrighted, and we have no assets. |
+| Product cards | Not clickable in Phase 1 | The product page is Phase 2, and I don't want a dead link. Phase 2 makes them links. |
+| Seed | A deterministic generator in `cmd/seed`, about 150 products, 8–10 sellers and 3–5 offers each. It needs `-reset` to wipe existing catalog data. | Stable data makes tests repeatable, and you can reseed Neon safely. |
+
+## API contract (draft)
+
+`GET /api/products?platform=Steam&platform=Xbox&region=Global&genre=RPG&price_min=1000&price_max=5000&sort=price_asc&page=2&page_size=24`
+
+- `sort` is one of `popularity` (default), `newest`, `price_asc` or `price_desc`.
+- Prices are in cents.
+- The response is `{ items: [{ id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count }], page, page_size, total }`.
+
+`GET /api/filters` returns `{ platforms: [{value, count}], regions: [...], genres: [...], price: { min_cents, max_cents, currency } }`.
+
+I'd write both into `openapi.yaml` and `api.md` once you approve.
+
+## Task split
+
+| Task | What |
+|---|---|
+| B1.1 | Migration `0002` and the `catalog` package types |
+| B1.2 | `cmd/seed`, deterministic and with `-reset` |
+| B1.3 | Query builder and repository (filters, sort, pagination) |
+| B1.4 | `GET /api/products`: handler, service, validation |
+| B1.5 | `GET /api/filters` |
+| B1.6 | Route wiring, plus the carry-over from Phase 0: raise the `/healthz` ping timeout to about 5 s |
+| F1.1 | `/store` route, a "Store" link in the header, and URL-state handling |
+| F1.2 | RTK Query endpoints and types for products and filters |
+| F1.3 | Filter sidebar (collapsible on mobile) with checkbox groups and the price range |
+| F1.4 | Product card, grid, and the loading, error and empty states |
+| F1.5 | Sort control and pagination |
+| T1.1 | CI workflow (the skipped T0.2), with `backend` and `frontend` jobs |
+| T1.2 | Integration tests for the API with fixture data: filters, sort, paging, validation errors, plus the `/healthz` test (the old T0.1) |
+| T1.3 | Playwright: apply a filter, the list changes and the URL updates. Adds the `e2e` job to CI. |
+
+**Order:** B1.1 → B1.3 → B1.4 and B1.5 in parallel. F1.1 and F1.2 can start as soon as the contract is written. B1.2 (seed) can run next to B1.3.
+
+I recommend running QA this time. The catalog has real logic, and the CI gap from Phase 0 is still open.
+
+## `.env` variables
+
+None are new. The seed uses your existing `DATABASE_URL`, so use Neon's direct string for it. The integration tests use your existing `TEST_DATABASE_URL`, which must point to a separate disposable database.
+
+## Risks
+1. **Seeding Neon over the network.** About 150 products and 600 offers should go in one transaction. This is fine, but it needs a batch insert.
+2. **Cold Neon after idle.** The first Store request after a pause can be slow. That's the trade-off from D25.
+3. **Slow filter changes on mobile.** The price inputs apply on Enter or blur, not on every keystroke.
+
+## Questions
+1. **Product names.** Should the 150 products use real, well-known game titles as plain text (generated descriptions and placeholder covers), or invented titles? Real titles also let Phase 3's "wtcher finds The Witcher" test make sense, so I recommend real ones.
+2. **Filter lists.** Do these look right? **Platforms:** Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games. **Regions:** Global, Europe, United States. **Genres:** Action, Adventure, RPG, Shooter, Strategy, Simulation, Sports, Racing, Puzzle, Indie.
+3. **Cards.** Not clickable until Phase 2, as proposed?
+4. **QA.** Is the QA scope above (CI, API integration tests, one Playwright test) okay?
+
+Once you answer, I'll write the contract, `api.md` and the three task files.
+
+### [2026-12-10T20:28:53.957Z] user
+
+1. yes go use real games; 2. yes; 3. yes follow the plan; 4. keep tessts simple
+
+### [2026-12-10T20:29:01.737Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status -sb | head -20; git log --oneline -4
+description: Check current branch and uncommitted changes
+```
+
+### [2026-12-10T20:29:04.367Z] tool
+
+**tool_result**
+
+```
+## development...origin/development
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+c38e474 Final changes in phase 0
+6842cfa Feature/phase 0 foundation
+ba030c5 added readme file
+b1ee222 Phase 0 frontend side, foundation
+```
+
+### [2026-12-10T20:29:50.339Z] assistant
+
+**tool_use: Edit**
+
+```
+file_path: c:\Users\user\Desktop\eneba\api\openapi.yaml
+old_text:
+    description: Technical endpoints (health)
+paths:
+new_text:
+    description: Technical endpoints (health)
+  - name: catalog
+    description: Store listing and filter values
+paths:
+```
+
+### [2026-12-10T20:29:50.347Z] tool
+
+**tool_result (error)**
+
+```
+<tool_use_error>InputValidationError: Edit failed due to the following issues:
+The required parameter `old_string` is missing
+The required parameter `new_string` is missing
+An unexpected parameter `old_text` was provided
+An unexpected parameter `new_text` was provided</tool_use_error>
+```
+
+### [2026-12-10T20:29:52.777Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+    description: Technical endpoints (health)
+paths:
+new_string:
+    description: Technical endpoints (health)
+  - name: catalog
+    description: Store listing and filter values
+paths:
+```
+
+### [2026-12-10T20:30:00.958Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+components:
+  schemas:
+    Health:
+new_string:
+  /api/products:
+    get:
+      operationId: listProducts
+      tags: [catalog]
+      summary: List store products with filters, sorting and pagination
+      description: |
+        Lists products that have at least one active offer in stock. A product's price
+        (price_from_cents) is the cheapest such offer.
+
+        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+        Products with equal sort keys are ordered by id. A page past the last one returns
+        an empty list with the correct total.
+      parameters:
+        - name: platform
+          in: query
+          description: Repeat the parameter for several values.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Steam, Xbox]
+        - name: region
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: genre
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: price_min
+          in: query
+          description: Minimum price_from_cents, inclusive.
+          schema:
+            type: integer
+            minimum: 0
+        - name: price_max
+          in: query
+          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+          schema:
+            type: integer
+            minimum: 0
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [popularity, newest, price_asc, price_desc]
+            default: popularity
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: Values above 60 are reduced to 60.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 60
+            default: 24
+      responses:
+        "200":
+          description: One page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+        "400":
+          description: A parameter is invalid (code invalid_parameter; the message names it).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/filters:
+    get:
+      operationId: getFilters
+      tags: [catalog]
+      summary: Available filter values for the Store sidebar
+      description: |
+        Values and counts are over all listed products (the same ones /api/products can
+        return). Counts do not change with the user's current selection.
+        Lists are sorted alphabetically by value.
+      responses:
+        "200":
+          description: Filter options.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilterOptions"
+components:
+  schemas:
+    ProductSummary:
+      type: object
+      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+          example: the-witcher-3-wild-hunt-steam
+        name:
+          type: string
+        platform:
+          type: string
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          example: RPG
+        cover_url:
+          type: string
+          nullable: true
+          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+        release_date:
+          type: string
+          format: date
+        price_from_cents:
+          type: integer
+          description: Cheapest active in-stock offer, in cents.
+        currency:
+          type: string
+          example: EUR
+        offers_count:
+          type: integer
+          description: Number of active in-stock offers.
+    ProductList:
+      type: object
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+          description: Number of products matching the filters, across all pages.
+    FilterValue:
+      type: object
+      required: [value, count]
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+    FilterOptions:
+      type: object
+      required: [platforms, regions, genres, price]
+      properties:
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        price:
+          type: object
+          required: [min_cents, max_cents, currency]
+          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+          properties:
+            min_cents:
+              type: integer
+            max_cents:
+              type: integer
+            currency:
+              type: string
+              example: EUR
+    Health:
+```
+
+### [2026-12-10T20:30:02.031Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string: - **Money:** integer cents
+new_string:
+- **Lists:** paginated lists use `page` (from 1) and `page_size`, and return `{ "items": [...], "page", "page_size", "total" }`. `total` counts all matches, not just this page.
+- **Money:** integer cents
+```
+
+### [2026-12-10T20:30:07.564Z] assistant
+
+**tool_use: Edit**
+
+````
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string:
+- Tasks: B0.3, F0.4, T0.1, T0.3
+
+new_string:
+- Tasks: B0.3, F0.4, T0.1, T0.3
+
+### GET /api/products
+- Phase: 1
+- Status: planned
+- Auth: public
+- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+- Query (all optional):
+  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+- Response 200:
+
+```json
+{
+	"items": [
+		{
+			"id": 12,
+			"slug": "the-witcher-3-wild-hunt-steam",
+			"name": "The Witcher 3: Wild Hunt",
+			"platform": "Steam",
+			"region": "Global",
+			"genre": "RPG",
+			"cover_url": null,
+			"release_date": "2015-05-19",
+			"price_from_cents": 599,
+			"currency": "EUR",
+			"offers_count": 4
+		}
+	],
+	"page": 1,
+	"page_size": 24,
+	"total": 148
+}
+```
+
+- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+- Used by: Store page (`/store`)
+- Tasks: B1.3, B1.4, F1.2, F1.4, F1.5, T1.2, T1.3
+
+### GET /api/filters
+- Phase: 1
+- Status: planned
+- Auth: public
+- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+
+```json
+{
+	"platforms": [{ "value": "Steam", "count": 41 }],
+	"regions": [{ "value": "Global", "count": 90 }],
+	"genres": [{ "value": "RPG", "count": 22 }],
+	"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+}
+```
+
+- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+- Used by: filter sidebar in the Store page
+- Tasks: B1.5, F1.2, F1.3, T1.2
+
+````
+
+### [2026-12-10T20:30:08.493Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:09.398Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:09.595Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:09.661Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:31.704Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md
+content:
+# Backend tasks (backend-developer)
+
+Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `B<phase>.<number>`, for example `B1.1` is task 1 of phase 1. Each task lists what to build, where, and when it is done.
+
+General rules for every task:
+- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
+- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
+- Indent with tabs. Write tests for new code. Run `go vet ./...`, `go build ./...` and `go test -count=1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
+- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+- Never run git commands that change anything. Never print or log secrets.
+
+## Phase 1: Catalog and Store
+
+The contract is in `dev.docs/api.md` and `api/openapi.yaml`. Follow the layout from the plan: package `internal/catalog` with `handler.go`, `service.go`, `repository.go` and tests. Dependencies point one way (handler, service, repository); the service defines the small repository interface it needs.
+
+Order: B1.1 first. Then B1.2 and B1.3 can run next to each other. B1.4 and B1.5 after B1.3. B1.6 last.
+
+### B1.1 Catalog tables
+- What: migration `0002_catalog.sql` in `internal/platform/database/migrations` (goose, with a down section that drops the tables):
+  - `products`: `id` bigserial primary key, `slug` text unique not null, `name` text not null, `description` text not null, `platform` text not null, `region` text not null, `genre` text not null, `cover_url` text null, `release_date` date not null, `popularity` integer not null default 0, `created_at` timestamptz not null default now().
+  - `sellers`: `id` bigserial primary key, `name` text not null, `rating` numeric(2,1) not null with a check between 0 and 5.
+  - `offers`: `id` bigserial primary key, `product_id` references `products` on delete cascade, `seller_id` references `sellers`, `price_cents` integer not null check above 0, `currency` text not null default `EUR`, `stock_count` integer not null check at least 0, `active` boolean not null default true, unique `(product_id, seller_id)`.
+  - Indexes: `offers(product_id)`, `products(platform, region)`, `products(genre)`.
+  - Do not add the trigram index (Phase 3).
+- Where: `internal/platform/database/migrations`.
+- Done when: the migration test in `internal/platform/database` still applies all migrations twice without error, and a test checks that the three tables exist.
+
+### B1.2 Seed command
+- What: `cmd/seed/main.go` (tiny) calling `catalog.Seed(ctx, pool, reset)` in `internal/catalog/seed.go`, with the data in `internal/catalog/seed_data.go`.
+  - Load config like the server does (`DATABASE_URL`, `.env` in development), run the migrations, then seed. Flag `-reset`.
+  - If products already exist and `-reset` is not given: change nothing, print a clear message, exit with code 1. With `-reset`: in one transaction delete offers, products and sellers, then insert fresh data.
+  - **Products:** about 150, named after real, well-known games (names only; descriptions are short generic generated text, not copied from anywhere). Give each a plausible platform for that title (for example Nintendo exclusives on `Nintendo`), a region, a genre and an approximate real release date. Use exactly these values: platforms `Steam`, `Xbox`, `PlayStation`, `Nintendo`, `EA App`, `Epic Games`; regions `Global`, `Europe`, `United States`; genres `Action`, `Adventure`, `RPG`, `Shooter`, `Strategy`, `Simulation`, `Sports`, `Racing`, `Puzzle`, `Indie`. Spread them so every value has several products. `slug` from the name plus the platform (lowercase, hyphens), unique. `cover_url` stays null. `popularity` 0 to 1000.
+  - **Sellers:** 8 to 10 invented names (not real companies), ratings between 3.8 and 5.0.
+  - **Offers:** 3 to 5 per product from different sellers, currency `EUR`. Pick a base price per product between 4.99 and 69.99 EUR and vary each offer by up to 30 percent. About 5 percent of offers are inactive or have stock 0, but every product keeps at least one active in-stock offer.
+  - **Deterministic:** use `math/rand` with a fixed seed, so every run gives the same data.
+  - Insert in batches (pgx `Batch` or `CopyFrom`) inside the transaction, because the owner seeds a remote Neon database.
+  - Print how many products, sellers and offers were created.
+- Where: `cmd/seed`, `internal/catalog/seed.go`, `internal/catalog/seed_data.go`.
+- Done when: a test (integration, uses a fresh `TEST_DATABASE_URL` database) seeds twice with `-reset`-equivalent behavior and gets identical counts, every value of the lists above appears, no two slugs collide, and every product has an available offer.
+
+### B1.3 Query builder and repository
+- What: in `internal/catalog`:
+  - A pure function that turns the validated parameters into SQL text plus arguments (`$1`, `$2`, ...). Never put user input into the SQL text. Sort comes from a fixed map of allowed `ORDER BY` clauses; every sort ends with `id` as the tiebreaker.
+  - It counts only active offers with `stock_count > 0`. A product's `price_from_cents` is the minimum of those and `offers_count` is how many there are; products with none are not returned. `price_min` and `price_max` apply to `price_from_cents`, inclusive. Repeated `platform`, `region` and `genre` values are OR inside one filter and AND between filters.
+  - A repository method returning one page plus the total number of matches. The total must be correct even when the requested page is past the end.
+  - Table-driven unit tests of the builder (no database): no filters, each filter, multiple values, combined filters, price range, each sort, page and page size offsets.
+- Where: `internal/catalog/query.go`, `repository.go` and tests.
+- Done when: the builder tests pass and one integration test runs a real query against the database.
+
+### B1.4 `GET /api/products`
+- What: handler, service and validation, exactly as in `dev.docs/api.md`:
+  - Defaults: `sort=popularity`, `page=1`, `page_size=24`; values above 60 become 60.
+  - 400 `invalid_parameter` (message names the parameter) for an unknown `sort`, a non-integer or negative `price_min`/`price_max`, `page < 1`, `page_size < 1` or a non-integer value, and `price_min > price_max`.
+  - Ignore empty filter values (`platform=`). Trim spaces.
+  - Responses use `httpx.WriteJSON` and `httpx.WriteError`.
+  - Response fields match the contract (`cover_url` is `null` when empty, `release_date` as `YYYY-MM-DD`).
+- Where: `internal/catalog/handler.go`, `service.go` and tests.
+- Done when: table-driven handler tests (with a fake repository) cover the defaults, each 400 case, page-size clamping and the JSON shape.
+
+### B1.5 `GET /api/filters`
+- What: returns platforms, regions and genres with the number of listed products for each (same "listed" rule as B1.3), sorted alphabetically by value, plus `price` with the minimum and maximum `price_from_cents` and the currency. Empty catalog: empty lists and `0`, `0`, `"EUR"`.
+- Where: `internal/catalog` (handler, service, repository) and tests.
+- Done when: handler tests with a fake repository pass, and one integration test checks counts and price bounds on a small fixture.
+
+### B1.6 Wiring and `/healthz` timeout
+- What:
+  - Register the two routes in `internal/platform/server` (the catalog handler is built in `main.go`).
+  - Raise the `/healthz` database ping timeout from 2 s to 5 s (a suspended Neon database can be slow to wake up) and update its test.
+- Where: `internal/platform/server`, `internal/platform/health`, `cmd/server/main.go`.
+- Done when: starting the server against a seeded database serves both endpoints, `/api/unknown` still returns the JSON 404, and all tests pass.
+
+```
+
+### [2026-12-10T20:30:43.933Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+content:
+# Frontend tasks (frontend-developer)
+
+Written by the team-lead after each phase discussion. The frontend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/frontend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `F<phase>.<number>`, for example `F1.1` is task 1 of phase 1. Each task lists what to build, where, which endpoints it uses, and when it is done.
+
+General rules for every task:
+- Work in `app/frontend/` and only in the shared files a task names (none are planned this phase). npm commands run inside `app/frontend/`.
+- React, TypeScript (strict), Tailwind CSS with the design tokens, React Router, Redux Toolkit with RTK Query for server data. No TanStack Query.
+- Indent with tabs. Few comments: only where the logic is confusing. Write tests for new components. Run lint, typecheck, tests and the build, and report the results in `status/frontend.md`.
+- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+- Never run git commands that change anything.
+- Until the backend endpoints exist, mock `fetch` in tests. When the backend is running, check the page against it (`GET /api/products` and `/api/filters`; the owner seeds the database with `go run ./cmd/seed -reset` inside `app/backend`).
+
+## Phase 1: Catalog and Store
+
+Contract: `dev.docs/api.md` (`GET /api/products`, `GET /api/filters`) and `api/openapi.yaml`. Money is in cents; show it formatted as euros with `Intl.NumberFormat`.
+
+Order: F1.1 and F1.2 first, then F1.3, F1.4 and F1.5.
+
+### F1.1 Store route and URL state
+- What:
+  - Route `/store` and a "Store" link in the header. On the home page, replace "The store is not open yet." with a short line and a link to `/store`.
+  - A hook `useStoreParams` that reads and writes the page state in the URL query string with `useSearchParams`, using the same names as the API: `platform`, `region`, `genre` (repeated), `price_min`, `price_max` (cents), `sort`, `page`. Omit defaults from the URL (`sort=popularity`, `page=1`).
+  - Changing any filter or the sort resets `page` to 1. Use the browser history so Back works.
+  - Invalid values in the URL (unknown sort, `page=abc`, negative price) fall back to the defaults instead of breaking the page.
+- Where: `src/pages/StorePage.tsx`, `src/router/routes.tsx`, `src/components/layout/Header.tsx`, `src/pages/HomePage.tsx`, `src/features/store/useStoreParams.ts`.
+- Done when: tests cover reading and writing the URL state, the page reset and the fallbacks; `/store` renders a heading.
+
+### F1.2 API endpoints and types
+- What: add `getProducts` and `getFilters` to the RTK Query `api`. Write the TypeScript types by hand from `api/openapi.yaml` (`ProductSummary`, `ProductList`, `FilterOptions`, `FilterValue`). `getProducts` sends `platform`, `region` and `genre` as repeated parameters and omits empty ones.
+- Where: `src/api/api.ts` (or a new file in `src/api/`).
+- Done when: tests with a mocked `fetch` check the request URL for a few parameter sets, including repeated values.
+
+### F1.3 Filter sidebar
+- What: a `FilterSidebar` with checkbox groups for platform, region and genre (each option shows its count from `/api/filters`), two price inputs in euros (convert to cents for the URL; apply on Enter or blur, not on every keystroke), and a "Clear all" button. On mobile the sidebar is a collapsible panel opened by a "Filters" button that shows the number of active filters. Everything is keyboard accessible with labels and visible focus.
+- Where: `src/features/store/FilterSidebar.tsx`.
+- Done when: component tests cover checking and unchecking a value, the price inputs, "Clear all", and the collapsible panel; it looks right at 390 px and desktop width.
+
+### F1.4 Product card and grid
+- What:
+  - `ProductCard`: a placeholder cover tile drawn from the name (a color derived from the name plus the title's initials; `cover_url` is empty in this phase, but use it when present), the name, platform / region / genre badges, "From €x.xx" and the number of offers. The card is not clickable (the product page comes in Phase 2).
+  - A responsive grid (2 columns on mobile, 3 to 4 on desktop).
+  - Loading state (skeleton cards), error state with a "Try again" button, and an empty state ("No games match these filters") with a "Clear filters" button. Keep showing the previous results while a new page is loading.
+- Where: `src/features/store/ProductCard.tsx`, `ProductGrid.tsx`.
+- Done when: component tests cover the card content and price formatting, the placeholder when `cover_url` is null, and the three states.
+
+### F1.5 Sort and pagination
+- What:
+  - A sort select with `Popularity`, `Newest`, `Price: low to high` and `Price: high to low`.
+  - Pagination: previous and next buttons plus a window of page numbers, the current page marked, and a "N games" count from `total`. Changing the page updates the URL and scrolls to the top.
+  - If the URL has a page past the last page (empty list but `total` above 0), go to the last page.
+- Where: `src/features/store/SortSelect.tsx`, `Pagination.tsx`, `StorePage.tsx`.
+- Done when: component tests cover sort changes, page buttons (disabled at the ends) and the past-the-end redirect. With the backend running, the whole seeded catalog can be browsed and filtered.
+
+```
+
+### [2026-12-10T20:30:54.134Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+content:
+# Tester tasks (qa-tester)
+
+Written by the team-lead after each phase discussion. The qa-tester reads this file, `dev.docs/api.md` and the other agents' status files, and reports progress in `status/tester.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `T<phase>.<number>`, for example `T1.1` is task 1 of phase 1. Each task lists what to test, which backend (`B`) and frontend (`F`) tasks it covers, and when it is done.
+
+General rules for every task:
+- Work in `app/testing/` and only in the shared files a task names. You may add `*_test.go` files in `app/backend/` and edit CI files when a task says so. Never change application code; report bugs with the task ID and owning agent.
+- **Keep the tests simple.** A few clear tests that check the important behavior, table-driven where it fits, small helpers, no clever abstractions. Do not test things that are already covered by the backend's own unit tests.
+- Indent with tabs. YAML files (CI) use spaces because YAML does not allow tabs. Few comments.
+- Tests must be deterministic: no fixed sleeps, wait on conditions.
+- Never copy cookie, storage or secret values into reports or logs.
+
+## Phase 1: Catalog and Store
+
+Order: T1.1 can start right away. T1.2 needs B1.3–B1.5. T1.3 needs B1.2 and the frontend tasks.
+
+### T1.1 CI pipeline (this was T0.2, skipped in Phase 0)
+- Covers: all backend and frontend tasks
+- What: `.github/workflows/ci.yml` with two jobs named exactly `backend` and `frontend` (the owner will use these names as required checks; the `e2e` job is added in T1.3). Triggers: pull requests into `development` and `main`, and pushes to `development`.
+  - `backend`: set up Go from `app/backend/go.mod`; a Postgres 16 service; `TEST_DATABASE_URL` set to it; `go vet ./...` and `go test -count=1 ./...` in `app/backend`.
+  - `frontend`: Node 22; `npm ci`, lint, typecheck, test and build in `app/frontend`.
+  - Pin actions to a major version tag. Do not print secrets; use only throwaway values for the CI database.
+- Done when: the file is complete and reviewed. You cannot run GitHub Actions; say so and list anything you are unsure about. The first push shows whether it works.
+
+### T1.2 API integration tests
+- Covers: B1.3, B1.4, B1.5, B1.6 (and the old T0.1 health test)
+- What: Go tests in `app/backend/internal/catalog` (and one in `internal/platform/health`) against a real database from `TEST_DATABASE_URL` (skip with a clear message if unset). Insert a small fixture of about 10 products with offers inside the test (do not use the full seed) and call the real router with `httptest`:
+  - `GET /api/products`: no filters; each filter alone; several values of one filter (OR); filters combined (AND); price range is inclusive; each of the four sorts, including the tiebreak by id; page 1, a partial last page, and a page past the end (empty `items`, correct `total`); a product whose only offers are inactive or have stock 0 is not listed, and such offers do not change `price_from_cents` or `offers_count`.
+  - Invalid input returns 400 with `error.code` `invalid_parameter`: unknown `sort`, `page=0`, `price_min` above `price_max`, a non-numeric price.
+  - `GET /api/filters`: counts per value and the price bounds match the fixture.
+  - `/healthz`: 200 `{"status":"ok","db":"ok"}` with a working database, and 503 `{"status":"error","db":"error"}` after the pool is closed.
+- Done when: the tests pass locally and in CI.
+
+### T1.3 Playwright setup and Store test
+- Covers: B1.2, B1.6, F1.1–F1.5
+- What:
+  - `app/testing/` with its own `package.json` (npm), `@playwright/test`, and `playwright.config.ts`: base URL from `BASE_URL` (default `http://localhost:8080`), Chromium only, no web server started by the config, trace on first retry. A short `app/testing/README.md` explains how to run it (seed the database, build the frontend, start the backend, run the tests).
+  - `store.spec.ts`, three tests:
+    1. The Store page shows product cards and the pagination, and the footer shows "API: ok".
+    2. Choose a platform filter: the number of games changes, every visible card shows that platform, and the URL contains `platform=<value>`.
+    3. Reload the page with that URL: the filter is still checked and the same results show.
+  - Add the `e2e` job to `ci.yml` (needs `backend` and `frontend`): start a Postgres service, build the frontend, run `go run ./cmd/seed -reset`, start the server with `WEB_DIR` pointing at the build, install the Playwright browser, run the tests, and upload the Playwright report only when the tests fail.
+- Done when: the three tests pass against a locally running app (seeded database, backend serving the built frontend), and CI runs the same command.
+
+```
+
+### [2026-12-10T20:30:54.239Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-backend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:54.525Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:54.601Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:31:03.116Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string:
+To be fixed in the Phase 7 accessibility pass. |
+
+new_string:
+To be fixed in the Phase 7 accessibility pass. |
+| D36 | 1 | `products.popularity` is a seeded integer column | A shortcut. Phase 4 computes best sellers from sales; until then the Store's "popularity" sort needs some number. |
+| D37 | 1 | A product's price is its cheapest active in-stock offer (`price_from_cents`); products with no such offer are not listed in the Store | One number per card, and the price filter and sort use it. Out-of-stock display belongs to the Phase 2 product page. |
+| D38 | 1 | Platform, region and genre are stored as display text (`Steam`, `Global`, `RPG`); `GET /api/filters` returns the values that exist, with counts | One source of truth in the database, so the frontend needs no value lists. |
+| D39 | 1 | Several values of one filter are OR, different filters are AND. Filter counts cover the whole catalog and do not change with the current selection | A shortcut: faceted counts would need one query per filter group. |
+| D40 | 1 | The seed uses real game titles as names only; descriptions, sellers, prices, stock and popularity are generated. `cover_url` stays empty and the frontend draws a placeholder tile. The seed is deterministic and needs `-reset` to replace existing data | Names are plain facts and make the Phase 3 typo test realistic. Publishers' cover art is copyrighted. Fixed data makes tests repeatable. |
+| D41 | 1 | One currency (`EUR`) in the data and the API for now | A shortcut: the schema keeps a `currency` column, so more currencies can be added later. |
+| D42 | 1 | The Store URL carries the API's own parameter names, with prices in cents (`price_min=1000`) | Simplest mapping between URL, state and request. Euros are shown only in the inputs. |
+| D43 | 1 | Product cards are not clickable until Phase 2 | There is no product page yet; no dead links. |
+| D44 | 1 | Offset pagination (`page`, `page_size`, maximum 60) with a separate total count | About 150 products; keyset pagination is not needed. |
+| D45 | 1 | The catalog tables add `unique (product_id, seller_id)` on offers and an index on `products(genre)` | One offer per seller per product, and the genre filter is used on every Store request. |
+| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+
+```
+
+### [2026-12-10T20:31:08.284Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+content:
+# eia-app-7c4d: Phase 1, Catalog and Store
+
+Branch `feature/phase-1-catalog-store`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+
+Phase 1 adds the product catalog and the Store page. Phase 0 (foundation) is already merged.
+
+**Goal:** the whole seeded catalog can be browsed and filtered on the live site, with the filters, sort and page kept in the URL.
+
+## What will be built
+
+- **Catalog data:** tables for products, sellers and offers, and a seed command that creates about 150 products named after real games (generated descriptions, sellers, prices and stock; no cover art).
+- **API:** `GET /api/products` (filters for platform, region, genre and price range; sort by popularity, newest or price; pagination) and `GET /api/filters` (the values that exist, with counts). Details in [dev.docs/api.md](dev.docs/api.md).
+- **Store page** (`/store`): filter sidebar, sort control, product grid with placeholder covers, pagination. Filter state lives in the URL.
+- **Carried over from Phase 0:** CI pipeline, the `/healthz` integration test, and a longer database ping timeout for the Neon free tier.
+
+## Tasks
+
+Task details are in `dev.docs/`. Results are reported in `status/`.
+
+### Backend ([task-backend.md](dev.docs/task-backend.md))
+
+| Task | What | Status |
+|---|---|---|
+| B1.1 | Catalog tables (migration `0002`) | todo |
+| B1.2 | Seed command, about 150 products | todo |
+| B1.3 | Query builder and repository | todo |
+| B1.4 | `GET /api/products` | todo |
+| B1.5 | `GET /api/filters` | todo |
+| B1.6 | Route wiring and a 5 s `/healthz` ping timeout | todo |
+
+### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+
+| Task | What | Status |
+|---|---|---|
+| F1.1 | Store route, header link, URL state | todo |
+| F1.2 | RTK Query endpoints and types | todo |
+| F1.3 | Filter sidebar | todo |
+| F1.4 | Product card and grid with loading, error and empty states | todo |
+| F1.5 | Sort and pagination | todo |
+
+### Tester ([task-tester.md](dev.docs/task-tester.md))
+
+| Task | What | Status |
+|---|---|---|
+| T1.1 | CI pipeline (`backend` and `frontend` jobs) | todo |
+| T1.2 | API integration tests and the `/healthz` test | todo |
+| T1.3 | Playwright setup, three Store tests, `e2e` CI job | todo |
+
+```
+
+### [2026-12-10T20:31:08.399Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\DECISIONS.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:31:09.435Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:31:17.025Z] assistant
+
+I wrote the Phase 1 documents, per your four answers. I haven't run or built anything.
+
+**Written or changed**
+- **`api/openapi.yaml`:** added `GET /api/products` (filters, sort, pagination, the 400 error) and `GET /api/filters`, plus the schemas for them.
+- **`dev.docs/api.md`:**
+  - Both endpoints are marked `planned`, with full parameter rules, example JSON and the task IDs that build and test them.
+  - It also gains a convention line for paginated lists.
+- **Task files** (`task-backend.md`, `task-frontend.md`, `task-tester.md`): I replaced the Phase 0 sections with Phase 1 tasks. The history is in git, the Phase 0 README, and the Phase 0 handoff note (`docs/phase-notes/phase-0-foundation.md`).
+- **`DECISIONS.md`:** D36–D46.
+- **`README.md`:** the Phase 1 version, with the task tables. You asked for one per phase branch.
+
+**Your answers, applied**
+1. **Real game titles** are used as names only (B1.2), with generated descriptions and placeholder covers.
+2. **Filter lists** are exactly the platforms, regions and genres you approved, written into the seed task.
+3. **Cards** are not clickable until Phase 2 (F1.4, D43).
+4. **Tests stay simple.** The tester file says so. It has three tasks: CI, one API integration test file, and three Playwright tests.
+
+**Tasks and order**
+- **Backend:** B1.1–B1.6. B1.2 and B1.3 can run side by side after B1.1.
+- **Frontend:** F1.1–F1.5. F1.1 and F1.2 can start now, with mocked `fetch`.
+- **QA:** T1.1 (CI, the skipped T0.2) can start right away. T1.2 follows B1.3–B1.5, and T1.3 follows B1.2 and the frontend.
+- **Phase 0 leftovers:** the 5 s `/healthz` timeout is in B1.6, the health test is in T1.2, and CI is T1.1.
+
+**For you**
+- **Branch.** You're on `development` with no uncommitted changes except the logs. Create `feature/phase-1-catalog-store` before running the agents so these files go on that branch.
+- **`.env`.** No new variables. The seed uses your existing `DATABASE_URL` (direct Neon string). The tests use `TEST_DATABASE_URL`.
+- **After the backend is done**, seed Neon once yourself:
+  ```
+  cd app/backend
+  go run ./cmd/seed -reset
+  ```
+- **Required checks.** Add `backend` and `frontend` in GitHub after the first CI run.
+
+I haven't read the seed's real-title list. B1.2 asks the agent to pick plausible platforms and approximate release dates, so I'll check a sample when it reports. Tell me when the agents finish and I'll review their status files.
+
+## Transcript d337a211-8056-47f9-9230-7e691f9520ac.jsonl
+
+### [2026-12-10T20:37:07.582Z] user
+
+We finished work on phase 0 and moved to phase 1. Read your tasks in dev.docs and start develop them
+
+### [2026-12-10T20:37:09.562Z] assistant
+
+**tool_use: Skill**
+
+```
+skill: superpowers:using-superpowers
+```
+
+### [2026-12-10T20:37:09.593Z] tool
+
+**tool_result**
+
+```
+Launching skill: superpowers:using-superpowers
+```
+
+### [2026-12-10T20:37:12.368Z] assistant
+
+**tool_use: Glob**
+
+```
+pattern: {PROJECT_PLAN.md,CLAUDE.md,dev.docs/**,status/**,app/backend/**,app/shared/**,ai-logs/*.md,api/*}
+```
+
+### [2026-12-10T20:37:12.560Z] tool
+
+**tool_result**
+
+```
+PROJECT_PLAN.md
+ai-logs\README.md
+ai-logs\backend-developer.md
+ai-logs\frontend-developer.md
+ai-logs\qa-tester.md
+app\backend\cmd\server\main.go
+app\backend\go.mod
+app\backend\go.sum
+app\backend\internal\platform\config\config.go
+app\backend\internal\platform\config\config_test.go
+app\backend\internal\platform\constants\constants.go
+app\backend\internal\platform\constants\constants_test.go
+app\backend\internal\platform\database\database.go
+app\backend\internal\platform\database\database_test.go
+app\backend\internal\platform\database\migrations\0001_init.sql
+app\backend\internal\platform\health\health.go
+app\backend\internal\platform\health\health_test.go
+app\backend\internal\platform\httpx\httpx.go
+app\backend\internal\platform\httpx\httpx_test.go
+app\backend\internal\platform\logger\logger.go
+app\backend\internal\platform\logger\logger_test.go
+app\backend\internal\platform\server\server.go
+app\backend\internal\platform\server\server_test.go
+app\backend\internal\platform\web\web.go
+app\backend\internal\platform\web\web_test.go
+app\shared\README.md
+app\shared\constants.json
+app\shared\styles\tokens.css
+status\backend.md
+status\frontend.md
+status\tester.md
+ai-logs\timeline.md
+api\openapi.yaml
+dev.docs\api.md
+dev.docs\task-backend.md
+dev.docs\task-frontend.md
+dev.docs\task-tester.md
+ai-logs\00-orchestrator.md
+```
+
+### [2026-12-10T20:37:13.944Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\PROJECT_PLAN.md
+```
+
+### [2026-12-10T20:37:13.993Z] tool
+
+**tool_result**
+
+````
+1	# Eneba Marketplace — Project Plan
+2	
+3	Internship assignment: a marketplace web app in Eneba's style. This plan is the working brief for the team-lead agent and its sub-agents (`backend-developer`, `frontend-developer`, `qa-tester`).
+4	
+5	---
+6	
+7	## 1. Goals and principles
+8	
+9	- Deliver every part required by the assignment: **Store, Homepage, Search, Product page, Checkout, Authentication, Eneba styling**.
+10	- **Depth over breadth.** Go deepest on checkout (safe key delivery + live cart sync), search (typo tolerance) and styling. Keep the rest simple but complete.
+11	- **Every phase is a vertical slice:** backend + frontend + tests, deployed and demoable at the end of the phase.
+12	- **Everything must be explainable.** The owner is a developer with a JS/TS/React background who recently learned Go. Prefer simple, idiomatic, readable Go. No clever abstractions. Add short comments where Go differs from what a JS developer would expect.
+13	- **Shortcuts are allowed but must be recorded** in `DECISIONS.md` with a one-to-two line justification.
+14	- **No real money, no scraped assets.** Seed data and images are generated or placeholders. Do not copy Eneba's images, logos or text.
+15	- **Agents never touch git or GitHub.** The owner does all branching, commits, pushes, PRs, merges and tags manually (see §4).
+16	
+17	## 2. Tech stack
+18	
+19	| Layer | Choice |
+20	|---|---|
+21	| Frontend | React + Vite + TypeScript, Tailwind CSS, React Router |
+22	| Frontend state | Redux Toolkit with **RTK Query** for all server data (tag-based invalidation). Plain slices only for client-only UI state. Do not add TanStack Query. |
+23	| Backend | Go, `chi` router, `pgx`, plain SQL (optionally `sqlc`), `goose` migrations, `golang-jwt/jwt/v5`, WebSocket via `coder/websocket` or `gorilla/websocket` |
+24	| Database | PostgreSQL (`pg_trgm` extension for search) |
+25	| Auth | Email + password (bcrypt); **JWT** (HS256) carried in an httpOnly cookie |
+26	| Payments | Fully simulated behind a `PaymentProvider` interface |
+27	| Testing | Go `testing` (table-driven + DB integration tests), Vitest/RTL for components, Playwright for end-to-end |
+28	| Hosting | Single Heroku app (container stack) + Heroku Postgres |
+29	
+30	## 3. Architecture
+31	
+32	**Modular monolith, REST API, one Postgres database, one deployable.**
+33	
+34	- The Go server serves the **REST API under `/api/*`**, the **WebSocket at `/ws`**, and the **built React app** as static files (with fallback to `index.html` for client-side routes).
+35	- Single origin means no CORS, first-party cookies in every browser, and a simple WebSocket handshake.
+36	- Locally, the Vite dev server proxies `/api` and `/ws` to the Go server, so the two sides are developed separately.
+37	- **Homepage blocks** are independent backend modules with their own endpoints and tables. The frontend renders only what they return; each block loads, fails and renders empty on its own. Nothing is hardcoded in the frontend. In the write-up, justify this as "service boundaries inside a monolith; trivially splittable later".
+38	
+39	### Go project layout
+40	
+41	The layout follows the community-standard Go project layout (`cmd`, `internal`, `api`, `web`, `build`, `test`, `docs`, `scripts`).
+42	
+43	Rules:
+44	
+45	- **`/cmd/<app>`:** one directory per executable, named after the executable. `main.go` stays tiny: load config, wire dependencies, start the server. No business logic.
+46	- **`/internal`:** all application code lives here, so the Go compiler enforces that nothing outside the module can import it. Nothing in this project is meant to be reused by other projects, so **there is no `/pkg`** (record this in `DECISIONS.md`).
+47	- **One package per domain** under `/internal` (`catalog`, `search`, `home`, `auth`, `cart`, `orders`, `payment`, `realtime`). Each contains `handler.go` (HTTP), `service.go` (business rules), `repository.go` (SQL) and `*_test.go`. Dependencies point one way: handler → service → repository. Domain packages do not import each other's handlers or repositories; they talk through small interfaces defined where they are used.
+48	- **`/internal/platform`:** shared technical plumbing (config, database connection and migrations, HTTP helpers, logger). No business rules.
+49	- **`/api`:** the OpenAPI spec (`openapi.yaml`) is the API contract and the single source of truth for backend and frontend. Optionally generate TypeScript types from it.
+50	- **`/web`:** the React application (the layout's slot for SPAs).
+51	- **`/test`:** end-to-end tests (Playwright) and test data.
+52	- **`/build/package`:** the Dockerfile. `heroku.yml` must stay in the repository root and point at it.
+53	- **`/docs`:** design notes and per-phase notes. **`/scripts`:** helper scripts (build, seed, log export).
+54	- **Do not create:** `/src`, `/vendor` (the module proxy is enough), `/pkg`.
+55	
+56	### Live cart sync (WebSocket)
+57	
+58	- Pattern: **push a tiny invalidation event, refetch the truth from Postgres.** The socket never carries cart data.
+59	- Event shape: `{ "type": "cart.invalidated" }` (later also `orders.invalidated`).
+60	- Triggers: cart changed in another tab or device, offer price/stock changed, checkout completed.
+61	- Go side: in-process hub (`internal/realtime`) mapping `userID → connections`; services call `hub.Notify(userID, event)` after a successful DB commit. The WebSocket handshake authenticates with the same JWT cookie. Ping every ~25 s (Heroku closes idle connections at 55 s).
+62	- Frontend: one socket opened after login, reconnect with backoff, and on every (re)connect call `api.util.invalidateTags([...])` because events may have been missed.
+63	- Scaling note for the write-up: with more than one instance, use Postgres `LISTEN/NOTIFY` or Redis pub/sub.
+64	
+65	## 4. Repository, branches and git workflow
+66	
+67	Single monorepo:
+68	
+69	```
+70	/
+71	├── api/
+72	│   └── openapi.yaml          # API contract (source of truth)
+73	├── build/
+74	│   └── package/Dockerfile
+75	├── cmd/
+76	│   ├── server/main.go        # small main: config, wiring, start
+77	│   └── seed/main.go          # seed data loader
+78	├── docs/
+79	│   ├── design-notes.md       # Eneba design tokens and component notes
+80	│   └── phase-notes/          # one handoff note per phase (see below)
+81	├── internal/
+82	│   ├── platform/             # config, database (+ embedded migrations), httpx, logger
+83	│   ├── auth/
+84	│   ├── catalog/
+85	│   ├── search/
+86	│   ├── home/
+87	│   ├── cart/
+88	│   ├── orders/
+89	│   ├── payment/
+90	│   └── realtime/             # WebSocket hub
+91	├── scripts/
+92	├── test/
+93	│   └── e2e/                  # Playwright
+94	├── web/                      # React + TS app
+95	├── ai-logs/                  # full agent conversation logs (see §6)
+96	├── .env.example
+97	├── DECISIONS.md
+98	├── PROJECT_PLAN.md
+99	├── README.md
+100	├── go.mod
+101	└── heroku.yml
+102	```
+103	
+104	Branches (managed by the owner):
+105	
+106	```
+107	main           ← final release only
+108	development    ← integration branch, deployed to Heroku
+109	feature/phase-N-<name>   ← one branch per phase
+110	```
+111	
+112	**Who does what with git:**
+113	
+114	- **The owner does everything:** creating and switching branches, commits, pushes, PRs, merges, tags and the Heroku deploy settings.
+115	- **Agents must not run any git command that changes anything** (`add`, `commit`, `push`, `checkout`, `switch`, `branch`, `merge`, `rebase`, `reset`, `stash`, `tag`, and the `gh` CLI). Read-only commands (`git status`, `git diff`, `git log`) are fine. Agents never create branches or PRs.
+116	- Before each phase, the owner switches to that phase's `feature/phase-N-<name>` branch. Agents assume they are already on it and just edit files.
+117	- At the end of each phase the **team-lead writes `docs/phase-notes/phase-N-<name>.md`**: what changed, acceptance criteria status, test results, a suggested commit message (or messages) and a draft PR description. The owner copies from it when committing. The owner writes the actual commit messages, so no commit-message convention is imposed on the agents.
+118	
+119	Flow:
+120	
+121	- Each phase branch starts from the latest `development`.
+122	- When a phase's acceptance criteria and tests pass, the owner opens a PR into `development` and merges it with a merge commit (`--no-ff`), then tags the result `phase-N-<name>`.
+123	- `development` is protected with a required CI check, and auto-deployed to Heroku (wait for CI) from the first phase onward, so deployment problems surface early.
+124	- `main` receives **only the final merge** once all phases are done. Then tag `v1.0` and point Heroku auto-deploy at `main`.
+125	- Agents working in the same phase share one working tree. They stay in their own areas (backend: `cmd/`, `internal/`; frontend: `web/`; QA: `test/`, `*_test.go`). Shared files (`api/openapi.yaml`, migrations) have one owner per phase. If two agents would edit the same file, run them one after another instead of in parallel.
+126	- `.env` is git-ignored; `.env.example` is committed. Secrets (including `JWT_SECRET`) are never printed, logged or committed.
+127	
+128	## 5. Agent roles and phase workflow
+129	
+130	| Agent | Responsibility |
+131	|---|---|
+132	| **team-lead** (orchestrator) | Reads this plan, writes the phase brief and API contract, delegates, reviews, writes the phase handoff note, updates `DECISIONS.md` and `timeline.md` |
+133	| **backend-developer** | Go code, migrations, seed data, API handlers, backend tests |
+134	| **frontend-developer** | React/TS UI, RTK Query endpoints, styling, component tests |
+135	| **qa-tester** | Integration and Playwright tests, bug reports back to the owning agent (does not silently fix) |
+136	
+137	Per-phase loop:
+138	
+139	1. Team-lead writes the phase brief: goal, API contract (added to `api/openapi.yaml`), acceptance criteria.
+140	2. Backend and frontend build against the contract (the frontend may mock the API until the backend is ready).
+141	3. QA writes and runs tests, and reports failures.
+142	4. Fix and re-test until the acceptance criteria are met.
+143	5. Team-lead updates `DECISIONS.md` and `ai-logs/timeline.md`, writes the phase handoff note, and tells the owner the phase is ready for commit, PR and merge.
+144	
+145	## 6. AI usage logging (required deliverable)
+146	
+147	The full conversations (prompts and responses) must be submitted.
+148	
+149	```
+150	ai-logs/
+151	├── README.md                  # how logs were produced; which agent did what
+152	├── 00-planning-claude-chat.md # planning chat (exported manually)
+153	├── 00-orchestrator.md         # main session
+154	├── backend-developer.md
+155	├── frontend-developer.md
+156	├── qa-tester.md
+157	├── timeline.md                # one line per task: time, agent, task, outcome
+158	└── raw/                       # raw session transcripts converted to markdown at the end
+159	```
+160	
+161	- Each agent definition (`.claude/agents/*.md`) must contain the rule: *at the end of every task, append the full task prompt received and the complete response and actions, verbatim and timestamped, to `ai-logs/<agent-name>.md`. Do not summarise.*
+162	- Add a hook (e.g. on subagent stop) that appends to the log automatically, so logging does not depend on the agent remembering.
+163	- Label tasks consistently (`Task #12 → backend-developer`) so the timeline and logs cross-reference.
+164	- Before the owner pushes, check logs for secrets (API keys, DB URLs, JWT secret).
+165	
+166	## 7. Data model (initial)
+167	
+168	- `users` (id, email unique, password_hash, created_at)
+169	- `sellers` (id, name, rating)
+170	- `products` (id, slug unique, name, description, platform, region, genre, cover_url, release_date, created_at)
+171	- `offers` (id, product_id, seller_id, price_cents, currency, stock_count, active)
+172	- `license_keys` (id, offer_id, key_value, status [available | reserved | sold], order_item_id nullable, sold_at)
+173	- `carts` (id, user_id unique) and `cart_items` (id, cart_id, offer_id, quantity)
+174	- `orders` (id, user_id, total_cents, status, payment_ref, created_at)
+175	- `order_items` (id, order_id, offer_id, price_cents, license_key_id)
+176	- `banners` (id, title, subtitle, image_url, link_url, position, active)
+177	- Indexes: GIN trigram index on `products.name`; indexes on `offers(product_id)`, `products(platform, region)`, `license_keys(offer_id, status)`.
+178	- Migrations live in `internal/platform/database/migrations` and are embedded into the binary (`go:embed`).
+179	
+180	## 8. Phases and features
+181	
+182	### Phase 0 — Foundation (`feature/phase-0-foundation`)
+183	
+184	- **Backend:** Go module and the layout from §3/§4; small `cmd/server/main.go`; chi router, env config, Postgres connection, goose migrations (embedded), `/healthz`, JSON and error helpers, structured logging, static file serving with SPA fallback.
+185	- **Frontend:** `web/` with Vite + React + TS + Tailwind, router, RTK Query base API, layout shell (header, footer).
+186	- **Contract:** initial `api/openapi.yaml` (health endpoint), optionally TypeScript types generated from it.
+187	- **Shared:** Eneba design tokens (colors, typography, spacing, component notes) extracted via Playwright from eneba.com into `web/src/styles/tokens.css` and `docs/design-notes.md` (if the site cannot be reached, the owner supplies the information manually). `build/package/Dockerfile`, root `heroku.yml`, `.env.example`.
+188	- **Owner-only (not agents):** create `development`, branch protection, Heroku app + Postgres, auto-deploy from `development`.
+189	- **QA:** CI pipeline (Go tests, frontend lint + build, Playwright smoke test).
+190	- **Done when:** the live URL shows the app shell and the frontend successfully calls the live `/healthz`.
+191	
+192	### Phase 1 — Catalog and Store (`feature/phase-1-catalog-store`)
+193	
+194	- **Backend:** `catalog` package; migrations and `cmd/seed` for products, sellers and offers (~150 generated products, 3–5 offers each); `GET /api/products` with filters (platform, region, price range, genre), sorting (price, popularity, newest) and pagination; `GET /api/filters` for available filter values.
+195	- **Frontend:** Store page with filter sidebar, sort control, product grid, pagination; filter state kept in the URL query string.
+196	- **QA:** table-driven tests for the filter/sort query builder; Playwright: apply a filter → list changes → URL updates.
+197	- **Done when:** the whole seeded catalog can be browsed and filtered on the live site.
+198	
+199	### Phase 2 — Product page with offers (`feature/phase-2-product-page`)
+200	
+201	- **Backend:** `GET /api/products/{slug}` with details and offers sorted by price (seller name, rating, stock).
+202	- **Frontend:** product page with cover, description, platform/region badges, offers comparison list, and "add to cart" buttons (inert until Phase 6).
+203	- **QA:** unknown product → 404, offer ordering, out-of-stock rendering.
+204	- **Done when:** any product opens from the Store and sellers can be compared.
+205	
+206	### Phase 3 — Search (`feature/phase-3-search`)
+207	
+208	- **Backend:** `search` package; `pg_trgm` extension + GIN index; `GET /api/search?q=` ranked (prefix match first, then trigram similarity); `GET /api/search/suggest?q=` for autocomplete.
+209	- **Frontend:** header search bar on every page with debounced suggestions dropdown and keyboard navigation; search results page; Store name search reuses the same endpoint.
+210	- **QA:** typo cases (e.g. "wtcher" finds "The Witcher"), partial names, empty results; Playwright: type → pick suggestion → land on product.
+211	- **Done when:** a typo in the header search still finds the right product.
+212	
+213	### Phase 4 — Homepage blocks (`feature/phase-4-homepage`)
+214	
+215	- **Backend:** `home` package with independent modules and endpoints: `/api/home/banners`, `/api/home/best-sellers` (computed from sales, seeded fake sales plus fallback), `/api/home/deals` (discounted offers), optionally `/api/home/new-releases`.
+216	- **Frontend:** homepage composed of independent blocks, each fetching its own data with its own loading, error and empty states; nothing hardcoded.
+217	- **QA:** endpoint shape tests; Playwright: make one block's endpoint fail and verify the rest of the page still renders.
+218	- **Done when:** the landing page is built entirely from API data.
+219	
+220	### Phase 5 — Authentication with JWT (`feature/phase-5-auth`)
+221	
+222	- **Backend (`auth` package):**
+223	  - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`.
+224	  - Passwords hashed with bcrypt; generic "invalid credentials" error (no user enumeration).
+225	  - On login, issue a **JWT** (HS256, library `golang-jwt/jwt/v5`) with claims `sub` (user id), `iat`, `exp` (24 h). Signed with `JWT_SECRET` from the environment (at least 32 random bytes, never committed).
+226	  - The token is delivered in an **httpOnly, `Secure`, `SameSite=Lax` cookie**. Why a cookie and not an `Authorization` header in JS: the app is single-origin, JavaScript cannot read the token (XSS-resistant), and browsers cannot set custom headers on a WebSocket handshake.
+227	  - Auth middleware: reads the cookie, **pins the signing algorithm to HS256** (rejects `none` and any other algorithm), verifies signature and expiry, puts the user id in the request context. The same validation protects `/ws`.
+228	  - Logout clears the cookie. Known limitation: a stateless JWT cannot be revoked before it expires (record in `DECISIONS.md`; optional extension: short-lived access token plus rotating refresh token stored hashed in the DB).
+229	  - CSRF defence: `SameSite=Lax`, JSON-only state-changing endpoints, and an `Origin` header check on state-changing requests.
+230	  - Rate limiting on register and login.
+231	- **Frontend:** login and register forms with validation and error messages; auth state via RTK Query (`/api/me`); header state (signed in/out); protected routes redirecting to login and returning to the original page. The frontend never touches the token.
+232	- **QA:** duplicate email, wrong password, missing cookie → 401, **expired token → 401, tampered signature → 401, `alg: none` token → 401**; Playwright: register → login → protected-route redirect flow → logout.
+233	- **Done when:** `/checkout` and `/orders` are inaccessible while signed out, and the JWT edge cases above are covered by tests.
+234	
+235	### Phase 6 — Cart, checkout, key delivery, live sync (`feature/phase-6-cart-checkout`) — the deep phase
+236	
+237	- **Backend:**
+238	  - `cart` package: cart endpoints (get, add, update quantity, remove).
+239	  - `payment` package: `PaymentProvider` interface with a simulated implementation (including a "failing test card" case).
+240	  - `orders` package: `POST /api/checkout` runs one transaction that reserves keys with `SELECT … FOR UPDATE SKIP LOCKED`, runs the payment, marks keys sold and writes the order; rolls back and releases keys on payment failure. `GET /api/orders` and `GET /api/orders/{id}` return delivered keys.
+241	  - `realtime` package: WebSocket hub, `/ws` endpoint (JWT-cookie-authenticated, origin-checked, ping/pong), `cart.invalidated` / `orders.invalidated` events emitted after commits.
+242	- **Frontend:** cart drawer/page; checkout page with simulated payment form; success page revealing keys (copy buttons); order history; socket middleware that invalidates RTK Query tags on events and on every reconnect.
+243	- **QA:**
+244	  - Concurrent purchases of the last key never double-sell.
+245	  - Failed payment rolls back and releases keys.
+246	  - Out-of-stock at checkout shows a clean error.
+247	  - Two browser contexts: a change in one updates the other without reload.
+248	  - Reconnect triggers a refetch.
+249	  - Full Playwright journey: search → product → cart → pay → key shown → visible in order history.
+250	- **Done when:** a signed-in user can buy a game end to end, and see the key later in order history.
+251	
+252	### Phase 7 — Styling pass, hardening, delivery (`feature/phase-7-polish-delivery`)
+253	
+254	- **Frontend:** compare every page against eneba.com using Playwright screenshots; fix spacing, typography, hover/focus states and the mobile layout.
+255	- **Backend:** validation sweep, DB index check, structured error responses, rate limits reviewed.
+256	- **QA:** full regression run; basic accessibility checks (keyboard navigation, contrast, labels).
+257	- **Agent deliverables:** README (what it is, architecture diagram, how to run locally, seeded test account, known limitations), complete `DECISIONS.md`, complete `ai-logs/` including `raw/` transcripts, a final secrets check, the phase handoff note.
+258	- **Owner-only delivery checklist:**
+259	  - Production check of the full user journey on the live URL.
+260	  - Merge `development` → `main`, tag `v1.0`, point Heroku auto-deploy at `main`.
+261	  - Make sure README notes that `main` holds the final release and work happened on `development` and phase branches.
+262	  - Send the GitHub link, the public URL and the AI logs.
+263	- **Done when:** all deliverables in §10 are ready and the owner can explain every part of the code.
+264	
+265	## 9. Decisions to record in `DECISIONS.md` (starter list)
+266	
+267	- Go instead of PHP; why REST instead of GraphQL.
+268	- Standard Go project layout; `internal` only, no `pkg`.
+269	- Modular monolith with independent homepage modules instead of real microservices.
+270	- Single origin (Go serves the SPA) to avoid cross-site cookie and CORS problems.
+271	- JWT (HS256) in an httpOnly cookie instead of server-side sessions or localStorage tokens; 24 h expiry, no refresh or revocation (and what the extension would be).
+272	- RTK Query for server state; the socket sends invalidation events only.
+273	- Simulated payments behind an interface.
+274	- Heroku (paid) instead of a free-tier host: no cold starts; the same container also runs on free hosts. Note this against the assignment's "free-tier" wording.
+275	- Seed/generated data and placeholder images instead of real catalog data.
+276	- Git and GitHub handled manually by the owner; agents write handoff notes instead.
+277	- Any scope that was cut and why.
+278	
+279	## 10. Deliverables (no evaluation without these)
+280	
+281	1. GitHub link(s) to the project.
+282	2. Public URL of the deployed app.
+283	3. Full agent chat history (prompts and responses) as markdown files in `ai-logs/` (plus the planning chat).
+284	
+285	## 11. Risks and mitigations
+286	
+287	- **Deployment surprises:** deploy from the first phase; `development` auto-deploys.
+288	- **Go learning curve:** keep code simple; write tests; the owner reviews each phase before committing.
+289	- **JWT mistakes:** pin the algorithm, enforce expiry, keep the secret in env only, and cover tampered/expired/`none` tokens with tests.
+290	- **Heroku WebSocket idle timeout:** ping every ~25 s plus refetch on reconnect.
+291	- **Agent logs incomplete:** logging rule in agent definitions, a hook, and the raw transcript export as backup.
+292	- **Agents touching git:** explicit rule in each agent definition (and optionally a hook that blocks mutating git commands).
+293	- **Eneba site unreachable by Playwright:** the owner provides screenshots and style notes manually.
+294	- **Time pressure:** if scope must be cut, trim in this order: homepage extras (keep banners, best sellers, deals), genre filter, mobile polish, order detail page, then live cart sync (falls back to refetch on focus). Never cut: deployment, the checkout transaction, the logs.
+295
+````
+
+### [2026-12-10T20:37:14.303Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\dev.docs\task-backend.md
+```
+
+### [2026-12-10T20:37:14.330Z] tool
+
+**tool_result**
+
+```
+1	# Backend tasks (backend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `B<phase>.<number>`, for example `B1.1` is task 1 of phase 1. Each task lists what to build, where, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
+9	- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
+10	- Indent with tabs. Write tests for new code. Run `go vet ./...`, `go build ./...` and `go test -count=1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
+11	- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+12	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+13	- Never run git commands that change anything. Never print or log secrets.
+14	
+15	## Phase 1: Catalog and Store
+16	
+17	The contract is in `dev.docs/api.md` and `api/openapi.yaml`. Follow the layout from the plan: package `internal/catalog` with `handler.go`, `service.go`, `repository.go` and tests. Dependencies point one way (handler, service, repository); the service defines the small repository interface it needs.
+18	
+19	Order: B1.1 first. Then B1.2 and B1.3 can run next to each other. B1.4 and B1.5 after B1.3. B1.6 last.
+20	
+21	### B1.1 Catalog tables
+22	- What: migration `0002_catalog.sql` in `internal/platform/database/migrations` (goose, with a down section that drops the tables):
+23	  - `products`: `id` bigserial primary key, `slug` text unique not null, `name` text not null, `description` text not null, `platform` text not null, `region` text not null, `genre` text not null, `cover_url` text null, `release_date` date not null, `popularity` integer not null default 0, `created_at` timestamptz not null default now().
+24	  - `sellers`: `id` bigserial primary key, `name` text not null, `rating` numeric(2,1) not null with a check between 0 and 5.
+25	  - `offers`: `id` bigserial primary key, `product_id` references `products` on delete cascade, `seller_id` references `sellers`, `price_cents` integer not null check above 0, `currency` text not null default `EUR`, `stock_count` integer not null check at least 0, `active` boolean not null default true, unique `(product_id, seller_id)`.
+26	  - Indexes: `offers(product_id)`, `products(platform, region)`, `products(genre)`.
+27	  - Do not add the trigram index (Phase 3).
+28	- Where: `internal/platform/database/migrations`.
+29	- Done when: the migration test in `internal/platform/database` still applies all migrations twice without error, and a test checks that the three tables exist.
+30	
+31	### B1.2 Seed command
+32	- What: `cmd/seed/main.go` (tiny) calling `catalog.Seed(ctx, pool, reset)` in `internal/catalog/seed.go`, with the data in `internal/catalog/seed_data.go`.
+33	  - Load config like the server does (`DATABASE_URL`, `.env` in development), run the migrations, then seed. Flag `-reset`.
+34	  - If products already exist and `-reset` is not given: change nothing, print a clear message, exit with code 1. With `-reset`: in one transaction delete offers, products and sellers, then insert fresh data.
+35	  - **Products:** about 150, named after real, well-known games (names only; descriptions are short generic generated text, not copied from anywhere). Give each a plausible platform for that title (for example Nintendo exclusives on `Nintendo`), a region, a genre and an approximate real release date. Use exactly these values: platforms `Steam`, `Xbox`, `PlayStation`, `Nintendo`, `EA App`, `Epic Games`; regions `Global`, `Europe`, `United States`; genres `Action`, `Adventure`, `RPG`, `Shooter`, `Strategy`, `Simulation`, `Sports`, `Racing`, `Puzzle`, `Indie`. Spread them so every value has several products. `slug` from the name plus the platform (lowercase, hyphens), unique. `cover_url` stays null. `popularity` 0 to 1000.
+36	  - **Sellers:** 8 to 10 invented names (not real companies), ratings between 3.8 and 5.0.
+37	  - **Offers:** 3 to 5 per product from different sellers, currency `EUR`. Pick a base price per product between 4.99 and 69.99 EUR and vary each offer by up to 30 percent. About 5 percent of offers are inactive or have stock 0, but every product keeps at least one active in-stock offer.
+38	  - **Deterministic:** use `math/rand` with a fixed seed, so every run gives the same data.
+39	  - Insert in batches (pgx `Batch` or `CopyFrom`) inside the transaction, because the owner seeds a remote Neon database.
+40	  - Print how many products, sellers and offers were created.
+41	- Where: `cmd/seed`, `internal/catalog/seed.go`, `internal/catalog/seed_data.go`.
+42	- Done when: a test (integration, uses a fresh `TEST_DATABASE_URL` database) seeds twice with `-reset`-equivalent behavior and gets identical counts, every value of the lists above appears, no two slugs collide, and every product has an available offer.
+43	
+44	### B1.3 Query builder and repository
+45	- What: in `internal/catalog`:
+46	  - A pure function that turns the validated parameters into SQL text plus arguments (`$1`, `$2`, ...). Never put user input into the SQL text. Sort comes from a fixed map of allowed `ORDER BY` clauses; every sort ends with `id` as the tiebreaker.
+47	  - It counts only active offers with `stock_count > 0`. A product's `price_from_cents` is the minimum of those and `offers_count` is how many there are; products with none are not returned. `price_min` and `price_max` apply to `price_from_cents`, inclusive. Repeated `platform`, `region` and `genre` values are OR inside one filter and AND between filters.
+48	  - A repository method returning one page plus the total number of matches. The total must be correct even when the requested page is past the end.
+49	  - Table-driven unit tests of the builder (no database): no filters, each filter, multiple values, combined filters, price range, each sort, page and page size offsets.
+50	- Where: `internal/catalog/query.go`, `repository.go` and tests.
+51	- Done when: the builder tests pass and one integration test runs a real query against the database.
+52	
+53	### B1.4 `GET /api/products`
+54	- What: handler, service and validation, exactly as in `dev.docs/api.md`:
+55	  - Defaults: `sort=popularity`, `page=1`, `page_size=24`; values above 60 become 60.
+56	  - 400 `invalid_parameter` (message names the parameter) for an unknown `sort`, a non-integer or negative `price_min`/`price_max`, `page < 1`, `page_size < 1` or a non-integer value, and `price_min > price_max`.
+57	  - Ignore empty filter values (`platform=`). Trim spaces.
+58	  - Responses use `httpx.WriteJSON` and `httpx.WriteError`.
+59	  - Response fields match the contract (`cover_url` is `null` when empty, `release_date` as `YYYY-MM-DD`).
+60	- Where: `internal/catalog/handler.go`, `service.go` and tests.
+61	- Done when: table-driven handler tests (with a fake repository) cover the defaults, each 400 case, page-size clamping and the JSON shape.
+62	
+63	### B1.5 `GET /api/filters`
+64	- What: returns platforms, regions and genres with the number of listed products for each (same "listed" rule as B1.3), sorted alphabetically by value, plus `price` with the minimum and maximum `price_from_cents` and the currency. Empty catalog: empty lists and `0`, `0`, `"EUR"`.
+65	- Where: `internal/catalog` (handler, service, repository) and tests.
+66	- Done when: handler tests with a fake repository pass, and one integration test checks counts and price bounds on a small fixture.
+67	
+68	### B1.6 Wiring and `/healthz` timeout
+69	- What:
+70	  - Register the two routes in `internal/platform/server` (the catalog handler is built in `main.go`).
+71	  - Raise the `/healthz` database ping timeout from 2 s to 5 s (a suspended Neon database can be slow to wake up) and update its test.
+72	- Where: `internal/platform/server`, `internal/platform/health`, `cmd/server/main.go`.
+73	- Done when: starting the server against a seeded database serves both endpoints, `/api/unknown` still returns the JSON 404, and all tests pass.
+74
+```
+
+### [2026-12-10T20:37:14.655Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+```
+
+### [2026-12-10T20:37:14.686Z] tool
+
+**tool_result**
+
+````
+1	# API overview
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this to know which endpoints exist and where to fetch data from. The formal contract is `api/openapi.yaml`; this file is the readable summary and must match it. If they differ, `api/openapi.yaml` wins and the team-lead fixes this file.
+4	
+5	## Conventions
+6	
+7	- **Paths:** domain endpoints live under `/api`. `/healthz` and `/ws` are at the root. In development the Vite dev server proxies `/api`, `/ws` and `/healthz` to the Go server (default `http://localhost:8080`). In production one Go server serves everything on one origin, so there is no CORS.
+8	- **Format:** JSON, UTF-8.
+9	- **Errors:** every error response has this shape. `code` is stable, snake_case and meant for code; `message` is meant for people.
+10	
+11	```json
+12	{ "error": { "code": "not_found", "message": "resource not found" } }
+13	```
+14	
+15	- **Unknown API paths:** `/api/<anything unknown>` returns a JSON 404 in the error shape above, never the HTML page. Other unknown GET paths return the SPA `index.html` (the frontend router shows its own 404 page).
+16	- **Lists:** paginated lists use `page` (from 1) and `page_size`, and return `{ "items": [...], "page", "page_size", "total" }`. `total` counts all matches, not just this page.
+17	- **Money:** integer cents plus a currency code (for example `price_cents: 1999`, `currency: "EUR"`).
+18	- **Timestamps:** RFC 3339, UTC.
+19	- **Auth (Phase 5):** JWT in an httpOnly cookie named `eia_session`. The frontend never reads it.
+20	- **Shared constants:** values both sides must agree on (event names, cookie name) live in `app/shared/constants.json`.
+21	
+22	## Endpoints
+23	
+24	Status values: `planned` (agreed, not built), `built` (backend done), `verified` (tested by QA).
+25	
+26	### GET /healthz
+27	- Phase: 0
+28	- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+29	- Auth: public
+30	- Response 200: `{ "status": "ok", "db": "ok" }`
+31	- Response 503: `{ "status": "error", "db": "error" }` (the database ping failed)
+32	- Used by: footer status in the layout ("API: ok"), deploy checks
+33	- Tasks: B0.3, F0.4, T0.1, T0.3
+34	
+35	### GET /api/products
+36	- Phase: 1
+37	- Status: planned
+38	- Auth: public
+39	- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+40	- Query (all optional):
+41	  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+42	  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+43	  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+44	  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+45	- Response 200:
+46	
+47	```json
+48	{
+49		"items": [
+50			{
+51				"id": 12,
+52				"slug": "the-witcher-3-wild-hunt-steam",
+53				"name": "The Witcher 3: Wild Hunt",
+54				"platform": "Steam",
+55				"region": "Global",
+56				"genre": "RPG",
+57				"cover_url": null,
+58				"release_date": "2015-05-19",
+59				"price_from_cents": 599,
+60				"currency": "EUR",
+61				"offers_count": 4
+62			}
+63		],
+64		"page": 1,
+65		"page_size": 24,
+66		"total": 148
+67	}
+68	```
+69	
+70	- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+71	- Used by: Store page (`/store`)
+72	- Tasks: B1.3, B1.4, F1.2, F1.4, F1.5, T1.2, T1.3
+73	
+74	### GET /api/filters
+75	- Phase: 1
+76	- Status: planned
+77	- Auth: public
+78	- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+79	
+80	```json
+81	{
+82		"platforms": [{ "value": "Steam", "count": 41 }],
+83		"regions": [{ "value": "Global", "count": 90 }],
+84		"genres": [{ "value": "RPG", "count": 22 }],
+85		"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+86	}
+87	```
+88	
+89	- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+90	- Used by: filter sidebar in the Store page
+91	- Tasks: B1.5, F1.2, F1.3, T1.2
+92	
+93	<!--
+94	Template for each endpoint:
+95	
+96	### GET /api/example
+97	- Phase: N
+98	- Status: planned
+99	- Auth: public | signed-in
+100	- Query: `name` (type, required/optional), ...
+101	- Response 200: `{ "field": "type" }`
+102	- Errors: 400, 404, ...
+103	- Used by: page or component that fetches it
+104	- Tasks: B1.2, F1.3
+105	-->
+106
+````
+
+### [2026-12-10T20:37:15.011Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+```
+
+### [2026-12-10T20:37:15.040Z] tool
+
+**tool_result**
+
+```
+1	openapi: 3.0.3
+2	info:
+3	  title: eia-app-7c4d API
+4	  version: 0.1.0
+5	  description: |
+6	    API contract between backend and frontend. This file is the source of truth;
+7	    dev.docs/api.md is the readable summary.
+8	
+9	    Conventions
+10	    - Domain endpoints live under /api. /healthz and /ws are at the root.
+11	    - JSON, UTF-8. Money is an integer number of cents plus a currency code.
+12	    - Timestamps are RFC 3339 in UTC.
+13	    - Every error response uses the ApiError shape.
+14	    - An unknown /api/* path returns a JSON 404 (ApiError), never index.html.
+15	servers:
+16	  - url: /
+17	tags:
+18	  - name: platform
+19	    description: Technical endpoints (health)
+20	  - name: catalog
+21	    description: Store listing and filter values
+22	paths:
+23	  /healthz:
+24	    get:
+25	      operationId: getHealth
+26	      tags: [platform]
+27	      summary: Liveness and database check
+28	      description: Pings the database. Used by the frontend footer and by deploy checks.
+29	      responses:
+30	        "200":
+31	          description: The server and the database are healthy.
+32	          content:
+33	            application/json:
+34	              schema:
+35	                $ref: "#/components/schemas/Health"
+36	              example:
+37	                status: ok
+38	                db: ok
+39	        "503":
+40	          description: The server is running but the database ping failed.
+41	          content:
+42	            application/json:
+43	              schema:
+44	                $ref: "#/components/schemas/Health"
+45	              example:
+46	                status: error
+47	                db: error
+48	  /api/products:
+49	    get:
+50	      operationId: listProducts
+51	      tags: [catalog]
+52	      summary: List store products with filters, sorting and pagination
+53	      description: |
+54	        Lists products that have at least one active offer in stock. A product's price
+55	        (price_from_cents) is the cheapest such offer.
+56	
+57	        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+58	        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+59	        Products with equal sort keys are ordered by id. A page past the last one returns
+60	        an empty list with the correct total.
+61	      parameters:
+62	        - name: platform
+63	          in: query
+64	          description: Repeat the parameter for several values.
+65	          schema:
+66	            type: array
+67	            items:
+68	              type: string
+69	          style: form
+70	          explode: true
+71	          example: [Steam, Xbox]
+72	        - name: region
+73	          in: query
+74	          schema:
+75	            type: array
+76	            items:
+77	              type: string
+78	          style: form
+79	          explode: true
+80	        - name: genre
+81	          in: query
+82	          schema:
+83	            type: array
+84	            items:
+85	              type: string
+86	          style: form
+87	          explode: true
+88	        - name: price_min
+89	          in: query
+90	          description: Minimum price_from_cents, inclusive.
+91	          schema:
+92	            type: integer
+93	            minimum: 0
+94	        - name: price_max
+95	          in: query
+96	          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+97	          schema:
+98	            type: integer
+99	            minimum: 0
+100	        - name: sort
+101	          in: query
+102	          schema:
+103	            type: string
+104	            enum: [popularity, newest, price_asc, price_desc]
+105	            default: popularity
+106	        - name: page
+107	          in: query
+108	          schema:
+109	            type: integer
+110	            minimum: 1
+111	            default: 1
+112	        - name: page_size
+113	          in: query
+114	          description: Values above 60 are reduced to 60.
+115	          schema:
+116	            type: integer
+117	            minimum: 1
+118	            maximum: 60
+119	            default: 24
+120	      responses:
+121	        "200":
+122	          description: One page of products.
+123	          content:
+124	            application/json:
+125	              schema:
+126	                $ref: "#/components/schemas/ProductList"
+127	        "400":
+128	          description: A parameter is invalid (code invalid_parameter; the message names it).
+129	          content:
+130	            application/json:
+131	              schema:
+132	                $ref: "#/components/schemas/ApiError"
+133	  /api/filters:
+134	    get:
+135	      operationId: getFilters
+136	      tags: [catalog]
+137	      summary: Available filter values for the Store sidebar
+138	      description: |
+139	        Values and counts are over all listed products (the same ones /api/products can
+140	        return). Counts do not change with the user's current selection.
+141	        Lists are sorted alphabetically by value.
+142	      responses:
+143	        "200":
+144	          description: Filter options.
+145	          content:
+146	            application/json:
+147	              schema:
+148	                $ref: "#/components/schemas/FilterOptions"
+149	components:
+150	  schemas:
+151	    ProductSummary:
+152	      type: object
+153	      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+154	      properties:
+155	        id:
+156	          type: integer
+157	          format: int64
+158	        slug:
+159	          type: string
+160	          example: the-witcher-3-wild-hunt-steam
+161	        name:
+162	          type: string
+163	        platform:
+164	          type: string
+165	          example: Steam
+166	        region:
+167	          type: string
+168	          example: Global
+169	        genre:
+170	          type: string
+171	          example: RPG
+172	        cover_url:
+173	          type: string
+174	          nullable: true
+175	          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+176	        release_date:
+177	          type: string
+178	          format: date
+179	        price_from_cents:
+180	          type: integer
+181	          description: Cheapest active in-stock offer, in cents.
+182	        currency:
+183	          type: string
+184	          example: EUR
+185	        offers_count:
+186	          type: integer
+187	          description: Number of active in-stock offers.
+188	    ProductList:
+189	      type: object
+190	      required: [items, page, page_size, total]
+191	      properties:
+192	        items:
+193	          type: array
+194	          items:
+195	            $ref: "#/components/schemas/ProductSummary"
+196	        page:
+197	          type: integer
+198	        page_size:
+199	          type: integer
+200	        total:
+201	          type: integer
+202	          description: Number of products matching the filters, across all pages.
+203	    FilterValue:
+204	      type: object
+205	      required: [value, count]
+206	      properties:
+207	        value:
+208	          type: string
+209	        count:
+210	          type: integer
+211	    FilterOptions:
+212	      type: object
+213	      required: [platforms, regions, genres, price]
+214	      properties:
+215	        platforms:
+216	          type: array
+217	          items:
+218	            $ref: "#/components/schemas/FilterValue"
+219	        regions:
+220	          type: array
+221	          items:
+222	            $ref: "#/components/schemas/FilterValue"
+223	        genres:
+224	          type: array
+225	          items:
+226	            $ref: "#/components/schemas/FilterValue"
+227	        price:
+228	          type: object
+229	          required: [min_cents, max_cents, currency]
+230	          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+231	          properties:
+232	            min_cents:
+233	              type: integer
+234	            max_cents:
+235	              type: integer
+236	            currency:
+237	              type: string
+238	              example: EUR
+239	    Health:
+240	      type: object
+241	      required: [status, db]
+242	      properties:
+243	        status:
+244	          type: string
+245	          enum: [ok, error]
+246	        db:
+247	          type: string
+248	          enum: [ok, error]
+249	    ApiError:
+250	      type: object
+251	      required: [error]
+252	      properties:
+253	        error:
+254	          type: object
+255	          required: [code, message]
+256	          properties:
+257	            code:
+258	              type: string
+259	              description: Stable machine-readable code in snake_case, for example not_found.
+260	              example: not_found
+261	            message:
+262	              type: string
+263	              description: Human-readable message. Never contains secrets or internal details.
+264	              example: resource not found
+265
+```
+
+### [2026-12-10T20:37:15.373Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\status\backend.md
+```
+
+### [2026-12-10T20:37:15.416Z] tool
+
+**tool_result**
+
+```
+1	# Backend status
+2	
+3	Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+10	| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+11	| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+12	| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+13	| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+14	| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+15	
+16	Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+17
+```
+
+### [2026-12-10T20:37:16.115Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status --short && git diff DECISIONS.md dev.docs/task-backend.md | head -300; ls ai-logs; wc -l ai-logs/backend-developer.md; tail -40 ai-logs/backend-developer.md; cat app/shared/README.md app/shared/constants.json
+```
+
+### [2026-12-10T20:37:18.999Z] tool
+
+**tool_result**
+
+````
+M DECISIONS.md
+ M README.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+diff --git a/DECISIONS.md b/DECISIONS.md
+index 11fbce7..fd48d91 100644
+--- a/DECISIONS.md
++++ b/DECISIONS.md
+@@ -39,3 +39,14 @@ Every decision, shortcut and cut scope, with a short reason. Written by the team
+ | D33 | 0 | `.env.example` is not committed; the owner keeps a real git-ignored `.env`. New variables are listed in each phase discussion | The owner prefers one real file. The Dockerfile and `heroku.yml` need no example file. |
+ | D34 | 0 | A missing `/assets/*` file returns a JSON 404 instead of `index.html`; paths with `..` or a backslash return 404; non-GET/HEAD requests to static paths return 405 | Stops a broken asset link from silently serving HTML as JavaScript or CSS. |
+ | D35 | 0 | Known limit: the `fg-muted` color on the `surface` color is 3.7:1, below 4.5:1 for small text | Use `fg-secondary` on `surface`. To be fixed in the Phase 7 accessibility pass. |
++| D36 | 1 | `products.popularity` is a seeded integer column | A shortcut. Phase 4 computes best sellers from sales; until then the Store's "popularity" sort needs some number. |
++| D37 | 1 | A product's price is its cheapest active in-stock offer (`price_from_cents`); products with no such offer are not listed in the Store | One number per card, and the price filter and sort use it. Out-of-stock display belongs to the Phase 2 product page. |
++| D38 | 1 | Platform, region and genre are stored as display text (`Steam`, `Global`, `RPG`); `GET /api/filters` returns the values that exist, with counts | One source of truth in the database, so the frontend needs no value lists. |
++| D39 | 1 | Several values of one filter are OR, different filters are AND. Filter counts cover the whole catalog and do not change with the current selection | A shortcut: faceted counts would need one query per filter group. |
++| D40 | 1 | The seed uses real game titles as names only; descriptions, sellers, prices, stock and popularity are generated. `cover_url` stays empty and the frontend draws a placeholder tile. The seed is deterministic and needs `-reset` to replace existing data | Names are plain facts and make the Phase 3 typo test realistic. Publishers' cover art is copyrighted. Fixed data makes tests repeatable. |
++| D41 | 1 | One currency (`EUR`) in the data and the API for now | A shortcut: the schema keeps a `currency` column, so more currencies can be added later. |
++| D42 | 1 | The Store URL carries the API's own parameter names, with prices in cents (`price_min=1000`) | Simplest mapping between URL, state and request. Euros are shown only in the inputs. |
++| D43 | 1 | Product cards are not clickable until Phase 2 | There is no product page yet; no dead links. |
++| D44 | 1 | Offset pagination (`page`, `page_size`, maximum 60) with a separate total count | About 150 products; keyset pagination is not needed. |
++| D45 | 1 | The catalog tables add `unique (product_id, seller_id)` on offers and an index on `products(genre)` | One offer per seller per product, and the genre filter is used on every Store request. |
++| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+diff --git a/dev.docs/task-backend.md b/dev.docs/task-backend.md
+index 8349502..d5eb353 100644
+--- a/dev.docs/task-backend.md
++++ b/dev.docs/task-backend.md
+@@ -1,93 +1,73 @@
+ # Backend tasks (backend-developer)
+ 
+-Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file.
++Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+ 
+ Task IDs: `B<phase>.<number>`, for example `B1.1` is task 1 of phase 1. Each task lists what to build, where, and when it is done.
+ 
+ General rules for every task:
+-- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`, Go 1.27) and only in the shared files a task names.
+-- Simple, idiomatic, readable Go. Short comments where Go differs from JS (error returns, pointers, interfaces, `defer`, `context`, goroutines).
+-- Indent with tabs. Write tests for new code. Run `go vet ./...`, `go build ./...` and `go test ./...` inside `app/backend/` and report the results in `status/backend.md`.
++- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
++- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
++- Indent with tabs. Write tests for new code. Run `go vet ./...`, `go build ./...` and `go test -count=1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
++- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+ - Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+ - Never run git commands that change anything. Never print or log secrets.
+ 
+-## Phase 0: Foundation
++## Phase 1: Catalog and Store
+ 
+-Order: B0.1 → B0.2 → B0.3 → B0.4. B0.5 can run any time after B0.1. B0.6 comes last, after the frontend tasks F0.1 and F0.4 are done.
++The contract is in `dev.docs/api.md` and `api/openapi.yaml`. Follow the layout from the plan: package `internal/catalog` with `handler.go`, `service.go`, `repository.go` and tests. Dependencies point one way (handler, service, repository); the service defines the small repository interface it needs.
+ 
+-### B0.1 Go module, skeleton, config, logger
+-- What:
+-  - Create the module in `app/backend/` (`go.mod` with the module path above).
+-  - `cmd/server/main.go` stays tiny: load config, build the logger, wire dependencies, start the server. No business logic.
+-  - `internal/platform/config`: a `Config` struct loaded from environment variables:
+-
+-    | Variable | Default | Notes |
+-    |---|---|---|
+-    | `APP_ENV` | `development` | `development` or `production` |
+-    | `PORT` | `8080` | Heroku sets it; the server must listen on it |
+-    | `DATABASE_URL` | none | required; startup fails with a clear message if missing |
+-    | `WEB_DIR` | `../frontend/dist` | folder with the built frontend (relative to `app/backend`) |
++Order: B1.1 first. Then B1.2 and B1.3 can run next to each other. B1.4 and B1.5 after B1.3. B1.6 last.
+ 
+-  - In development, load a `.env` file with `github.com/joho/godotenv` if one exists (look in the current folder, then in the repository root two levels up). A missing file is not an error. Real environment variables win over `.env`.
+-  - `internal/platform/logger`: `log/slog`; JSON output in production, readable text in development.
+-- Where: `app/backend/go.mod`, `cmd/server`, `internal/platform/config`, `internal/platform/logger`.
+-- Done when: table-driven tests cover defaults, overrides, a missing `DATABASE_URL`, and an invalid `PORT`; `go build ./...` passes.
++### B1.1 Catalog tables
++- What: migration `0002_catalog.sql` in `internal/platform/database/migrations` (goose, with a down section that drops the tables):
++  - `products`: `id` bigserial primary key, `slug` text unique not null, `name` text not null, `description` text not null, `platform` text not null, `region` text not null, `genre` text not null, `cover_url` text null, `release_date` date not null, `popularity` integer not null default 0, `created_at` timestamptz not null default now().
++  - `sellers`: `id` bigserial primary key, `name` text not null, `rating` numeric(2,1) not null with a check between 0 and 5.
++  - `offers`: `id` bigserial primary key, `product_id` references `products` on delete cascade, `seller_id` references `sellers`, `price_cents` integer not null check above 0, `currency` text not null default `EUR`, `stock_count` integer not null check at least 0, `active` boolean not null default true, unique `(product_id, seller_id)`.
++  - Indexes: `offers(product_id)`, `products(platform, region)`, `products(genre)`.
++  - Do not add the trigram index (Phase 3).
++- Where: `internal/platform/database/migrations`.
++- Done when: the migration test in `internal/platform/database` still applies all migrations twice without error, and a test checks that the three tables exist.
+ 
+-### B0.2 Database connection and embedded migrations
+-- What:
+-  - `internal/platform/database`: `Connect(ctx, url)` returns a `*pgxpool.Pool` and pings it. Heroku URLs contain `sslmode=require`; do not strip it.
+-  - Embedded goose migrations: `//go:embed migrations/*.sql` in `internal/platform/database`, and a `Migrate` function that runs them with goose's Go API (goose needs `database/sql`, so open it through `github.com/jackc/pgx/v5/stdlib`; explain this in a comment).
+-  - First migration `0001_init.sql`: `CREATE EXTENSION IF NOT EXISTS pg_trgm;`. Add a comment that the down migration intentionally leaves the extension in place.
+-  - `main.go` runs `Migrate` at startup and exits with a clear log line if it fails.
+-- Where: `internal/platform/database`, `cmd/server/main.go`.
+-- Done when: an integration test (reads `TEST_DATABASE_URL`, skips with a clear message if it is unset) applies the migrations twice without error and confirms `pg_trgm` exists.
++### B1.2 Seed command
++- What: `cmd/seed/main.go` (tiny) calling `catalog.Seed(ctx, pool, reset)` in `internal/catalog/seed.go`, with the data in `internal/catalog/seed_data.go`.
++  - Load config like the server does (`DATABASE_URL`, `.env` in development), run the migrations, then seed. Flag `-reset`.
++  - If products already exist and `-reset` is not given: change nothing, print a clear message, exit with code 1. With `-reset`: in one transaction delete offers, products and sellers, then insert fresh data.
++  - **Products:** about 150, named after real, well-known games (names only; descriptions are short generic generated text, not copied from anywhere). Give each a plausible platform for that title (for example Nintendo exclusives on `Nintendo`), a region, a genre and an approximate real release date. Use exactly these values: platforms `Steam`, `Xbox`, `PlayStation`, `Nintendo`, `EA App`, `Epic Games`; regions `Global`, `Europe`, `United States`; genres `Action`, `Adventure`, `RPG`, `Shooter`, `Strategy`, `Simulation`, `Sports`, `Racing`, `Puzzle`, `Indie`. Spread them so every value has several products. `slug` from the name plus the platform (lowercase, hyphens), unique. `cover_url` stays null. `popularity` 0 to 1000.
++  - **Sellers:** 8 to 10 invented names (not real companies), ratings between 3.8 and 5.0.
++  - **Offers:** 3 to 5 per product from different sellers, currency `EUR`. Pick a base price per product between 4.99 and 69.99 EUR and vary each offer by up to 30 percent. About 5 percent of offers are inactive or have stock 0, but every product keeps at least one active in-stock offer.
++  - **Deterministic:** use `math/rand` with a fixed seed, so every run gives the same data.
++  - Insert in batches (pgx `Batch` or `CopyFrom`) inside the transaction, because the owner seeds a remote Neon database.
++  - Print how many products, sellers and offers were created.
++- Where: `cmd/seed`, `internal/catalog/seed.go`, `internal/catalog/seed_data.go`.
++- Done when: a test (integration, uses a fresh `TEST_DATABASE_URL` database) seeds twice with `-reset`-equivalent behavior and gets identical counts, every value of the lists above appears, no two slugs collide, and every product has an available offer.
+ 
+-### B0.3 Router, health endpoint, helpers, middleware, graceful shutdown
+-- What:
+-  - `internal/platform/httpx`: `WriteJSON` and `WriteError` (error shape from `dev.docs/api.md`), a request logger middleware using `slog`, a recover middleware that logs the panic and returns a JSON 500 (no stack trace in the response).
+-  - `internal/platform/health`: handler for `GET /healthz`. It takes a small `Pinger` interface (defined in this package) so tests can use a fake. Returns `200 {"status":"ok","db":"ok"}`, or `503 {"status":"error","db":"error"}` if the ping fails (short timeout, about 2 s).
+-  - chi router wiring: `/healthz`, JSON 404 for unknown `/api/*` paths and JSON 405 for wrong methods.
+-  - `http.Server` with read, write and idle timeouts; graceful shutdown on SIGINT and SIGTERM using `signal.NotifyContext` (Heroku sends SIGTERM).
+-- Where: `internal/platform/httpx`, `internal/platform/health`, `cmd/server/main.go`.
+-- Done when: table-driven tests cover health with a healthy fake and a failing fake, unknown `/api/x` returns the JSON 404, and a panicking handler returns the JSON 500.
+-
+-### B0.4 Static files with SPA fallback
+-- What: `internal/platform/web` serves the folder in `WEB_DIR`.
+-  - An existing file is served as is. Cache headers: `index.html` is `no-cache`; files under `assets/` (hashed names) get a one-year `immutable` cache.
+-  - Any other `GET` or `HEAD` path that is not `/api/*`, `/ws` or `/healthz` returns `index.html`, so client-side routes work on refresh.
+-  - `/api/*` unknown paths stay JSON 404 (see B0.3).
+-  - Path traversal (`../`) must be impossible.
+-  - If `WEB_DIR` or `index.html` does not exist, log a warning and keep running (the backend must start without a frontend build).
+-- Where: `internal/platform/web`, router wiring.
+-- Done when: tests using a temporary directory cover: an existing file, an unknown route that falls back to `index.html`, `/api/nope` returning the JSON 404, a traversal attempt being refused, and a missing `WEB_DIR` not crashing the server.
+-
+-### B0.5 Shared constants and drift test
+-- What:
+-  - Create `app/shared/README.md` (rules: only plain data and styles; Go cannot import files outside its module; a change needs a task that names the file).
+-  - Create `app/shared/constants.json` with exactly these values:
++### B1.3 Query builder and repository
++- What: in `internal/catalog`:
++  - A pure function that turns the validated parameters into SQL text plus arguments (`$1`, `$2`, ...). Never put user input into the SQL text. Sort comes from a fixed map of allowed `ORDER BY` clauses; every sort ends with `id` as the tiebreaker.
++  - It counts only active offers with `stock_count > 0`. A product's `price_from_cents` is the minimum of those and `offers_count` is how many there are; products with none are not returned. `price_min` and `price_max` apply to `price_from_cents`, inclusive. Repeated `platform`, `region` and `genre` values are OR inside one filter and AND between filters.
++  - A repository method returning one page plus the total number of matches. The total must be correct even when the requested page is past the end.
++  - Table-driven unit tests of the builder (no database): no filters, each filter, multiple values, combined filters, price range, each sort, page and page size offsets.
++- Where: `internal/catalog/query.go`, `repository.go` and tests.
++- Done when: the builder tests pass and one integration test runs a real query against the database.
+ 
+-    ```json
+-    {
+-    	"events": {
+-    		"cartInvalidated": "cart.invalidated",
+-    		"ordersInvalidated": "orders.invalidated"
+-    	},
+-    	"authCookieName": "eia_session"
+-    }
+-    ```
++### B1.4 `GET /api/products`
++- What: handler, service and validation, exactly as in `dev.docs/api.md`:
++  - Defaults: `sort=popularity`, `page=1`, `page_size=24`; values above 60 become 60.
++  - 400 `invalid_parameter` (message names the parameter) for an unknown `sort`, a non-integer or negative `price_min`/`price_max`, `page < 1`, `page_size < 1` or a non-integer value, and `price_min > price_max`.
++  - Ignore empty filter values (`platform=`). Trim spaces.
++  - Responses use `httpx.WriteJSON` and `httpx.WriteError`.
++  - Response fields match the contract (`cover_url` is `null` when empty, `release_date` as `YYYY-MM-DD`).
++- Where: `internal/catalog/handler.go`, `service.go` and tests.
++- Done when: table-driven handler tests (with a fake repository) cover the defaults, each 400 case, page-size clamping and the JSON shape.
+ 
+-  - `internal/platform/constants`: Go constants with the same values.
+-  - A test that reads `app/shared/constants.json` (find the relative path from the test's folder) and fails if the Go constants differ from the file.
+-- Where: `app/shared/README.md`, `app/shared/constants.json`, `internal/platform/constants`.
+-- Done when: the drift test passes, and it fails if one value is changed on one side (check this once by hand and mention it in your report).
++### B1.5 `GET /api/filters`
++- What: returns platforms, regions and genres with the number of listed products for each (same "listed" rule as B1.3), sorted alphabetically by value, plus `price` with the minimum and maximum `price_from_cents` and the currency. Empty catalog: empty lists and `0`, `0`, `"EUR"`.
++- Where: `internal/catalog` (handler, service, repository) and tests.
++- Done when: handler tests with a fake repository pass, and one integration test checks counts and price bounds on a small fixture.
+ 
+-### B0.6 Docker, Heroku and environment example
++### B1.6 Wiring and `/healthz` timeout
+ - What:
+-  - `build/package/Dockerfile` (repository root is the build context), multi-stage:
+-    1. Node 22 stage: `npm ci` and `npm run build` in `app/frontend`.
+-    2. Go stage: `CGO_ENABLED=0 go build` of `./cmd/server` in `app/backend`.
+-    3. Small runtime stage with a non-root user: the server binary plus the frontend `dist` copied to `/app/web`, with `WEB_DIR=/app/web` and `APP_ENV=production`. The server listens on `$PORT`.
+-  - `heroku.yml` in the repository root, pointing at the Dockerfile (`build: docker: web: build/package/Dockerfile`).
+-  - `.env.example` in the repository root listing `APP_ENV`, `PORT`, `DATABASE_URL`, `TEST_DATABASE_URL`, `WEB_DIR`, with placeholder values only. Add a commented `JWT_SECRET=change-me-in-phase-5` line. No real secrets.
+-- Where: `build/package/Dockerfile`, `heroku.yml`, `.env.example`.
+-- Done when: the files exist and a careful read-through finds no wrong path. The owner does not have Docker locally, so you cannot build the image; say so in your status notes, and name anything you were unsure about (for example whether the Go image tag exists). The first Heroku deploy is the real test.
++  - Register the two routes in `internal/platform/server` (the catalog handler is built in `main.go`).
++  - Raise the `/healthz` database ping timeout from 2 s to 5 s (a suspended Neon database can be slow to wake up) and update its test.
++- Where: `internal/platform/server`, `internal/platform/health`, `cmd/server/main.go`.
++- Done when: starting the server against a seeded database serves both endpoints, `/api/unknown` still returns the JSON 404, and all tests pass.
+00-orchestrator.md
+backend-developer.md
+frontend-developer.md
+qa-tester.md
+raw
+README.md
+timeline.md
+607 ai-logs/backend-developer.md
+
+### [2026-12-09T23:18:54.150Z] user
+
+write in status what was developed
+
+### [2026-12-09T23:18:59.745Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\status\backend.md]
+
+### [2026-12-09T23:18:59.800Z] tool
+
+[Result: ok]
+
+### [2026-12-09T23:18:59.978Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\ai-logs\README.md]
+
+### [2026-12-09T23:19:00.035Z] tool
+
+[Result: ok]
+
+### [2026-12-09T23:19:08.325Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\status\backend.md]
+
+### [2026-12-09T23:19:08.415Z] tool
+
+[Result: ok]
+
+### [2026-12-09T23:19:12.675Z] assistant
+
+I added six rows to `status/backend.md`, one each for B0.1 to B0.6, all marked `done` and dated 2026-12-09. I took the contents from the transcript. I didn't re-run `go vet`, `go build` or `go test`, so the test results in the rows are the ones from that session.
+
+- **B0.1 to B0.5:** `go vet`, `go build ./...` and `go test -count=1 ./...` passed, and `gofmt -l .` was clean. The rows also list the shortcuts for `DECISIONS.md`. `TestMigrate` (B0.2) skipped because there is no Postgres or Docker here, so it needs one run against a real database.
+- **B0.6:** The Dockerfile has not been built. The row notes the image tags to check and what it expects from `app/frontend`.
+
+I still haven't done your earlier request to append that conversation to `ai-logs/backend-developer.md`. Per `ai-logs/README.md`, the `SubagentStop` hook writes that log automatically. A hand-written copy would probably be duplicated or clash with the hook, so I left it alone.
+
+**Not done or checked:** I marked B0.6 `done` because the files are written. If you want it to say `in progress` until the Docker build is tested, I'll change the row.
+
+# Shared
+
+Values that the backend and the frontend must agree on.
+
+## Rules
+
+- Only plain data and styles live here (JSON, CSS). No code.
+- Go cannot import files outside its module (`app/backend`), so the backend keeps its own copy in `internal/platform/constants` and a test fails if the copy differs from `constants.json`.
+- A change here needs a task that names the file, and both sides must be updated in the same task.
+
+## Files
+
+- `constants.json`: realtime event names and the auth cookie name.
+{
+	"events": {
+		"cartInvalidated": "cart.invalidated",
+		"ordersInvalidated": "orders.invalidated"
+	},
+	"authCookieName": "eia_session"
+}
+````
+
+### [2026-12-10T20:37:22.193Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && cat go.mod cmd/server/main.go internal/platform/config/config.go internal/platform/database/*.go internal/platform/database/migrations/*; cat internal/platform/server/server.go internal/platform/server/server_test.go internal/platform/health/*.go internal/platform/httpx/httpx.go
+```
+
+### [2026-12-10T20:37:22.896Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat ai-logs/README.md; ls .claude .claude/* ; cat .claude/settings.json; ls -a . app/backend; grep -o '^[A-Z_]*=' .env; go version
+```
+
+### [2026-12-10T20:37:24.755Z] tool
+
+**tool_result**
+
+```
+module github.com/Shqdowsky/eia-app-7c4d/app/backend
+
+go 1.27.5
+
+require (
+	github.com/go-chi/chi/v5 v5.5.0
+	github.com/jackc/pgx/v5 v5.13.0
+	github.com/joho/godotenv v1.5.1
+	github.com/pressly/goose/v3 v3.30.2
+)
+
+require (
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/mfridman/interpolate v0.2.0 // indirect
+	go.uber.org/multierr v1.11.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
+)
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "fatal:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	log := logger.New(os.Stdout, cfg.IsProduction())
+
+	// The context is cancelled on Ctrl+C or SIGTERM (Heroku), which starts the graceful shutdown.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Error("database connection failed", "error", err)
+		return err
+	}
+	defer pool.Close()
+
+	if err := database.Migrate(ctx, pool); err != nil {
+		log.Error("database migration failed", "error", err)
+		return err
+	}
+
+	router := server.NewRouter(log, pool, web.Handler(cfg.WebDir, log))
+	return server.Run(ctx, server.NewHTTPServer(cfg.Addr(), router), log)
+}
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+
+	"github.com/joho/godotenv"
+)
+
+const (
+	EnvDevelopment = "development"
+	EnvProduction  = "production"
+)
+
+type Config struct {
+	Env         string
+	Port        int
+	DatabaseURL string
+	WebDir      string
+}
+
+func (c Config) IsProduction() bool {
+	return c.Env == EnvProduction
+}
+
+func (c Config) Addr() string {
+	return fmt.Sprintf(":%d", c.Port)
+}
+
+// Load reads the .env file (development only) and then the environment.
+func Load() (Config, error) {
+	if os.Getenv("APP_ENV") != EnvProduction {
+		loadDotEnv()
+	}
+	return FromEnv()
+}
+
+// loadDotEnv looks in the current folder, then in the repository root.
+// godotenv never overrides variables that are already set, and a missing file is fine.
+func loadDotEnv() {
+	for _, path := range []string{".env", "../../.env"} {
+		if err := godotenv.Load(path); err == nil {
+			return
+		}
+	}
+}
+
+// FromEnv builds the config from environment variables only.
+func FromEnv() (Config, error) {
+	cfg := Config{
+		Env:         getenv("APP_ENV", EnvDevelopment),
+		DatabaseURL: os.Getenv("DATABASE_URL"),
+		WebDir:      getenv("WEB_DIR", "../frontend/dist"),
+	}
+
+	if cfg.Env != EnvDevelopment && cfg.Env != EnvProduction {
+		return Config{}, fmt.Errorf("APP_ENV must be %q or %q, got %q", EnvDevelopment, EnvProduction, cfg.Env)
+	}
+
+	port, err := strconv.Atoi(getenv("PORT", "8080"))
+	if err != nil || port < 1 || port > 65535 {
+		return Config{}, errors.New("PORT must be a number between 1 and 65535")
+	}
+	cfg.Port = port
+
+	if cfg.DatabaseURL == "" {
+		return Config{}, errors.New("DATABASE_URL is required (see .env.example)")
+	}
+
+	return cfg, nil
+}
+
+func getenv(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
+package database
+
+import (
+	"context"
+	"embed"
+	"fmt"
+	"io/fs"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+)
+
+//go:embed migrations/*.sql
+var migrationsFS embed.FS
+
+// Connect opens a connection pool and checks that the database answers.
+// The URL is passed as is, so sslmode=require from Heroku is kept.
+func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("create pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ping database: %w", err)
+	}
+	return pool, nil
+}
+
+// Migrate applies all embedded migrations that have not run yet.
+func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	migrations, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		return fmt.Errorf("open embedded migrations: %w", err)
+	}
+
+	// goose only speaks database/sql, so we wrap the pgx pool with pgx's stdlib adapter.
+	db := stdlib.OpenDBFromPool(pool)
+	defer db.Close()
+
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations)
+	if err != nil {
+		return fmt.Errorf("create migration provider: %w", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		return fmt.Errorf("apply migrations: %w", err)
+	}
+	return nil
+}
+package database
+
+import (
+	"context"
+	"os"
+	"testing"
+)
+
+func TestMigrate(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+	}
+
+	ctx := context.Background()
+	pool, err := Connect(ctx, url)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer pool.Close()
+
+	// Running twice proves that migrations are idempotent.
+	for i := 1; i <= 2; i++ {
+		if err := Migrate(ctx, pool); err != nil {
+			t.Fatalf("Migrate run %d: %v", i, err)
+		}
+	}
+
+	var exists bool
+	err = pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')").Scan(&exists)
+	if err != nil {
+		t.Fatalf("query extension: %v", err)
+	}
+	if !exists {
+		t.Error("pg_trgm extension is missing")
+	}
+}
+
+func TestConnectInvalidURL(t *testing.T) {
+	if _, err := Connect(context.Background(), "not a url"); err == nil {
+		t.Error("expected an error for an invalid URL")
+	}
+}
+-- +goose Up
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- +goose Down
+-- Intentionally empty: the extension may be shared with other schemas, so we leave it in place.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const shutdownTimeout = 10 * time.Second
+
+// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, frontend http.Handler) http.Handler {
+	r := chi.NewRouter()
+	r.Use(httpx.Recover(logger))
+	r.Use(httpx.RequestLogger(logger))
+
+	r.Get("/healthz", health.Handler(db))
+
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
+			httpx.NotFound(w, req)
+			return
+		}
+		frontend.ServeHTTP(w, req)
+	})
+	r.MethodNotAllowed(httpx.MethodNotAllowed)
+
+	return r
+}
+
+func NewHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
+// Run starts the server and blocks until ctx is cancelled (SIGINT or SIGTERM),
+// then lets in-flight requests finish before returning.
+func Run(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("server listening", "addr", srv.Addr)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		logger.Info("shutting down")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+	return nil
+}
+package server
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakePinger struct{ err error }
+
+func (f fakePinger) Ping(context.Context) error { return f.err }
+
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+func TestRouter(t *testing.T) {
+	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("frontend"))
+	})
+	healthy := NewRouter(discard, fakePinger{}, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, frontend)
+
+	tests := []struct {
+		name       string
+		router     http.Handler
+		method     string
+		target     string
+		wantStatus int
+		wantBody   string
+	}{
+		{"healthy", healthy, http.MethodGet, "/healthz", 200, `{"status":"ok","db":"ok"}`},
+		{"database down", broken, http.MethodGet, "/healthz", 503, `{"status":"error","db":"error"}`},
+		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
+		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
+		{"wrong method", healthy, http.MethodPost, "/healthz", 405, `"code":"method_not_allowed"`},
+		{"other paths go to the frontend", healthy, http.MethodGet, "/store", 200, "frontend"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			tt.router.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.target, nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("body = %q, want it to contain %q", rec.Body.String(), tt.wantBody)
+			}
+		})
+	}
+}
+
+func TestRouterPanicReturnsJSON500(t *testing.T) {
+	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("boom")
+	})
+	router := NewRouter(discard, fakePinger{}, frontend)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"code":"internal_error"`) || strings.Contains(rec.Body.String(), "boom") {
+		t.Errorf("unexpected body: %q", rec.Body.String())
+	}
+}
+
+func TestRunStopsOnContextCancel(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	listener.Close()
+
+	srv := NewHTTPServer(addr, http.NotFoundHandler())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, srv, discard) }()
+
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Run returned %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Run did not return after cancel")
+	}
+}
+package health
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const pingTimeout = 2 * time.Second
+
+// Pinger is satisfied by *pgxpool.Pool, and by a fake in tests.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+type response struct {
+	Status string `json:"status"`
+	DB     string `json:"db"`
+}
+
+func Handler(db Pinger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), pingTimeout)
+		defer cancel()
+
+		if err := db.Ping(ctx); err != nil {
+			httpx.WriteJSON(w, http.StatusServiceUnavailable, response{Status: "error", DB: "error"})
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, response{Status: "ok", DB: "ok"})
+	}
+}
+package health
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+type fakePinger struct{ err error }
+
+func (f fakePinger) Ping(context.Context) error { return f.err }
+
+func TestHandler(t *testing.T) {
+	tests := []struct {
+		name       string
+		pinger     fakePinger
+		wantStatus int
+		wantBody   string
+	}{
+		{"healthy database", fakePinger{}, http.StatusOK, `{"status":"ok","db":"ok"}`},
+		{"failing database", fakePinger{err: errors.New("down")}, http.StatusServiceUnavailable, `{"status":"error","db":"error"}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			Handler(tt.pinger).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != tt.wantBody {
+				t.Errorf("body = %s, want %s", got, tt.wantBody)
+			}
+		})
+	}
+}
+package httpx
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5/middleware"
+)
+
+type errorBody struct {
+	Error errorDetail `json:"error"`
+}
+
+type errorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func WriteJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		slog.Error("write json response", "error", err)
+	}
+}
+
+// WriteError sends the error shape from dev.docs/api.md.
+func WriteError(w http.ResponseWriter, status int, code, message string) {
+	WriteJSON(w, status, errorBody{Error: errorDetail{Code: code, Message: message}})
+}
+
+func NotFound(w http.ResponseWriter, _ *http.Request) {
+	WriteError(w, http.StatusNotFound, "not_found", "resource not found")
+}
+
+func MethodNotAllowed(w http.ResponseWriter, _ *http.Request) {
+	WriteError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+}
+
+func RequestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+
+			next.ServeHTTP(ww, r)
+
+			logger.Info("request",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", ww.Status(),
+				"bytes", ww.BytesWritten(),
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		})
+	}
+}
+
+// Recover turns a panic in a handler into a JSON 500. The details go to the log only.
+func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				rec := recover()
+				if rec == nil {
+					return
+				}
+				if rec == http.ErrAbortHandler {
+					panic(rec)
+				}
+				logger.Error("panic in handler", "panic", rec, "method", r.Method, "path", r.URL.Path)
+				WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			}()
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+```
+
+### [2026-12-10T20:37:26.841Z] tool
+
+**tool_result (error)**
+
+```
+The server-side auto mode classifier gave no verdict for Bash: auto mode reviewed this call without its leading cd, and the shell has moved since, so the review does not cover what would run. This is not a judgment that the action is unsafe. In your next response, issue the Bash call once more with exactly this input so auto mode reviews it: {"command":"cd /c/Users/user/Desktop/eneba && cat ai-logs/README.md; ls .claude .claude/* ; cat .claude/settings.json; ls -a . app/backend; grep -o '^[A-Z_]*=' .env; go version"}. Put nothing else in that response but other calls whose denial quoted an input like this one. If it is denied again, do not retry; continue with other tasks and tell the user that auto mode could not check this Bash call, and that they can switch out of auto mode to approve it themselves. Note: reading files, searching code, and other read-only operations do not require the classifier and can still be used.
+```
+
+### [2026-12-10T20:37:28.995Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && cat ai-logs/README.md; ls .claude .claude/* ; cat .claude/settings.json; ls -a . app/backend; grep -o '^[A-Z_]*=' .env; go version
+```
+
+### [2026-12-10T20:37:32.032Z] tool
+
+**tool_result**
+
+```
+# AI usage logs
+
+Full conversations (prompts and responses) for the Eneba Marketplace project.
+
+## Two layers
+
+Every transcript is written twice, from the same source, by the same hook run:
+
+| Layer | File | Contains |
+|---|---|---|
+| **Clean log** (read this) | `ai-logs/<name>.md` | User messages and assistant text replies, verbatim and timestamped. Each tool call is one stub line, `[Tool: key argument]` (for example `[Write: c:\...\README.md]` or `[PowerShell: git status]`). Each tool result is `[Result: ok]` or `[Result: error]`. |
+| **Full log** (evidence) | `ai-logs/raw/<name>.full.md` | The same messages, plus the complete input of every tool call and the complete tool result, each in a fenced block. Results are labelled `tool_result`. Readable text, no unicode escapes. |
+
+Both layers skip system-reminder and local-command noise that Claude Code injects into messages (`system-reminder`, `local-command-caveat`, `command-name`, `command-message`, `command-args`, local command output).
+
+Use the clean log to follow what was asked and answered. Use the full log when you need to see exactly what a tool call contained or returned.
+
+## Files
+
+| File | Content | How it is produced |
+|---|---|---|
+| `00-planning-claude-chat.md` | Planning chat | Exported manually by the owner |
+| `00-orchestrator.md`, `raw/00-orchestrator.full.md` | Main session (team-lead and owner) | `Stop` hook, appended after every turn |
+| `<agent>.md`, `raw/<agent>.full.md` | One pair per agent (`backend-developer`, `frontend-developer`, `qa-tester`, and `team-lead` if it runs as a subagent) | `SubagentStop` hook plus the agent's own logging rule |
+| `timeline.md` | One line per task: time, agent, task, outcome | Written by the team-lead |
+| `raw/` | The full logs above. At the end of the project, raw session transcripts converted to markdown can be added here as a backup | Hook, then manual export |
+
+## How logging works
+
+- `.claude/settings.json` registers hooks that call `scripts/log-hook.ps1`.
+- `SubagentStop` logs the finished subagent's transcript under the agent's name. `Stop` logs the main session as `00-orchestrator`.
+- Only new transcript lines are appended each time. Progress is kept in `ai-logs/.state/` (generated, do not commit). A half-written last line is left for the next run.
+- Tasks are labelled `Task #N -> agent` so the timeline and the logs cross-reference.
+- Each agent definition also contains the rule to append its full prompt and response at the end of every task.
+- The same script blocks `git` and `gh` commands that change anything (`PreToolUse` hook), because only the owner does git work.
+
+## Secret redaction
+
+The script redacts only values that look like real secrets, in both layers:
+
+- `JWT_SECRET=` followed by 32 or more base64/hex-like characters.
+- The password in a `postgres://user:password@host` URL when it is 16 or more characters.
+
+Values containing placeholder words (`example`, `change`, `your`, `secret`, `xxx`, `random`, `<...>`, `${...}`, `...`) are left alone, so documentation examples such as `JWT_SECRET=change-me` and `postgres://user:password@localhost` stay readable. This is a safety net only: API keys and other secrets are not detected.
+
+## Before pushing
+
+Search both layers for secrets (API keys, DB URLs, JWT secret) and remove anything found.
+.claude/settings.json
+.claude/settings.local.json
+
+.claude:
+agents
+settings.json
+settings.local.json
+skills
+
+.claude/agents:
+backend-developer.md
+frontend-developer.md
+qa-tester.md
+team-lead.md
+
+.claude/skills:
+playwright-cli
+{
+	"hooks": {
+		"PreToolUse": [
+			{
+				"matcher": "Bash|PowerShell",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "powershell -NoProfile -ExecutionPolicy Bypass -Command '& (Join-Path $env:CLAUDE_PROJECT_DIR scripts/log-hook.ps1) -Mode BlockGit; exit $LASTEXITCODE'"
+					}
+				]
+			}
+		],
+		"SubagentStop": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "powershell -NoProfile -ExecutionPolicy Bypass -Command '& (Join-Path $env:CLAUDE_PROJECT_DIR scripts/log-hook.ps1) -Mode SubagentStop; exit $LASTEXITCODE'"
+					}
+				]
+			}
+		],
+		"Stop": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "powershell -NoProfile -ExecutionPolicy Bypass -Command '& (Join-Path $env:CLAUDE_PROJECT_DIR scripts/log-hook.ps1) -Mode Stop; exit $LASTEXITCODE'"
+					}
+				]
+			}
+		]
+	}
+}
+.:
+.
+..
+.claude
+.env
+.git
+.gitignore
+.playwright
+.playwright-cli
+ai-logs
+api
+app
+build
+DECISIONS.md
+dev.docs
+docs
+PROJECT_PLAN.md
+README.md
+scripts
+status
+
+app/backend:
+.
+..
+cmd
+go.mod
+go.sum
+internal
+APP_ENV=
+PORT=
+DATABASE_URL=
+TEST_DATABASE_URL=
+WEB_DIR=
+go version go1.27.5 windows/amd64
+```
+
+### [2026-12-10T20:38:03.505Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\status\backend.md
+old_string:
+
+Notes column: test results
+new_string:
+| B1.1 | in progress | | 2026-12-10 | |
+| B1.2 | in progress | | 2026-12-10 | |
+| B1.3 | in progress | | 2026-12-10 | |
+| B1.4 | in progress | | 2026-12-10 | |
+| B1.5 | in progress | | 2026-12-10 | |
+| B1.6 | in progress | | 2026-12-10 | |
+
+Notes column: test results
+```
+
+### [2026-12-10T20:38:04.706Z] assistant
+
+**tool_use: Bash**
+
+```
+command: set -a && . ./.env && set +a && [ -n "$TEST_DATABASE_URL" ] && echo test-url-set; [ "$TEST_DATABASE_URL" = "$DATABASE_URL" ] && echo SAME-DB || echo different-db; case "$TEST_DATABASE_URL" in *-pooler*) echo pooled;; *) echo direct;; esac
+description: Check test database settings without printing them
+```
+
+### [2026-12-10T20:38:04.900Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\status\backend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:38:07.189Z] tool
+
+**tool_result**
+
+```
+test-url-set
+different-db
+direct
+```
+
+### [2026-12-10T20:38:18.040Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\migrations\0002_catalog.sql
+content:
+-- +goose Up
+CREATE TABLE products (
+	id bigserial PRIMARY KEY,
+	slug text NOT NULL UNIQUE,
+	name text NOT NULL,
+	description text NOT NULL,
+	platform text NOT NULL,
+	region text NOT NULL,
+	genre text NOT NULL,
+	cover_url text,
+	release_date date NOT NULL,
+	popularity integer NOT NULL DEFAULT 0,
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE sellers (
+	id bigserial PRIMARY KEY,
+	name text NOT NULL,
+	rating numeric(2,1) NOT NULL CHECK (rating BETWEEN 0 AND 5)
+);
+
+CREATE TABLE offers (
+	id bigserial PRIMARY KEY,
+	product_id bigint NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+	seller_id bigint NOT NULL REFERENCES sellers (id),
+	price_cents integer NOT NULL CHECK (price_cents > 0),
+	currency text NOT NULL DEFAULT 'EUR',
+	stock_count integer NOT NULL CHECK (stock_count >= 0),
+	active boolean NOT NULL DEFAULT true,
+	UNIQUE (product_id, seller_id)
+);
+
+CREATE INDEX offers_product_id_idx ON offers (product_id);
+CREATE INDEX products_platform_region_idx ON products (platform, region);
+CREATE INDEX products_genre_idx ON products (genre);
+
+-- +goose Down
+DROP TABLE offers;
+DROP TABLE sellers;
+DROP TABLE products;
+
+```
+
+### [2026-12-10T20:38:20.081Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend && python - <<'EOF'
+p='internal/platform/database/database_test.go'
+s=open(p,encoding='utf-8',newline='').read()
+nl='\r\n' if '\r\n' in s else '\n'
+s=s.replace('\r\n','\n')
+s=s.replace('''		t.Error("pg_trgm extension is missing")
+	}
+''','''		t.Error("pg_trgm extension is missing")
+	}
+
+	for _, table := range []string{"products", "sellers", "offers"} {
+		err = pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists)
+		if err != nil {
+			t.Fatalf("query table %s: %v", table, err)
+		}
+		if !exists {
+			t.Errorf("table %s is missing", table)
+		}
+	}
+''')
+open(p,'w',encoding='utf-8',newline='').write(s.replace('\n',nl))
+EOF
+description: Add table existence check to migration test
+```
+
+### [2026-12-10T20:38:23.845Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go
+content:
+// Package catalog is the store listing: products, their offers and the filter values.
+package catalog
+
+const currencyEUR = "EUR"
+
+// Params are the already validated query parameters of GET /api/products.
+// A nil price means that the bound was not given.
+type Params struct {
+	Platforms []string
+	Regions   []string
+	Genres    []string
+	PriceMin  *int
+	PriceMax  *int
+	Sort      string
+	Page      int
+	PageSize  int
+}
+
+type Product struct {
+	ID             int64   `json:"id"`
+	Slug           string  `json:"slug"`
+	Name           string  `json:"name"`
+	Platform       string  `json:"platform"`
+	Region         string  `json:"region"`
+	Genre          string  `json:"genre"`
+	CoverURL       *string `json:"cover_url"`
+	ReleaseDate    string  `json:"release_date"`
+	PriceFromCents int     `json:"price_from_cents"`
+	Currency       string  `json:"currency"`
+	OffersCount    int     `json:"offers_count"`
+}
+
+type ProductList struct {
+	Items    []Product `json:"items"`
+	Page     int       `json:"page"`
+	PageSize int       `json:"page_size"`
+	Total    int       `json:"total"`
+}
+
+type FilterValue struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+type PriceRange struct {
+	MinCents int    `json:"min_cents"`
+	MaxCents int    `json:"max_cents"`
+	Currency string `json:"currency"`
+}
+
+type FilterOptions struct {
+	Platforms []FilterValue `json:"platforms"`
+	Regions   []FilterValue `json:"regions"`
+	Genres    []FilterValue `json:"genres"`
+	Price     PriceRange    `json:"price"`
+}
+
+```
+
+### [2026-12-10T20:38:29.851Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query.go
+content:
+package catalog
+
+import (
+	"fmt"
+	"math"
+	"strings"
+)
+
+// listedProducts is the "listed in the store" rule: only products with an active offer in stock.
+const listedProducts = `
+FROM products p
+JOIN (
+	SELECT product_id, min(price_cents) AS price_from_cents, min(currency) AS currency, count(*) AS offers_count
+	FROM offers
+	WHERE active AND stock_count > 0
+	GROUP BY product_id
+) o ON o.product_id = p.id`
+
+const defaultSort = "popularity"
+
+var orderBy = map[string]string{
+	defaultSort:  "p.popularity DESC, p.id",
+	"newest":     "p.release_date DESC, p.id",
+	"price_asc":  "o.price_from_cents, p.id",
+	"price_desc": "o.price_from_cents DESC, p.id",
+}
+
+type query struct {
+	sql  string
+	args []any
+}
+
+// buildQuery returns the query for one page and the query that counts all matches.
+// User input only ever goes into args, never into the SQL text.
+func buildQuery(p Params) (page, count query) {
+	var conditions []string
+	var args []any
+	// add appends one condition; %d becomes the number of its placeholder.
+	add := func(condition string, arg any) {
+		args = append(args, arg)
+		conditions = append(conditions, fmt.Sprintf(condition, len(args)))
+	}
+
+	if len(p.Platforms) > 0 {
+		add("p.platform = ANY($%d)", p.Platforms)
+	}
+	if len(p.Regions) > 0 {
+		add("p.region = ANY($%d)", p.Regions)
+	}
+	if len(p.Genres) > 0 {
+		add("p.genre = ANY($%d)", p.Genres)
+	}
+	// The casts keep a very large price from overflowing the integer column type.
+	if p.PriceMin != nil {
+		add("o.price_from_cents >= $%d::bigint", *p.PriceMin)
+	}
+	if p.PriceMax != nil {
+		add("o.price_from_cents <= $%d::bigint", *p.PriceMax)
+	}
+
+	from := listedProducts
+	if len(conditions) > 0 {
+		from += "\nWHERE " + strings.Join(conditions, " AND ")
+	}
+	count = query{sql: "SELECT count(*)" + from, args: args}
+
+	order, ok := orderBy[p.Sort]
+	if !ok {
+		order = orderBy[defaultSort]
+	}
+	// Capping the page number keeps the offset from overflowing.
+	offset := int64(min(p.Page-1, math.MaxInt32)) * int64(p.PageSize)
+
+	page = query{
+		sql: `SELECT p.id, p.slug, p.name, p.platform, p.region, p.genre, NULLIF(p.cover_url, ''),
+	to_char(p.release_date, 'YYYY-MM-DD'), o.price_from_cents, o.currency, o.offers_count` +
+			from + fmt.Sprintf("\nORDER BY %s\nLIMIT $%d OFFSET $%d", order, len(args)+1, len(args)+2),
+		args: append(args[:len(args):len(args)], p.PageSize, offset),
+	}
+	return page, count
+}
+
+```
+
+### [2026-12-10T20:38:35.845Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go
+content:
+package catalog
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type PostgresRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{pool: pool}
+}
+
+// Products returns one page of products and the number of matches on all pages.
+func (r *PostgresRepository) Products(ctx context.Context, p Params) ([]Product, int, error) {
+	page, count := buildQuery(p)
+
+	var total int
+	if err := r.pool.QueryRow(ctx, count.sql, count.args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count products: %w", err)
+	}
+
+	rows, err := r.pool.Query(ctx, page.sql, page.args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("query products: %w", err)
+	}
+	products, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Product])
+	if err != nil {
+		return nil, 0, fmt.Errorf("read products: %w", err)
+	}
+	return products, total, nil
+}
+
+func (r *PostgresRepository) Filters(ctx context.Context) (FilterOptions, error) {
+	var options FilterOptions
+	var err error
+
+	if options.Platforms, err = r.filterValues(ctx, "p.platform"); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Regions, err = r.filterValues(ctx, "p.region"); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Genres, err = r.filterValues(ctx, "p.genre"); err != nil {
+		return FilterOptions{}, err
+	}
+
+	err = r.pool.QueryRow(ctx,
+		"SELECT coalesce(min(o.price_from_cents), 0), coalesce(max(o.price_from_cents), 0), coalesce(min(o.currency), $1)"+listedProducts,
+		currencyEUR,
+	).Scan(&options.Price.MinCents, &options.Price.MaxCents, &options.Price.Currency)
+	if err != nil {
+		return FilterOptions{}, fmt.Errorf("query price range: %w", err)
+	}
+	return options, nil
+}
+
+// filterValues puts column into the SQL text, so it must never come from user input.
+func (r *PostgresRepository) filterValues(ctx context.Context, column string) ([]FilterValue, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+column+", count(*)"+listedProducts+" GROUP BY "+column+" ORDER BY "+column)
+	if err != nil {
+		return nil, fmt.Errorf("query values of %s: %w", column, err)
+	}
+	values, err := pgx.CollectRows(rows, pgx.RowToStructByPos[FilterValue])
+	if err != nil {
+		return nil, fmt.Errorf("read values of %s: %w", column, err)
+	}
+	return values, nil
+}
+
+```
+
+### [2026-12-10T20:38:38.591Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go
+content:
+package catalog
+
+import "context"
+
+type Repository interface {
+	Products(ctx context.Context, p Params) ([]Product, int, error)
+	Filters(ctx context.Context) (FilterOptions, error)
+}
+
+type Service struct {
+	repo Repository
+}
+
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
+}
+
+func (s *Service) List(ctx context.Context, p Params) (ProductList, error) {
+	products, total, err := s.repo.Products(ctx, p)
+	if err != nil {
+		return ProductList{}, err
+	}
+	return ProductList{Items: orEmpty(products), Page: p.Page, PageSize: p.PageSize, Total: total}, nil
+}
+
+func (s *Service) Filters(ctx context.Context) (FilterOptions, error) {
+	options, err := s.repo.Filters(ctx)
+	if err != nil {
+		return FilterOptions{}, err
+	}
+	options.Platforms = orEmpty(options.Platforms)
+	options.Regions = orEmpty(options.Regions)
+	options.Genres = orEmpty(options.Genres)
+	return options, nil
+}
+
+// orEmpty makes a nil slice encode as [] in JSON instead of null.
+func orEmpty[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
+
+```
+
+### [2026-12-10T20:38:46.376Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go
+content:
+package catalog
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const (
+	defaultPageSize = 24
+	maxPageSize     = 60
+)
+
+type Handler struct {
+	service *Service
+	logger  *slog.Logger
+}
+
+func NewHandler(service *Service, logger *slog.Logger) *Handler {
+	return &Handler{service: service, logger: logger}
+}
+
+func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
+	params, err := parseParams(r.URL.Query())
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", err.Error())
+		return
+	}
+	list, err := h.service.List(r.Context(), params)
+	if err != nil {
+		h.internalError(w, "list products", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, list)
+}
+
+func (h *Handler) Filters(w http.ResponseWriter, r *http.Request) {
+	options, err := h.service.Filters(r.Context())
+	if err != nil {
+		h.internalError(w, "load filters", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, options)
+}
+
+func (h *Handler) internalError(w http.ResponseWriter, action string, err error) {
+	h.logger.Error(action, "error", err)
+	httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+}
+
+// parseParams validates the query string. An empty value counts as not given.
+func parseParams(q url.Values) (Params, error) {
+	p := Params{
+		Platforms: values(q, "platform"),
+		Regions:   values(q, "region"),
+		Genres:    values(q, "genre"),
+		Sort:      defaultSort,
+		Page:      1,
+		PageSize:  defaultPageSize,
+	}
+
+	if sort := strings.TrimSpace(q.Get("sort")); sort != "" {
+		if _, ok := orderBy[sort]; !ok {
+			return Params{}, errors.New("sort must be popularity, newest, price_asc or price_desc")
+		}
+		p.Sort = sort
+	}
+
+	var err error
+	if p.PriceMin, err = number(q, "price_min", 0); err != nil {
+		return Params{}, err
+	}
+	if p.PriceMax, err = number(q, "price_max", 0); err != nil {
+		return Params{}, err
+	}
+	if p.PriceMin != nil && p.PriceMax != nil && *p.PriceMin > *p.PriceMax {
+		return Params{}, errors.New("price_min must not be greater than price_max")
+	}
+
+	page, err := number(q, "page", 1)
+	if err != nil {
+		return Params{}, err
+	}
+	if page != nil {
+		p.Page = *page
+	}
+	pageSize, err := number(q, "page_size", 1)
+	if err != nil {
+		return Params{}, err
+	}
+	if pageSize != nil {
+		p.PageSize = min(*pageSize, maxPageSize)
+	}
+	return p, nil
+}
+
+func values(q url.Values, name string) []string {
+	var result []string
+	for _, v := range q[name] {
+		// Postgres rejects NUL bytes and invalid UTF-8; replaced, they simply match nothing.
+		v = strings.ReplaceAll(strings.ToValidUTF8(v, "�"), "\x00", "�")
+		if v = strings.TrimSpace(v); v != "" {
+			result = append(result, v)
+		}
+	}
+	return result
+}
+
+// number returns nil if the parameter is not given.
+func number(q url.Values, name string, lowest int) (*int, error) {
+	text := strings.TrimSpace(q.Get(name))
+	if text == "" {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < lowest {
+		return nil, fmt.Errorf("%s must be a whole number, at least %d", name, lowest)
+	}
+	return &n, nil
+}
+
+```
+
+### [2026-12-10T20:38:58.442Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+content:
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// seedSource is fixed so that every run produces the same data.
+const seedSource = 42
+
+var ErrAlreadySeeded = errors.New("products already exist")
+
+type SeedCounts struct {
+	Products int
+	Sellers  int
+	Offers   int
+}
+
+type seedSeller struct {
+	name   string
+	rating float64
+}
+
+type seedOffer struct {
+	seller     int // index in the sellers slice
+	priceCents int
+	stock      int
+	active     bool
+}
+
+type seedProduct struct {
+	seedGame
+	slug        string
+	description string
+	region      string
+	popularity  int
+	offers      []seedOffer
+}
+
+// Seed fills an empty catalog. With reset it replaces the existing one.
+func Seed(ctx context.Context, pool *pgxpool.Pool, reset bool) (SeedCounts, error) {
+	sellers, products := generate()
+	counts := SeedCounts{Products: len(products), Sellers: len(sellers)}
+	for _, p := range products {
+		counts.Offers += len(p.offers)
+	}
+
+	// BeginFunc commits if the function returns nil and rolls back otherwise.
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if reset {
+			for _, table := range []string{"offers", "products", "sellers"} {
+				if _, err := tx.Exec(ctx, "DELETE FROM "+table); err != nil {
+					return fmt.Errorf("delete %s: %w", table, err)
+				}
+			}
+		} else {
+			var exists bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM products)").Scan(&exists); err != nil {
+				return fmt.Errorf("check for products: %w", err)
+			}
+			if exists {
+				return ErrAlreadySeeded
+			}
+		}
+		return insert(ctx, tx, sellers, products)
+	})
+	if err != nil {
+		return SeedCounts{}, err
+	}
+	return counts, nil
+}
+
+// insert sends everything in batches, because each separate round trip to a remote database is slow.
+func insert(ctx context.Context, tx pgx.Tx, sellers []seedSeller, products []seedProduct) error {
+	sellerIDs := make([]int64, len(sellers))
+	productIDs := make([]int64, len(products))
+
+	batch := &pgx.Batch{}
+	for i, s := range sellers {
+		batch.Queue("INSERT INTO sellers (name, rating) VALUES ($1, $2) RETURNING id", s.name, s.rating).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&sellerIDs[i]) })
+	}
+	for i, p := range products {
+		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity)
+			VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8) RETURNING id`,
+			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&productIDs[i]) })
+	}
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return fmt.Errorf("insert sellers and products: %w", err)
+	}
+
+	var offers [][]any
+	for i, p := range products {
+		for _, o := range p.offers {
+			offers = append(offers, []any{productIDs[i], sellerIDs[o.seller], o.priceCents, currencyEUR, o.stock, o.active})
+		}
+	}
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"offers"},
+		[]string{"product_id", "seller_id", "price_cents", "currency", "stock_count", "active"},
+		pgx.CopyFromRows(offers))
+	if err != nil {
+		return fmt.Errorf("insert offers: %w", err)
+	}
+	return nil
+}
+
+func generate() ([]seedSeller, []seedProduct) {
+	rng := rand.New(rand.NewSource(seedSource))
+
+	sellers := make([]seedSeller, len(sellerNames))
+	for i, name := range sellerNames {
+		// 38 to 50 tenths, so 3.8 to 5.0.
+		sellers[i] = seedSeller{name: name, rating: float64(38+rng.Intn(13)) / 10}
+	}
+
+	products := make([]seedProduct, len(seedGames))
+	for i, game := range seedGames {
+		products[i] = seedProduct{
+			seedGame: game,
+			slug:     slugify(game.name + " " + game.platform),
+			description: fmt.Sprintf("%s is a %s game. This is a digital key to activate on %s.",
+				game.name, game.genre, game.platform),
+			region:     seedRegions[rng.Intn(len(seedRegions))],
+			popularity: rng.Intn(1001),
+			offers:     generateOffers(rng, len(sellers)),
+		}
+	}
+	return sellers, products
+}
+
+func generateOffers(rng *rand.Rand, sellerCount int) []seedOffer {
+	base := 499 + rng.Intn(6999-499+1)
+	count := 3 + rng.Intn(3)
+
+	offers := make([]seedOffer, count)
+	// Perm gives every offer of a product a different seller.
+	for i, seller := range rng.Perm(sellerCount)[:count] {
+		offer := seedOffer{
+			seller:     seller,
+			priceCents: base * (70 + rng.Intn(61)) / 100,
+			stock:      1 + rng.Intn(50),
+			active:     true,
+		}
+		// About 5% of offers are unavailable. The first one never is, so no product disappears.
+		if i > 0 && rng.Intn(100) < 7 {
+			if rng.Intn(2) == 0 {
+				offer.stock = 0
+			} else {
+				offer.active = false
+			}
+		}
+		offers[i] = offer
+	}
+	return offers
+}
+
+var plainLetters = strings.NewReplacer("'", "", "’", "", "é", "e", "ō", "o")
+
+func slugify(text string) string {
+	words := strings.FieldsFunc(plainLetters.Replace(strings.ToLower(text)), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
+	return strings.Join(words, "-")
+}
+
+```
+
+### [2026-12-10T20:39:23.238Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed_data.go
+content:
+package catalog
+
+type seedGame struct {
+	name        string
+	platform    string
+	genre       string
+	releaseDate string
+}
+
+const (
+	steam       = "Steam"
+	xbox        = "Xbox"
+	playStation = "PlayStation"
+	nintendo    = "Nintendo"
+	eaApp       = "EA App"
+	epicGames   = "Epic Games"
+
+	action     = "Action"
+	adventure  = "Adventure"
+	rpg        = "RPG"
+	shooter    = "Shooter"
+	strategy   = "Strategy"
+	simulation = "Simulation"
+	sports     = "Sports"
+	racing     = "Racing"
+	puzzle     = "Puzzle"
+	indie      = "Indie"
+)
+
+var seedRegions = []string{"Global", "Europe", "United States"}
+
+// Invented names, not real companies.
+var sellerNames = []string{
+	"KeyHarbor", "PixelVault", "LootLantern", "NovaKeys", "QuestCrate",
+	"GameGrove", "ByteBazaar", "CipherCart", "RespawnDepot",
+}
+
+var seedGames = []seedGame{
+	{"The Witcher 3: Wild Hunt", steam, rpg, "2015-05-19"},
+	{"Cyberpunk 2077", steam, rpg, "2020-12-10"},
+	{"Elden Ring", steam, rpg, "2022-02-25"},
+	{"Baldur's Gate 3", steam, rpg, "2023-08-03"},
+	{"Red Dead Redemption 2", steam, adventure, "2019-12-05"},
+	{"Grand Theft Auto V", steam, action, "2015-04-14"},
+	{"Counter-Strike: Source", steam, shooter, "2004-11-01"},
+	{"Half-Life 2", steam, shooter, "2004-11-16"},
+	{"Half-Life: Alyx", steam, shooter, "2020-03-23"},
+	{"Portal 2", steam, puzzle, "2011-04-19"},
+	{"Left 4 Dead 2", steam, shooter, "2009-11-17"},
+	{"Sid Meier's Civilization VI", steam, strategy, "2016-10-21"},
+	{"Total War: Warhammer III", steam, strategy, "2022-02-17"},
+	{"Crusader Kings III", steam, strategy, "2020-09-01"},
+	{"Hearts of Iron IV", steam, strategy, "2016-06-06"},
+	{"Stellaris", steam, strategy, "2016-05-09"},
+	{"Age of Empires IV", steam, strategy, "2021-10-28"},
+	{"XCOM 2", steam, strategy, "2016-02-05"},
+	{"RimWorld", steam, simulation, "2018-10-17"},
+	{"Cities: Skylines", steam, simulation, "2015-03-10"},
+	{"Euro Truck Simulator 2", steam, simulation, "2012-10-18"},
+	{"Stardew Valley", steam, indie, "2016-02-26"},
+	{"Terraria", steam, indie, "2011-05-16"},
+	{"Hollow Knight", steam, indie, "2017-02-24"},
+	{"Celeste", steam, indie, "2018-01-25"},
+	{"Hades", steam, indie, "2020-09-17"},
+	{"Dead Cells", steam, indie, "2018-08-07"},
+	{"Vampire Survivors", steam, indie, "2022-10-20"},
+	{"Slay the Spire", steam, strategy, "2019-01-23"},
+	{"Disco Elysium", steam, rpg, "2019-10-15"},
+	{"Divinity: Original Sin 2", steam, rpg, "2017-09-14"},
+	{"Monster Hunter: World", steam, action, "2018-08-09"},
+	{"Sekiro: Shadows Die Twice", steam, action, "2019-03-22"},
+	{"Dark Souls III", steam, rpg, "2016-04-12"},
+	{"Resident Evil 4", steam, action, "2023-03-24"},
+	{"Resident Evil Village", steam, action, "2021-05-07"},
+	{"Devil May Cry 5", steam, action, "2019-03-08"},
+	{"Doom Eternal", steam, shooter, "2020-03-20"},
+	{"The Talos Principle", steam, puzzle, "2014-12-11"},
+	{"The Witness", steam, puzzle, "2016-01-26"},
+	{"Baba Is You", steam, puzzle, "2019-03-13"},
+	{"Subnautica", steam, adventure, "2018-01-23"},
+	{"Firewatch", steam, adventure, "2016-02-09"},
+	{"Outer Wilds", steam, adventure, "2020-06-18"},
+
+	{"Halo Infinite", xbox, shooter, "2021-12-08"},
+	{"Halo: The Master Chief Collection", xbox, shooter, "2014-11-11"},
+	{"Gears 5", xbox, shooter, "2019-09-10"},
+	{"Gears of War 4", xbox, shooter, "2016-10-11"},
+	{"Forza Horizon 5", xbox, racing, "2021-11-09"},
+	{"Forza Horizon 4", xbox, racing, "2018-10-02"},
+	{"Forza Motorsport", xbox, racing, "2023-10-10"},
+	{"Starfield", xbox, rpg, "2023-09-06"},
+	{"Fallout 4", xbox, rpg, "2015-11-10"},
+	{"The Elder Scrolls V: Skyrim", xbox, rpg, "2011-11-11"},
+	{"Sea of Thieves", xbox, adventure, "2018-03-20"},
+	{"Grounded", xbox, adventure, "2022-09-27"},
+	{"Microsoft Flight Simulator", xbox, simulation, "2020-08-18"},
+	{"Ori and the Will of the Wisps", xbox, indie, "2020-03-11"},
+	{"Cuphead", xbox, indie, "2017-09-29"},
+	{"Psychonauts 2", xbox, adventure, "2021-08-25"},
+	{"State of Decay 2", xbox, action, "2018-05-22"},
+	{"Quantum Break", xbox, action, "2016-04-05"},
+	{"Call of Duty: Modern Warfare III", xbox, shooter, "2023-11-10"},
+	{"Diablo IV", xbox, rpg, "2023-06-05"},
+	{"Assassin's Creed Valhalla", xbox, action, "2020-11-10"},
+	{"Far Cry 6", xbox, shooter, "2021-10-07"},
+	{"Tekken 8", xbox, action, "2024-01-26"},
+	{"Hi-Fi Rush", xbox, action, "2023-01-25"},
+	{"NBA 2K24", xbox, sports, "2023-09-08"},
+
+	{"God of War Ragnarök", playStation, action, "2022-11-09"},
+	{"God of War", playStation, action, "2018-04-20"},
+	{"Marvel's Spider-Man 2", playStation, action, "2023-10-20"},
+	{"Marvel's Spider-Man: Miles Morales", playStation, action, "2020-11-12"},
+	{"The Last of Us Part I", playStation, adventure, "2022-09-02"},
+	{"The Last of Us Part II", playStation, adventure, "2020-06-19"},
+	{"Uncharted 4: A Thief's End", playStation, adventure, "2016-05-10"},
+	{"Horizon Zero Dawn", playStation, rpg, "2017-02-28"},
+	{"Horizon Forbidden West", playStation, rpg, "2022-02-18"},
+	{"Ghost of Tsushima", playStation, action, "2020-07-17"},
+	{"Bloodborne", playStation, rpg, "2015-03-24"},
+	{"Demon's Souls", playStation, rpg, "2020-11-12"},
+	{"Ratchet & Clank: Rift Apart", playStation, adventure, "2021-06-11"},
+	{"Returnal", playStation, shooter, "2021-04-30"},
+	{"Gran Turismo 7", playStation, racing, "2022-03-04"},
+	{"Gran Turismo Sport", playStation, racing, "2017-10-17"},
+	{"MLB The Show 23", playStation, sports, "2023-03-28"},
+	{"Final Fantasy XVI", playStation, rpg, "2023-06-22"},
+	{"Final Fantasy VII Rebirth", playStation, rpg, "2024-02-29"},
+	{"Persona 5 Royal", playStation, rpg, "2020-03-31"},
+	{"Astro Bot", playStation, adventure, "2024-09-06"},
+	{"Sackboy: A Big Adventure", playStation, puzzle, "2020-11-12"},
+	{"Tetris Effect", playStation, puzzle, "2018-11-09"},
+	{"Until Dawn", playStation, adventure, "2015-08-25"},
+	{"Street Fighter 6", playStation, action, "2023-06-02"},
+
+	{"The Legend of Zelda: Breath of the Wild", nintendo, adventure, "2017-03-03"},
+	{"The Legend of Zelda: Tears of the Kingdom", nintendo, adventure, "2023-05-12"},
+	{"Super Mario Odyssey", nintendo, adventure, "2017-10-27"},
+	{"Super Mario Bros. Wonder", nintendo, action, "2023-10-20"},
+	{"Mario Kart 8 Deluxe", nintendo, racing, "2017-04-28"},
+	{"Super Smash Bros. Ultimate", nintendo, action, "2018-12-07"},
+	{"Animal Crossing: New Horizons", nintendo, simulation, "2020-03-20"},
+	{"Pokémon Scarlet", nintendo, rpg, "2022-11-18"},
+	{"Pokémon Legends: Arceus", nintendo, rpg, "2022-01-28"},
+	{"Splatoon 3", nintendo, shooter, "2022-09-09"},
+	{"Metroid Dread", nintendo, action, "2021-10-08"},
+	{"Fire Emblem: Three Houses", nintendo, strategy, "2019-07-26"},
+	{"Xenoblade Chronicles 3", nintendo, rpg, "2022-07-29"},
+	{"Luigi's Mansion 3", nintendo, puzzle, "2019-10-31"},
+	{"Kirby and the Forgotten Land", nintendo, adventure, "2022-03-25"},
+	{"Pikmin 4", nintendo, strategy, "2023-07-21"},
+	{"Nintendo Switch Sports", nintendo, sports, "2022-04-29"},
+	{"Mario Strikers: Battle League", nintendo, sports, "2022-06-10"},
+	{"Donkey Kong Country: Tropical Freeze", nintendo, action, "2018-05-04"},
+
+	{"EA Sports FC 24", eaApp, sports, "2023-09-29"},
+	{"EA Sports FC 25", eaApp, sports, "2024-09-27"},
+	{"Madden NFL 24", eaApp, sports, "2023-08-18"},
+	{"F1 23", eaApp, racing, "2023-06-16"},
+	{"Need for Speed Unbound", eaApp, racing, "2022-12-02"},
+	{"Need for Speed Heat", eaApp, racing, "2019-11-08"},
+	{"Battlefield 2042", eaApp, shooter, "2021-11-19"},
+	{"Battlefield V", eaApp, shooter, "2018-11-20"},
+	{"Titanfall 2", eaApp, shooter, "2016-10-28"},
+	{"Star Wars Jedi: Survivor", eaApp, action, "2023-04-28"},
+	{"Mass Effect Legendary Edition", eaApp, rpg, "2021-05-14"},
+	{"Dragon Age: The Veilguard", eaApp, rpg, "2024-10-31"},
+	{"The Sims 4", eaApp, simulation, "2014-09-02"},
+	{"It Takes Two", eaApp, adventure, "2021-03-26"},
+	{"Dead Space", eaApp, action, "2023-01-27"},
+	{"Unravel Two", eaApp, puzzle, "2018-06-09"},
+	{"Command & Conquer Remastered Collection", eaApp, strategy, "2020-06-05"},
+
+	{"Alan Wake 2", epicGames, adventure, "2023-10-27"},
+	{"Rocket League", epicGames, sports, "2015-07-07"},
+	{"Borderlands 3", epicGames, shooter, "2019-09-13"},
+	{"Tiny Tina's Wonderlands", epicGames, shooter, "2022-03-25"},
+	{"Control", epicGames, action, "2019-08-27"},
+	{"Hitman 3", epicGames, action, "2021-01-20"},
+	{"Satisfactory", epicGames, simulation, "2019-03-19"},
+	{"Anno 1800", epicGames, strategy, "2019-04-16"},
+	{"The Crew Motorfest", epicGames, racing, "2023-09-14"},
+	{"Kingdom Hearts III", epicGames, rpg, "2021-03-30"},
+	{"Dead Island 2", epicGames, action, "2023-04-21"},
+	{"Sifu", epicGames, indie, "2022-02-08"},
+	{"Untitled Goose Game", epicGames, puzzle, "2019-09-20"},
+	{"Fall Guys", epicGames, indie, "2020-08-04"},
+}
+
+```
+
+### [2026-12-10T20:39:26.791Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\cmd\seed\main.go
+content:
+// Command seed fills the database with generated catalog data.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+)
+
+func main() {
+	reset := flag.Bool("reset", false, "delete the existing catalog before seeding")
+	flag.Parse()
+
+	if err := run(*reset); err != nil {
+		fmt.Fprintln(os.Stderr, "fatal:", err)
+		os.Exit(1)
+	}
+}
+
+func run(reset bool) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if err := database.Migrate(ctx, pool); err != nil {
+		return err
+	}
+
+	counts, err := catalog.Seed(ctx, pool, reset)
+	if errors.Is(err, catalog.ErrAlreadySeeded) {
+		return errors.New("products already exist, nothing was changed (use -reset to replace them)")
+	}
+	if err != nil {
+		return fmt.Errorf("seed: %w", err)
+	}
+	fmt.Printf("created %d products, %d sellers, %d offers\n", counts.Products, counts.Sellers, counts.Offers)
+	return nil
+}
+
+```
+
+### [2026-12-10T20:39:34.706Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query_test.go
+content:
+package catalog
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func ptr(n int) *int { return &n }
+
+func TestBuildQuery(t *testing.T) {
+	base := Params{Sort: "popularity", Page: 1, PageSize: 24}
+	with := func(change func(*Params)) Params {
+		p := base
+		change(&p)
+		return p
+	}
+
+	tests := []struct {
+		name      string
+		params    Params
+		wantWhere string // empty means no WHERE after the offers join
+		wantArgs  []any  // filter arguments, without limit and offset
+		wantOrder string
+		offset    int64
+	}{
+		{"no filters", base, "", nil, "p.popularity DESC, p.id", 0},
+		{"platform", with(func(p *Params) { p.Platforms = []string{"Steam"} }),
+			"p.platform = ANY($1)", []any{[]string{"Steam"}}, "p.popularity DESC, p.id", 0},
+		{"region", with(func(p *Params) { p.Regions = []string{"Global"} }),
+			"p.region = ANY($1)", []any{[]string{"Global"}}, "p.popularity DESC, p.id", 0},
+		{"several genres", with(func(p *Params) { p.Genres = []string{"RPG", "Puzzle"} }),
+			"p.genre = ANY($1)", []any{[]string{"RPG", "Puzzle"}}, "p.popularity DESC, p.id", 0},
+		{"price range", with(func(p *Params) { p.PriceMin, p.PriceMax = ptr(100), ptr(2000) }),
+			"o.price_from_cents >= $1::bigint AND o.price_from_cents <= $2::bigint", []any{100, 2000}, "p.popularity DESC, p.id", 0},
+		{"combined", with(func(p *Params) {
+			p.Platforms, p.Genres, p.PriceMax = []string{"Xbox"}, []string{"RPG"}, ptr(500)
+		}), "p.platform = ANY($1) AND p.genre = ANY($2) AND o.price_from_cents <= $3::bigint",
+			[]any{[]string{"Xbox"}, []string{"RPG"}, 500}, "p.popularity DESC, p.id", 0},
+		{"newest", with(func(p *Params) { p.Sort = "newest" }), "", nil, "p.release_date DESC, p.id", 0},
+		{"price ascending", with(func(p *Params) { p.Sort = "price_asc" }), "", nil, "o.price_from_cents, p.id", 0},
+		{"price descending", with(func(p *Params) { p.Sort = "price_desc" }), "", nil, "o.price_from_cents DESC, p.id", 0},
+		{"unknown sort uses the default", with(func(p *Params) { p.Sort = "id; DROP TABLE products" }),
+			"", nil, "p.popularity DESC, p.id", 0},
+		{"third page", with(func(p *Params) { p.Page, p.PageSize = 3, 10 }), "", nil, "p.popularity DESC, p.id", 20},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			page, count := buildQuery(tt.params)
+
+			_, where, _ := strings.Cut(count.sql, "o.product_id = p.id")
+			if got := strings.TrimPrefix(where, "\nWHERE "); got != tt.wantWhere {
+				t.Errorf("where = %q, want %q", got, tt.wantWhere)
+			}
+			if !reflect.DeepEqual(count.args, tt.wantArgs) {
+				t.Errorf("count args = %#v, want %#v", count.args, tt.wantArgs)
+			}
+			wantPageArgs := append(append([]any{}, tt.wantArgs...), tt.params.PageSize, tt.offset)
+			if !reflect.DeepEqual(page.args, wantPageArgs) {
+				t.Errorf("page args = %#v, want %#v", page.args, wantPageArgs)
+			}
+			if !strings.Contains(page.sql, "ORDER BY "+tt.wantOrder+"\n") {
+				t.Errorf("sql does not order by %q:\n%s", tt.wantOrder, page.sql)
+			}
+		})
+	}
+}
+
+```
+
+### [2026-12-10T20:39:47.609Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler_test.go
+content:
+package catalog
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+type fakeRepository struct {
+	products []Product
+	total    int
+	options  FilterOptions
+	err      error
+	got      Params
+}
+
+func (f *fakeRepository) Products(_ context.Context, p Params) ([]Product, int, error) {
+	f.got = p
+	return f.products, f.total, f.err
+}
+
+func (f *fakeRepository) Filters(context.Context) (FilterOptions, error) {
+	return f.options, f.err
+}
+
+func newTestHandler(repo Repository) *Handler {
+	return NewHandler(NewService(repo), slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func serve(handler http.HandlerFunc, target string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	handler(rec, httptest.NewRequest(http.MethodGet, target, nil))
+	return rec
+}
+
+func TestListProductsParams(t *testing.T) {
+	defaults := Params{Sort: "popularity", Page: 1, PageSize: 24}
+
+	tests := []struct {
+		name  string
+		query string
+		want  Params
+	}{
+		{"defaults", "", defaults},
+		{"empty values are ignored", "platform=&region=%20&sort=&page=&page_size=&price_min=", defaults},
+		{"all parameters", "platform=Steam&platform=%20Xbox%20&region=Europe&genre=RPG&price_min=0&price_max=500&sort=price_desc&page=2&page_size=10",
+			Params{Platforms: []string{"Steam", "Xbox"}, Regions: []string{"Europe"}, Genres: []string{"RPG"},
+				PriceMin: ptr(0), PriceMax: ptr(500), Sort: "price_desc", Page: 2, PageSize: 10}},
+		{"page size is clamped", "page_size=500", Params{Sort: "popularity", Page: 1, PageSize: 60}},
+		{"bytes Postgres rejects are replaced", "genre=%00&genre=%ff",
+			Params{Genres: []string{"�", "�"}, Sort: "popularity", Page: 1, PageSize: 24}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeRepository{}
+			rec := serve(newTestHandler(repo).ListProducts, "/api/products?"+tt.query)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+			}
+			if !reflect.DeepEqual(repo.got, tt.want) {
+				t.Errorf("params = %+v, want %+v", repo.got, tt.want)
+			}
+		})
+	}
+}
+
+func TestListProductsInvalid(t *testing.T) {
+	tests := []struct {
+		query     string
+		parameter string
+	}{
+		{"sort=cheapest", "sort"},
+		{"price_min=abc", "price_min"},
+		{"price_min=-1", "price_min"},
+		{"price_max=1.5", "price_max"},
+		{"price_max=-1", "price_max"},
+		{"price_min=10&price_max=5", "price_min"},
+		{"page=0", "page"},
+		{"page=x", "page"},
+		{"page=99999999999999999999", "page"},
+		{"page_size=0", "page_size"},
+		{"page_size=ten", "page_size"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			rec := serve(newTestHandler(&fakeRepository{}).ListProducts, "/api/products?"+tt.query)
+
+			body := rec.Body.String()
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", rec.Code)
+			}
+			if !strings.Contains(body, `"code":"invalid_parameter"`) || !strings.Contains(body, tt.parameter) {
+				t.Errorf("body = %s, want invalid_parameter naming %s", body, tt.parameter)
+			}
+		})
+	}
+}
+
+func TestResponses(t *testing.T) {
+	product := Product{
+		ID: 12, Slug: "a-steam", Name: "A", Platform: "Steam", Region: "Global", Genre: "RPG",
+		ReleaseDate: "2015-05-19", PriceFromCents: 599, Currency: "EUR", OffersCount: 4,
+	}
+	full := &fakeRepository{
+		products: []Product{product},
+		total:    148,
+		options: FilterOptions{
+			Platforms: []FilterValue{{Value: "Steam", Count: 41}},
+			Price:     PriceRange{MinCents: 199, MaxCents: 6999, Currency: "EUR"},
+		},
+	}
+	empty := &fakeRepository{options: FilterOptions{Price: PriceRange{Currency: "EUR"}}}
+	broken := &fakeRepository{err: errors.New("secret detail")}
+
+	tests := []struct {
+		name    string
+		handler http.HandlerFunc
+		status  int
+		want    string
+	}{
+		{"products", newTestHandler(full).ListProducts, 200,
+			`{"items":[{"id":12,"slug":"a-steam","name":"A","platform":"Steam","region":"Global","genre":"RPG","cover_url":null,"release_date":"2015-05-19","price_from_cents":599,"currency":"EUR","offers_count":4}],"page":1,"page_size":24,"total":148}`},
+		{"no products", newTestHandler(empty).ListProducts, 200,
+			`{"items":[],"page":1,"page_size":24,"total":0}`},
+		{"filters", newTestHandler(full).Filters, 200,
+			`{"platforms":[{"value":"Steam","count":41}],"regions":[],"genres":[],"price":{"min_cents":199,"max_cents":6999,"currency":"EUR"}}`},
+		{"empty filters", newTestHandler(empty).Filters, 200,
+			`{"platforms":[],"regions":[],"genres":[],"price":{"min_cents":0,"max_cents":0,"currency":"EUR"}}`},
+		{"products error", newTestHandler(broken).ListProducts, 500,
+			`{"error":{"code":"internal_error","message":"internal server error"}}`},
+		{"filters error", newTestHandler(broken).Filters, 500,
+			`{"error":{"code":"internal_error","message":"internal server error"}}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := serve(tt.handler, "/api/products")
+
+			if rec.Code != tt.status {
+				t.Errorf("status = %d, want %d", rec.Code, tt.status)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != tt.want {
+				t.Errorf("body = %s\nwant %s", got, tt.want)
+			}
+		})
+	}
+}
+
+```
+
+### [2026-12-10T20:39:54.111Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed_test.go
+content:
+package catalog
+
+import (
+	"reflect"
+	"slices"
+	"testing"
+)
+
+func TestGenerate(t *testing.T) {
+	sellers, products := generate()
+
+	if len(sellers) < 8 || len(sellers) > 10 {
+		t.Errorf("sellers = %d, want 8 to 10", len(sellers))
+	}
+	for _, s := range sellers {
+		if s.rating < 3.8 || s.rating > 5 {
+			t.Errorf("rating of %s = %v", s.name, s.rating)
+		}
+	}
+	if len(products) < 140 || len(products) > 170 {
+		t.Errorf("products = %d, want about 150", len(products))
+	}
+
+	slugs := map[string]bool{}
+	seen := map[string]int{}
+	total, unavailable := 0, 0
+	for _, p := range products {
+		if slugs[p.slug] {
+			t.Errorf("duplicate slug %s", p.slug)
+		}
+		slugs[p.slug] = true
+		seen[p.platform]++
+		seen[p.region]++
+		seen[p.genre]++
+
+		if len(p.offers) < 3 || len(p.offers) > 5 {
+			t.Errorf("%s has %d offers", p.name, len(p.offers))
+		}
+		offerSellers := map[int]bool{}
+		available := false
+		for _, o := range p.offers {
+			offerSellers[o.seller] = true
+			total++
+			if o.active && o.stock > 0 {
+				available = true
+			} else {
+				unavailable++
+			}
+		}
+		if len(offerSellers) != len(p.offers) {
+			t.Errorf("%s has two offers from one seller", p.name)
+		}
+		if !available {
+			t.Errorf("%s has no available offer", p.name)
+		}
+	}
+
+	values := slices.Concat(seedRegions,
+		[]string{steam, xbox, playStation, nintendo, eaApp, epicGames},
+		[]string{action, adventure, rpg, shooter, strategy, simulation, sports, racing, puzzle, indie})
+	for _, value := range values {
+		if seen[value] < 3 {
+			t.Errorf("%q is used by %d products, want several", value, seen[value])
+		}
+	}
+	if len(seen) != len(values) {
+		t.Errorf("unexpected platform, region or genre value: %v", seen)
+	}
+
+	if percent := unavailable * 100 / total; percent < 3 || percent > 7 {
+		t.Errorf("unavailable offers = %d%%, want about 5%%", percent)
+	}
+
+	againSellers, againProducts := generate()
+	if !reflect.DeepEqual(sellers, againSellers) || !reflect.DeepEqual(products, againProducts) {
+		t.Error("generate is not deterministic")
+	}
+}
+
+func TestSlugify(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"The Witcher 3: Wild Hunt Steam", "the-witcher-3-wild-hunt-steam"},
+		{"Pokémon Scarlet Nintendo", "pokemon-scarlet-nintendo"},
+		{"God of War Ragnarök PlayStation", "god-of-war-ragnarok-playstation"},
+		{"Baldur's Gate 3 EA App", "baldurs-gate-3-ea-app"},
+	}
+	for _, tt := range tests {
+		if got := slugify(tt.in); got != tt.want {
+			t.Errorf("slugify(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+```
+
+### [2026-12-10T20:40:10.574Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go
+content:
+package catalog
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+)
+
+// testPool returns a pool on a new, empty, migrated schema, so these tests
+// do not disturb other packages that use the same test database.
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+	}
+	ctx := context.Background()
+
+	admin, err := database.Connect(ctx, raw)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, "DROP SCHEMA IF EXISTS catalog_test CASCADE; CREATE SCHEMA catalog_test"); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal("TEST_DATABASE_URL is not a URL")
+	}
+	q := u.Query()
+	q.Set("search_path", "catalog_test")
+	u.RawQuery = q.Encode()
+
+	pool, err := database.Connect(ctx, u.String())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := database.Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	return pool
+}
+
+// Subtests share one schema and must run in order.
+func TestRepository(t *testing.T) {
+	pool := testPool(t)
+	repo := NewRepository(pool)
+	ctx := context.Background()
+
+	t.Run("empty catalog", func(t *testing.T) {
+		got, err := repo.Filters(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Platforms)+len(got.Regions)+len(got.Genres) != 0 || got.Price != (PriceRange{Currency: "EUR"}) {
+			t.Errorf("filters = %+v", got)
+		}
+	})
+
+	// Alpha: listed from 500 (the cheaper offers are sold out or inactive).
+	// Beta: listed from 1000. Gamma: no available offer, so not listed.
+	_, err := pool.Exec(ctx, `
+		INSERT INTO sellers (id, name, rating) VALUES (1, 'A', 4.0), (2, 'B', 5.0), (3, 'C', 4.5);
+		INSERT INTO products (id, slug, name, description, platform, region, genre, cover_url, release_date, popularity) VALUES
+			(1, 'alpha', 'Alpha', 'd', 'Steam', 'Global', 'RPG', '', '2020-01-01', 10),
+			(2, 'beta', 'Beta', 'd', 'Xbox', 'Europe', 'RPG', 'http://x/b.png', '2022-01-01', 20),
+			(3, 'gamma', 'Gamma', 'd', 'Steam', 'Global', 'Puzzle', NULL, '2024-01-01', 30);
+		INSERT INTO offers (product_id, seller_id, price_cents, stock_count, active) VALUES
+			(1, 1, 500, 1, true), (1, 2, 100, 0, true), (1, 3, 200, 5, false),
+			(2, 1, 1000, 1, true), (2, 2, 1500, 1, true),
+			(3, 1, 50, 0, true);`)
+	if err != nil {
+		t.Fatalf("insert fixture: %v", err)
+	}
+
+	t.Run("products", func(t *testing.T) {
+		base := Params{Sort: "popularity", Page: 1, PageSize: 24}
+		tests := []struct {
+			name   string
+			change func(*Params)
+			slugs  string
+			total  int
+		}{
+			{"all", func(*Params) {}, "beta,alpha", 2},
+			{"newest", func(p *Params) { p.Sort = "newest" }, "beta,alpha", 2},
+			{"price ascending", func(p *Params) { p.Sort = "price_asc" }, "alpha,beta", 2},
+			{"platform OR", func(p *Params) { p.Platforms = []string{"Steam", "Xbox"} }, "beta,alpha", 2},
+			{"filters AND", func(p *Params) { p.Platforms, p.Regions = []string{"Steam"}, []string{"Europe"} }, "", 0},
+			{"price bounds are inclusive", func(p *Params) { p.PriceMin, p.PriceMax = ptr(500), ptr(500) }, "alpha", 1},
+			{"huge price", func(p *Params) { p.PriceMin = ptr(1 << 40) }, "", 0},
+			{"unknown value", func(p *Params) { p.Genres = []string{"Nope"} }, "", 0},
+			{"second page", func(p *Params) { p.Page, p.PageSize = 2, 1 }, "alpha", 2},
+			{"past the end", func(p *Params) { p.Page = 1 << 62 }, "", 2},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				p := base
+				tt.change(&p)
+				products, total, err := repo.Products(ctx, p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var slugs []string
+				for _, product := range products {
+					slugs = append(slugs, product.Slug)
+				}
+				if got := strings.Join(slugs, ","); got != tt.slugs || total != tt.total {
+					t.Errorf("got %q total %d, want %q total %d", got, total, tt.slugs, tt.total)
+				}
+			})
+		}
+
+		products, _, err := repo.Products(ctx, Params{Sort: "price_asc", Page: 1, PageSize: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Product{{ID: 1, Slug: "alpha", Name: "Alpha", Platform: "Steam", Region: "Global", Genre: "RPG",
+			ReleaseDate: "2020-01-01", PriceFromCents: 500, Currency: "EUR", OffersCount: 1}}
+		if !reflect.DeepEqual(products, want) {
+			t.Errorf("product = %+v, want %+v", products, want)
+		}
+	})
+
+	t.Run("filters", func(t *testing.T) {
+		got, err := repo.Filters(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := FilterOptions{
+			Platforms: []FilterValue{{"Steam", 1}, {"Xbox", 1}},
+			Regions:   []FilterValue{{"Europe", 1}, {"Global", 1}},
+			Genres:    []FilterValue{{"RPG", 2}},
+			Price:     PriceRange{MinCents: 500, MaxCents: 1000, Currency: "EUR"},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("filters = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("seed", func(t *testing.T) {
+		if _, err := Seed(ctx, pool, false); !errors.Is(err, ErrAlreadySeeded) {
+			t.Fatalf("seeding a non-empty catalog: err = %v", err)
+		}
+
+		var runs []SeedCounts
+		for range 2 {
+			counts, err := Seed(ctx, pool, true)
+			if err != nil {
+				t.Fatalf("Seed: %v", err)
+			}
+			var stored SeedCounts
+			err = pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM sellers), (SELECT count(*) FROM offers)").
+				Scan(&stored.Products, &stored.Sellers, &stored.Offers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored != counts {
+				t.Errorf("stored %+v, reported %+v", stored, counts)
+			}
+			runs = append(runs, stored)
+		}
+		if len(slices.Compact(runs)) != 1 {
+			t.Errorf("counts differ between runs: %+v", runs)
+		}
+
+		_, total, err := repo.Products(ctx, Params{Sort: "popularity", Page: 1, PageSize: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != runs[0].Products {
+			t.Errorf("listed products = %d, want all %d", total, runs[0].Products)
+		}
+	})
+}
+
+```
+
+### [2026-12-10T20:40:19.300Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend && python - <<'EOF'
+def edit(p, pairs):
+	s=open(p,encoding='utf-8',newline='').read()
+	nl='\r\n' if '\r\n' in s else '\n'
+	s=s.replace('\r\n','\n')
+	for a,b in pairs:
+		assert a in s,(p,a)
+		s=s.replace(a,b)
+	open(p,'w',encoding='utf-8',newline='').write(s.replace('\n',nl))
+
+edit('internal/platform/server/server.go',[
+('''// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+''','''type Catalog interface {
+	ListProducts(w http.ResponseWriter, r *http.Request)
+	Filters(w http.ResponseWriter, r *http.Request)
+}
+
+// NewRouter wires the routes.
+'''),
+('db health.Pinger, frontend http.Handler','db health.Pinger, catalog Catalog, frontend http.Handler'),
+('''	r.Get("/healthz", health.Handler(db))
+''','''	r.Get("/healthz", health.Handler(db))
+	r.Get("/api/products", catalog.ListProducts)
+	r.Get("/api/filters", catalog.Filters)
+'''),
+])
+edit('internal/platform/server/server_test.go',[
+('''var discard =''','''type fakeCatalog struct{}
+
+func (fakeCatalog) ListProducts(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("products"))
+}
+
+func (fakeCatalog) Filters(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("filters"))
+}
+
+var discard ='''),
+('NewRouter(discard, fakePinger{}, frontend)\n\tbroken','NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)\n\tbroken'),
+('fakePinger{err: errors.New("down")}, frontend)','fakePinger{err: errors.New("down")}, fakeCatalog{}, frontend)'),
+('''		{"unknown api path",''','''		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
+		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
+		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
+		{"unknown api path",'''),
+('''	router := NewRouter(discard, fakePinger{}, frontend)''','''	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)'''),
+])
+edit('cmd/server/main.go',[
+('''	router := server.NewRouter(log, pool, web.Handler(cfg.WebDir, log))
+''','''	catalogHandler := catalog.NewHandler(catalog.NewService(catalog.NewRepository(pool)), log)
+	router := server.NewRouter(log, pool, catalogHandler, web.Handler(cfg.WebDir, log))
+'''),
+('''	"syscall"
+
+''','''	"syscall"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+'''),
+])
+edit('internal/platform/health/health.go',[('pingTimeout = 2 * time.Second','pingTimeout = 5 * time.Second')])
+edit('internal/platform/health/health_test.go',[
+('''func TestHandler(t *testing.T) {''','''type deadlinePinger struct{ left time.Duration }
+
+func (p *deadlinePinger) Ping(ctx context.Context) error {
+	deadline, _ := ctx.Deadline()
+	p.left = time.Until(deadline)
+	return nil
+}
+
+// A suspended Neon database can need a few seconds to wake up.
+func TestHandlerPingTimeout(t *testing.T) {
+	pinger := &deadlinePinger{}
+	Handler(pinger).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	if pinger.left < 4*time.Second || pinger.left > 5*time.Second {
+		t.Errorf("ping timeout = %v, want 5s", pinger.left)
+	}
+}
+
+func TestHandler(t *testing.T) {'''),
+('"testing"\n','"testing"\n\t"time"\n'),
+])
+EOF
+gofmt -l .; go vet ./... && go build ./... && set -a && . ../../.env && set +a && go test -count=1 ./... 2>&1 | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'
+description: Wire routes, raise ping timeout, then format-check, vet, build and test
+timeout: 600000
+```
+
+### [2026-12-10T20:40:19.535Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\migrations\0002_catalog.sql (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.270Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 49
+Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+```
+
+### [2026-12-10T20:40:22.382Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.496Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.569Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.634Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.722Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.784Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.854Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed_data.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.923Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\cmd\seed\main.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.984Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:23.065Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:23.122Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:23.186Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:59.536Z] tool
+
+**tool_result**
+
+```
+Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+--- FAIL: TestSlugify (0.00s)
+    seed_test.go:89: slugify("God of War Ragnarök PlayStation") = "god-of-war-ragnar-k-playstation", want "god-of-war-ragnarok-playstation"
+FAIL
+FAIL	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.843s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.621s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.835s
+--- FAIL: TestMigrate (0.95s)
+    database_test.go:25: Migrate run 1: apply migrations: partial migration error (type:sql,version:1): ERROR: duplicate key value violates unique constraint "pg_extension_name_index" (SQLSTATE 23505)
+FAIL
+FAIL	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	1.234s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.443s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.452s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.607s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.795s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.141s
+FAIL
+```
+
+### [2026-12-10T20:41:15.270Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\database_test.go
+```
+
+### [2026-12-10T20:41:15.277Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go
+```
+
+### [2026-12-10T20:41:15.290Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+```
+
+### [2026-12-10T20:41:15.294Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go
+```
+
+### [2026-12-10T20:41:15.394Z] tool
+
+**tool_result**
+
+```
+1	package database
+2	
+3	import (
+4		"context"
+5		"os"
+6		"testing"
+7	)
+8	
+9	func TestMigrate(t *testing.T) {
+10		url := os.Getenv("TEST_DATABASE_URL")
+11		if url == "" {
+12			t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+13		}
+14	
+15		ctx := context.Background()
+16		pool, err := Connect(ctx, url)
+17		if err != nil {
+18			t.Fatalf("Connect: %v", err)
+19		}
+20		defer pool.Close()
+21	
+22		// Running twice proves that migrations are idempotent.
+23		for i := 1; i <= 2; i++ {
+24			if err := Migrate(ctx, pool); err != nil {
+25				t.Fatalf("Migrate run %d: %v", i, err)
+26			}
+27		}
+28	
+29		var exists bool
+30		err = pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')").Scan(&exists)
+31		if err != nil {
+32			t.Fatalf("query extension: %v", err)
+33		}
+34		if !exists {
+35			t.Error("pg_trgm extension is missing")
+36		}
+37	}
+38	
+39	func TestConnectInvalidURL(t *testing.T) {
+40		if _, err := Connect(context.Background(), "not a url"); err == nil {
+41			t.Error("expected an error for an invalid URL")
+42		}
+43	}
+44
+```
+
+### [2026-12-10T20:41:15.397Z] tool
+
+**tool_result**
+
+```
+1	package server
+2	
+3	import (
+4		"context"
+5		"errors"
+6		"io"
+7		"log/slog"
+8		"net"
+9		"net/http"
+10		"net/http/httptest"
+11		"strings"
+12		"testing"
+13		"time"
+14	)
+15	
+16	type fakePinger struct{ err error }
+17	
+18	func (f fakePinger) Ping(context.Context) error { return f.err }
+19	
+20	var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+21	
+22	func TestRouter(t *testing.T) {
+23		frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+24			_, _ = w.Write([]byte("frontend"))
+25		})
+26		healthy := NewRouter(discard, fakePinger{}, frontend)
+27		broken := NewRouter(discard, fakePinger{err: errors.New("down")}, frontend)
+28	
+29		tests := []struct {
+30			name       string
+31			router     http.Handler
+32			method     string
+33			target     string
+34			wantStatus int
+35			wantBody   string
+36		}{
+37			{"healthy", healthy, http.MethodGet, "/healthz", 200, `{"status":"ok","db":"ok"}`},
+38			{"database down", broken, http.MethodGet, "/healthz", 503, `{"status":"error","db":"error"}`},
+39			{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
+40			{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
+41			{"wrong method", healthy, http.MethodPost, "/healthz", 405, `"code":"method_not_allowed"`},
+42			{"other paths go to the frontend", healthy, http.MethodGet, "/store", 200, "frontend"},
+43		}
+44	
+45		for _, tt := range tests {
+46			t.Run(tt.name, func(t *testing.T) {
+47				rec := httptest.NewRecorder()
+48				tt.router.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.target, nil))
+49	
+50				if rec.Code != tt.wantStatus {
+51					t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+52				}
+53				if !strings.Contains(rec.Body.String(), tt.wantBody) {
+54					t.Errorf("body = %q, want it to contain %q", rec.Body.String(), tt.wantBody)
+55				}
+56			})
+57		}
+58	}
+59	
+60	func TestRouterPanicReturnsJSON500(t *testing.T) {
+61		frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+62			panic("boom")
+63		})
+64		router := NewRouter(discard, fakePinger{}, frontend)
+65	
+66		rec := httptest.NewRecorder()
+67		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))
+68	
+69		if rec.Code != http.StatusInternalServerError {
+70			t.Fatalf("status = %d", rec.Code)
+71		}
+72		if !strings.Contains(rec.Body.String(), `"code":"internal_error"`) || strings.Contains(rec.Body.String(), "boom") {
+73			t.Errorf("unexpected body: %q", rec.Body.String())
+74		}
+75	}
+76	
+77	func TestRunStopsOnContextCancel(t *testing.T) {
+78		listener, err := net.Listen("tcp", "127.0.0.1:0")
+79		if err != nil {
+80			t.Fatal(err)
+81		}
+82		addr := listener.Addr().String()
+83		listener.Close()
+84	
+85		srv := NewHTTPServer(addr, http.NotFoundHandler())
+86		ctx, cancel := context.WithCancel(context.Background())
+87		done := make(chan error, 1)
+88		go func() { done <- Run(ctx, srv, discard) }()
+89	
+90		time.Sleep(100 * time.Millisecond)
+91		cancel()
+92	
+93		select {
+94		case err := <-done:
+95			if err != nil {
+96				t.Errorf("Run returned %v", err)
+97			}
+98		case <-time.After(3 * time.Second):
+99			t.Fatal("Run did not return after cancel")
+100		}
+101	}
+102
+```
+
+### [2026-12-10T20:41:15.400Z] tool
+
+**tool_result**
+
+```
+1	package server
+2	
+3	import (
+4		"context"
+5		"errors"
+6		"fmt"
+7		"log/slog"
+8		"net/http"
+9		"strings"
+10		"time"
+11	
+12		"github.com/go-chi/chi/v5"
+13	
+14		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health"
+15		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+16	)
+17	
+18	const shutdownTimeout = 10 * time.Second
+19	
+20	// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+21	// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+22	func NewRouter(logger *slog.Logger, db health.Pinger, frontend http.Handler) http.Handler {
+23		r := chi.NewRouter()
+24		r.Use(httpx.Recover(logger))
+25		r.Use(httpx.RequestLogger(logger))
+26	
+27		r.Get("/healthz", health.Handler(db))
+28	
+29		r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+30			if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
+31				httpx.NotFound(w, req)
+32				return
+33			}
+34			frontend.ServeHTTP(w, req)
+35		})
+36		r.MethodNotAllowed(httpx.MethodNotAllowed)
+37	
+38		return r
+39	}
+40	
+41	func NewHTTPServer(addr string, handler http.Handler) *http.Server {
+42		return &http.Server{
+43			Addr:              addr,
+44			Handler:           handler,
+45			ReadHeaderTimeout: 5 * time.Second,
+46			ReadTimeout:       15 * time.Second,
+47			WriteTimeout:      30 * time.Second,
+48			IdleTimeout:       120 * time.Second,
+49		}
+50	}
+51	
+52	// Run starts the server and blocks until ctx is cancelled (SIGINT or SIGTERM),
+53	// then lets in-flight requests finish before returning.
+54	func Run(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
+55		errCh := make(chan error, 1)
+56		go func() {
+57			logger.Info("server listening", "addr", srv.Addr)
+58			errCh <- srv.ListenAndServe()
+59		}()
+60	
+61		select {
+62		case err := <-errCh:
+63			return err
+64		case <-ctx.Done():
+65			logger.Info("shutting down")
+66		}
+67	
+68		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+69		defer cancel()
+70		if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+71			return fmt.Errorf("graceful shutdown: %w", err)
+72		}
+73		return nil
+74	}
+75
+```
+
+### [2026-12-10T20:41:15.403Z] tool
+
+**tool_result**
+
+```
+1	package main
+2	
+3	import (
+4		"context"
+5		"fmt"
+6		"os"
+7		"os/signal"
+8		"syscall"
+9	
+10		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+11		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+12		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger"
+13		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+14		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web"
+15	)
+16	
+17	func main() {
+18		if err := run(); err != nil {
+19			fmt.Fprintln(os.Stderr, "fatal:", err)
+20			os.Exit(1)
+21		}
+22	}
+23	
+24	func run() error {
+25		cfg, err := config.Load()
+26		if err != nil {
+27			return fmt.Errorf("load config: %w", err)
+28		}
+29		log := logger.New(os.Stdout, cfg.IsProduction())
+30	
+31		// The context is cancelled on Ctrl+C or SIGTERM (Heroku), which starts the graceful shutdown.
+32		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+33		defer stop()
+34	
+35		pool, err := database.Connect(ctx, cfg.DatabaseURL)
+36		if err != nil {
+37			log.Error("database connection failed", "error", err)
+38			return err
+39		}
+40		defer pool.Close()
+41	
+42		if err := database.Migrate(ctx, pool); err != nil {
+43			log.Error("database migration failed", "error", err)
+44			return err
+45		}
+46	
+47		router := server.NewRouter(log, pool, web.Handler(cfg.WebDir, log))
+48		return server.Run(ctx, server.NewHTTPServer(cfg.Addr(), router), log)
+49	}
+50
+```
+
+### [2026-12-10T20:41:15.616Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health.go
+```
+
+### [2026-12-10T20:41:15.650Z] tool
+
+**tool_result**
+
+```
+1	package health
+2	
+3	import (
+4		"context"
+5		"net/http"
+6		"time"
+7	
+8		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+9	)
+10	
+11	const pingTimeout = 2 * time.Second
+12	
+13	// Pinger is satisfied by *pgxpool.Pool, and by a fake in tests.
+14	type Pinger interface {
+15		Ping(ctx context.Context) error
+16	}
+17	
+18	type response struct {
+19		Status string `json:"status"`
+20		DB     string `json:"db"`
+21	}
+22	
+23	func Handler(db Pinger) http.HandlerFunc {
+24		return func(w http.ResponseWriter, r *http.Request) {
+25			ctx, cancel := context.WithTimeout(r.Context(), pingTimeout)
+26			defer cancel()
+27	
+28			if err := db.Ping(ctx); err != nil {
+29				httpx.WriteJSON(w, http.StatusServiceUnavailable, response{Status: "error", DB: "error"})
+30				return
+31			}
+32			httpx.WriteJSON(w, http.StatusOK, response{Status: "ok", DB: "ok"})
+33		}
+34	}
+35
+```
+
+### [2026-12-10T20:41:15.906Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health_test.go
+```
+
+### [2026-12-10T20:41:15.964Z] tool
+
+**tool_result**
+
+```
+1	package health
+2	
+3	import (
+4		"context"
+5		"errors"
+6		"net/http"
+7		"net/http/httptest"
+8		"strings"
+9		"testing"
+10	)
+11	
+12	type fakePinger struct{ err error }
+13	
+14	func (f fakePinger) Ping(context.Context) error { return f.err }
+15	
+16	func TestHandler(t *testing.T) {
+17		tests := []struct {
+18			name       string
+19			pinger     fakePinger
+20			wantStatus int
+21			wantBody   string
+22		}{
+23			{"healthy database", fakePinger{}, http.StatusOK, `{"status":"ok","db":"ok"}`},
+24			{"failing database", fakePinger{err: errors.New("down")}, http.StatusServiceUnavailable, `{"status":"error","db":"error"}`},
+25		}
+26	
+27		for _, tt := range tests {
+28			t.Run(tt.name, func(t *testing.T) {
+29				rec := httptest.NewRecorder()
+30				Handler(tt.pinger).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+31	
+32				if rec.Code != tt.wantStatus {
+33					t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+34				}
+35				if got := strings.TrimSpace(rec.Body.String()); got != tt.wantBody {
+36					t.Errorf("body = %s, want %s", got, tt.wantBody)
+37				}
+38			})
+39		}
+40	}
+41
+```
+
+### [2026-12-10T20:41:18.299Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+old_string: "é", "e", "ō", "o")
+new_string: "é", "e", "ō", "o", "ö", "o")
+```
+
+### [2026-12-10T20:41:19.757Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go
+old_string:
+		t.Fatalf("create schema: %v", err)
+	}
+
+new_string:
+		t.Fatalf("create schema: %v", err)
+	}
+	// Without this the migration would create the extension inside catalog_test,
+	// and the next run would drop it together with the schema.
+	if _, err := admin.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public"); err != nil {
+		t.Fatalf("create extension: %v", err)
+	}
+
+```
+
+### [2026-12-10T20:41:21.289Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\database_test.go
+old_string:
+		t.Error("pg_trgm extension is missing")
+	}
+
+new_string:
+		t.Error("pg_trgm extension is missing")
+	}
+
+	for _, table := range []string{"products", "sellers", "offers"} {
+		if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
+			t.Fatalf("query table %s: %v", table, err)
+		}
+		if !exists {
+			t.Errorf("table %s is missing", table)
+		}
+	}
+
+```
+
+### [2026-12-10T20:41:23.251Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go
+old_string:
+// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, frontend http.Handler) http.Handler {
+new_string:
+type Catalog interface {
+	ListProducts(w http.ResponseWriter, r *http.Request)
+	Filters(w http.ResponseWriter, r *http.Request)
+}
+
+// NewRouter wires the routes.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, frontend http.Handler) http.Handler {
+```
+
+### [2026-12-10T20:41:24.298Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go
+old_string:
+	r.Get("/healthz", health.Handler(db))
+
+new_string:
+	r.Get("/healthz", health.Handler(db))
+	r.Get("/api/products", catalog.ListProducts)
+	r.Get("/api/filters", catalog.Filters)
+
+```
+
+### [2026-12-10T20:41:25.810Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+old_string:
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+new_string:
+type fakeCatalog struct{}
+
+func (fakeCatalog) ListProducts(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("products"))
+}
+
+func (fakeCatalog) Filters(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("filters"))
+}
+
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+```
+
+### [2026-12-10T20:41:27.088Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+old_string:
+	healthy := NewRouter(discard, fakePinger{}, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, frontend)
+new_string:
+	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, frontend)
+```
+
+### [2026-12-10T20:41:28.369Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+old_string: 		{"unknown api path", 
+new_string:
+		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
+		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
+		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
+		{"unknown api path",
+```
+
+### [2026-12-10T20:41:29.290Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+old_string:
+	router := NewRouter(discard, fakePinger{}, frontend)
+
+	rec
+new_string:
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)
+
+	rec
+```
+
+### [2026-12-10T20:41:30.428Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go
+old_string: 	router := server.NewRouter(log, pool, web.Handler(cfg.WebDir, log))
+new_string:
+	catalogHandler := catalog.NewHandler(catalog.NewService(catalog.NewRepository(pool)), log)
+	router := server.NewRouter(log, pool, catalogHandler, web.Handler(cfg.WebDir, log))
+```
+
+### [2026-12-10T20:41:31.648Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go
+old_string: 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+new_string:
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+```
+
+### [2026-12-10T20:41:32.364Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health.go
+old_string: pingTimeout = 2 * time.Second
+new_string: pingTimeout = 5 * time.Second
+```
+
+### [2026-12-10T20:41:34.252Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health_test.go
+old_string:
+	"testing"
+)
+new_string:
+	"testing"
+	"time"
+)
+
+type deadlinePinger struct{ left time.Duration }
+
+func (p *deadlinePinger) Ping(ctx context.Context) error {
+	deadline, _ := ctx.Deadline()
+	p.left = time.Until(deadline)
+	return nil
+}
+
+func TestHandlerPingTimeout(t *testing.T) {
+	pinger := &deadlinePinger{}
+	Handler(pinger).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	if pinger.left < 4*time.Second || pinger.left > 5*time.Second {
+		t.Errorf("ping timeout = %v, want 5s", pinger.left)
+	}
+}
+```
+
+### [2026-12-10T20:41:36.018Z] assistant
+
+**tool_use: Bash**
+
+```
+command: gofmt -l . ; go vet ./... && go build ./... && set -a && . ../../.env && set +a && { echo '--- first run, packages one at a time'; go test -p 1 -count=1 ./... 2>&1; echo '--- normal run'; go test -count=1 ./... 2>&1; echo '--- race check twice more'; go test -count=1 ./internal/catalog ./internal/platform/database 2>&1; } | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'
+description: Format-check, vet, build and run all tests, hiding database URLs
+timeout: 600000
+```
+
+### [2026-12-10T20:41:36.270Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.367Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.469Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\database_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.567Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.672Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.786Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.926Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.017Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.113Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.215Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.325Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.415Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.514Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:42:14.216Z] tool
+
+**tool_result**
+
+```
+internal\platform\server\server_test.go
+--- first run, packages one at a time
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.875s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	0.726s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.460s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.810s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	1.610s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	1.538s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.447s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.332s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	1.939s
+--- normal run
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.438s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.704s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.904s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.651s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.529s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.426s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.618s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.066s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.070s
+--- race check twice more
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.157s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.567s
+```
+
+### [2026-12-10T20:42:24.924Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+gofmt -d internal/platform/server/server_test.go | head -30; gofmt -w internal/platform/server/server_test.go; gofmt -l .
+set -a && . ../../.env && set +a
+go test -v -count=1 ./internal/catalog ./internal/platform/database 2>&1 | grep -cE '^\s*--- PASS'; go test -v -count=1 ./internal/catalog ./internal/platform/database 2>&1 | grep -E -- '--- (FAIL|SKIP)|^\s*--- PASS: TestRepository|TestMigrate'
+S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad"
+go build -o "$S/server.exe" ./cmd/server && go build -o "$S/seed.exe" ./cmd/seed || exit 1
+case "$TEST_DATABASE_URL" in *\?*) export DATABASE_URL="$TEST_DATABASE_URL&search_path=catalog_test";; *) export DATABASE_URL="$TEST_DATABASE_URL?search_path=catalog_test";; esac
+export PORT=18099 APP_ENV=development
+echo "--- seed without -reset"; "$S/seed.exe"; echo "exit=$?"
+echo "--- seed -reset"; "$S/seed.exe" -reset; echo "exit=$?"
+"$S/server.exe" > "$S/server.log" 2>&1 & PID=$!
+for i in $(seq 1 30); do curl -s -o /dev/null localhost:18099/healthz && break; read -t 1 <> <(:) ; done
+for u in /healthz '/api/products?platform=Nintendo&genre=RPG&sort=price_asc&page_size=2' '/api/products?page=999' '/api/products?price_min=x' /api/filters /api/unknown; do echo "--- $u"; curl -s -w ' [%{http_code} %{time_total}s]\n' "localhost:18099$u" | head -c 1200; done
+kill $PID
+description: Check formatting and skips, then smoke-test seed and server on a test schema
+timeout: 600000
+```
+
+### [2026-12-10T20:42:36.651Z] tool
+
+**tool_result**
+
+```
+diff internal/platform/server/server_test.go.orig internal/platform/server/server_test.go
+--- internal/platform/server/server_test.go.orig
++++ internal/platform/server/server_test.go
+@@ -49,7 +49,7 @@
+ 		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
+ 		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
+ 		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
+-		{"unknown api path",healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
++		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
+ 		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
+ 		{"wrong method", healthy, http.MethodPost, "/healthz", 405, `"code":"method_not_allowed"`},
+ 		{"other paths go to the frontend", healthy, http.MethodGet, "/store", 200, "frontend"},
+56
+--- PASS: TestRepository (0.47s)
+    --- PASS: TestRepository/empty_catalog (0.01s)
+    --- PASS: TestRepository/products (0.02s)
+        --- PASS: TestRepository/products/all (0.00s)
+        --- PASS: TestRepository/products/newest (0.00s)
+        --- PASS: TestRepository/products/price_ascending (0.00s)
+        --- PASS: TestRepository/products/platform_OR (0.00s)
+        --- PASS: TestRepository/products/filters_AND (0.00s)
+        --- PASS: TestRepository/products/price_bounds_are_inclusive (0.00s)
+        --- PASS: TestRepository/products/huge_price (0.00s)
+        --- PASS: TestRepository/products/unknown_value (0.00s)
+        --- PASS: TestRepository/products/second_page (0.00s)
+        --- PASS: TestRepository/products/past_the_end (0.00s)
+    --- PASS: TestRepository/filters (0.00s)
+    --- PASS: TestRepository/seed (0.09s)
+=== RUN   TestMigrate
+--- PASS: TestMigrate (0.15s)
+--- seed without -reset
+fatal: products already exist, nothing was changed (use -reset to replace them)
+exit=1
+--- seed -reset
+created 144 products, 9 sellers, 569 offers
+exit=0
+--- /healthz
+{"status":"ok","db":"ok"}
+ [200 0.003846s]
+--- /api/products?platform=Nintendo&genre=RPG&sort=price_asc&page_size=2
+{"items":[{"id":391,"slug":"pokemon-legends-arceus-nintendo","name":"Pokémon Legends: Arceus","platform":"Nintendo","region":"Europe","genre":"RPG","cover_url":null,"release_date":"2022-01-28","price_from_cents":915,"currency":"EUR","offers_count":3},{"id":395,"slug":"xenoblade-chronicles-3-nintendo","name":"Xenoblade Chronicles 3","platform":"Nintendo","region":"United States","genre":"RPG","cover_url":null,"release_date":"2022-07-29","price_from_cents":3067,"currency":"EUR","offers_count":5}],"page":1,"page_size":2,"total":3}
+ [200 0.019187s]
+--- /api/products?page=999
+{"items":[],"page":999,"page_size":24,"total":144}
+ [200 0.006805s]
+--- /api/products?price_min=x
+{"error":{"code":"invalid_parameter","message":"price_min must be a whole number, at least 0"}}
+ [400 0.002535s]
+--- /api/filters
+{"platforms":[{"value":"EA App","count":17},{"value":"Epic Games","count":14},{"value":"Nintendo","count":19},{"value":"PlayStation","count":25},{"value":"Steam","count":44},{"value":"Xbox","count":25}],"regions":[{"value":"Europe","count":52},{"value":"Global","count":46},{"value":"United States","count":46}],"genres":[{"value":"Action","count":26},{"value":"Adventure","count":19},{"value":"Indie","count":11},{"value":"Puzzle","count":9},{"value":"Racing","count":10},{"value":"RPG","count":24},{"value":"Shooter","count":18},{"value":"Simulation","count":7},{"value":"Sports","count":8},{"value":"Strategy","count":12}],"price":{"min_cents":384,"max_cents":7123,"currency":"EUR"}}
+ [200 0.009481s]
+--- /api/unknown
+{"error":{"code":"not_found","message":"resource not found"}}
+ [404 0.002481s]
+```
+
+### [2026-12-10T20:42:44.847Z] assistant
+
+The server and seed command work end to end, and the database tests really ran with no skips. Now the final verification pass, and a look at how the logging script works before I write my log.
+
+### [2026-12-10T20:42:45.117Z] assistant
+
+**tool_use: Skill**
+
+```
+skill: superpowers:verification-before-completion
+```
+
+### [2026-12-10T20:42:45.206Z] tool
+
+**tool_result**
+
+```
+Launching skill: superpowers:verification-before-completion
+```
+
+### [2026-12-10T20:42:46.736Z] assistant
+
+**tool_use: Bash**
+
+```
+command: echo "gofmt:[$(gofmt -l .)]" && go vet ./... && echo vet-ok && go build ./... && echo build-ok && set -a && . ../../.env && set +a && go test -count=1 ./... 2>&1 | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'; rm -f "/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad/"{server.exe,seed.exe,server.log}; cd ../.. && git status --short && cat scripts/log-hook.ps1
+description: Final format, vet, build, test, status, and read the log script
+timeout: 600000
+```
+
+### [2026-12-10T20:43:00.833Z] tool
+
+**tool_result**
+
+```
+gofmt:[]
+vet-ok
+build-ok
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.988s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.376s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.568s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.446s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.304s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.227s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.314s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.830s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.117s
+ M DECISIONS.md
+ M README.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+# Hook script used by .claude/settings.json (see ai-logs/README.md).
+#
+# Modes:
+#   SubagentStop - log the finished subagent's transcript
+#   Stop         - log the new lines of the main session's transcript
+#   BlockGit     - PreToolUse guard: refuse git/gh commands that change anything (exit code 2)
+#
+# Every transcript produces two files:
+#   ai-logs/<name>.md           clean log: messages verbatim, tool calls as one-line stubs
+#   ai-logs/raw/<name>.full.md  full log: complete tool inputs and results in fenced blocks
+#
+# Claude Code passes the hook input as JSON on stdin.
+param(
+	[Parameter(Mandatory = $true)]
+	[ValidateSet('SubagentStop', 'Stop', 'BlockGit')]
+	[string]$Mode
+)
+
+$ErrorActionPreference = 'Stop'
+
+# Any failure below lands here: write it to ai-logs/.state/hook-errors.log (so it is
+# easy to find) and exit 1. Exit code 1 is a non-blocking hook error: Claude Code keeps
+# going and shows the stderr text in verbose mode (Ctrl+O). Never exit 2 here for the
+# logging modes, because exit code 2 on a Stop hook would stop Claude from finishing.
+trap {
+	try {
+		$errDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'ai-logs') '.state'
+		New-Item -ItemType Directory -Force -Path $errDir | Out-Null
+		$stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+		$line = "[$stamp] mode=$Mode agent=$env:AGENT_NAME error=$($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"
+		Add-Content -Path (Join-Path $errDir 'hook-errors.log') -Value $line
+	} catch { }
+	[Console]::Error.WriteLine("log-hook.ps1 ($Mode) failed: $($_.Exception.Message)")
+	exit 1
+}
+
+try { [Console]::InputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+$root = Split-Path -Parent $PSScriptRoot
+$logDir = Join-Path $root 'ai-logs'
+$rawDir = Join-Path $logDir 'raw'
+$raw = [Console]::In.ReadToEnd()
+if (-not $raw) { exit 0 }
+$in = $raw | ConvertFrom-Json
+
+# ---------- BlockGit ----------
+if ($Mode -eq 'BlockGit') {
+	$cmd = [string]$in.tool_input.command
+	$gitPattern = '\bgit(\.exe)?\s+(-[-\w]+(\s+\S+)?\s+)*(add|commit|push|pull|fetch|checkout|switch|branch|merge|rebase|reset|restore|stash|tag|cherry-pick|revert|clean|rm|mv|init|remote|config|worktree)\b'
+	$ghPattern = '(^|[;&|(\s])gh(\.exe)?\s'
+	if ($cmd -match $gitPattern -or $cmd -match $ghPattern) {
+		[Console]::Error.WriteLine('Blocked: agents must not run git or gh commands that change anything. The owner does all git work. Read-only git status/diff/log are allowed.')
+		exit 2
+	}
+	exit 0
+}
+
+# ---------- Text helpers ----------
+
+# Drop system-reminder and local-command noise that Claude Code injects into messages.
+function Remove-Noise([string]$text) {
+	$pattern = '(?s)<(system-reminder|local-command-caveat|command-name|command-message|command-args|local-command-stdout|local-command-stderr)>.*?</\1>'
+	return ([regex]::Replace($text, $pattern, '')).Trim()
+}
+
+# Only redact values that look like real secrets, so documentation examples such as
+# JWT_SECRET=change-me or postgres://user:password@localhost stay readable.
+$script:placeholder = '(?i)example|change|your|secret|placeholder|xxx|\*|<|>|\$\{|\.\.\.|random'
+function Hide-Secret([string]$text) {
+	# JWT_SECRET=<32+ characters of base64/hex-like text>
+	$text = [regex]::Replace($text, '(?i)(JWT_SECRET\s*[=:]\s*["'']?)([A-Za-z0-9+/=_\-]{32,})', {
+		param($m)
+		if ($m.Groups[2].Value -match $script:placeholder) { return $m.Value }
+		return $m.Groups[1].Value + '[REDACTED]'
+	})
+	# postgres://user:<16+ character password>@host
+	$text = [regex]::Replace($text, '(?i)(postgres(?:ql)?://[^:/\s@]+:)([^@\s]{16,})(@)', {
+		param($m)
+		if ($m.Groups[2].Value -match $script:placeholder) { return $m.Value }
+		return $m.Groups[1].Value + '[REDACTED]' + $m.Groups[3].Value
+	})
+	return $text
+}
+
+# PowerShell 5.1 ConvertTo-Json writes <, > and ' as <, >, '. Turn them back.
+function ConvertFrom-UnicodeEscape([string]$text) {
+	return [regex]::Replace($text, '\\u([0-9a-fA-F]{4})', {
+		param($m)
+		return [string][char][Convert]::ToInt32($m.Groups[1].Value, 16)
+	})
+}
+
+# Wrap text in a code fence that is longer than any backtick run inside the text.
+function Format-Fenced([string]$text) {
+	$longest = 0
+	foreach ($m in [regex]::Matches($text, '`+')) {
+		if ($m.Length -gt $longest) { $longest = $m.Length }
+	}
+	$fence = '`' * [Math]::Max(3, $longest + 1)
+	return "$fence`n$text`n$fence"
+}
+
+# ---------- Tool helpers ----------
+
+function Format-ToolInput($toolInput) {
+	if ($null -eq $toolInput) { return '(no input)' }
+	$lines = foreach ($prop in $toolInput.PSObject.Properties) {
+		$value = $prop.Value
+		if ($value -is [string]) {
+			if ($value.Contains("`n")) { "$($prop.Name):`n$value" } else { "$($prop.Name): $value" }
+		} else {
+			"$($prop.Name): " + (ConvertFrom-UnicodeEscape (ConvertTo-Json -InputObject $value -Depth 10))
+		}
+	}
+	return ($lines -join "`n")
+}
+
+# The one argument that says what a tool call did, shown in the clean log.
+function Get-KeyArgument($toolInput) {
+	if ($null -eq $toolInput) { return '' }
+	$keys = 'command', 'file_path', 'pattern', 'query', 'url', 'description', 'skill', 'prompt', 'path'
+	$value = $null
+	foreach ($key in $keys) {
+		$candidate = $toolInput.$key
+		if ($candidate -is [string] -and $candidate) { $value = $candidate; break }
+	}
+	if (-not $value) {
+		foreach ($prop in $toolInput.PSObject.Properties) {
+			if ($prop.Value -is [string] -and $prop.Value) { $value = $prop.Value; break }
+		}
+	}
+	if (-not $value) { return '' }
+	$value = ($value -replace '\s+', ' ').Trim()
+	if ($value.Length -gt 120) { $value = $value.Substring(0, 117) + '...' }
+	return $value
+}
+
+function Get-ResultText($content) {
+	if ($content -is [string]) { return $content }
+	$texts = foreach ($part in $content) {
+		if ($part.type -eq 'image') { '[image omitted]' } elseif ($part.text) { $part.text }
+	}
+	return ($texts -join "`n")
+}
+
+# ---------- Locate transcript and output files ----------
+
+if ($Mode -eq 'SubagentStop') {
+	$transcript = $in.agent_transcript_path
+	$name = if ($in.agent_type) { [string]$in.agent_type } else { 'subagent' }
+} else {
+	$transcript = $in.transcript_path
+	# A session started as an agent (for example `claude --agent backend-developer`) is a
+	# main session, so the Stop hook handles it. The owner names it with AGENT_NAME.
+	$name = if ($env:AGENT_NAME) { $env:AGENT_NAME } else { '00-orchestrator' }
+}
+if (-not $transcript -or -not (Test-Path $transcript)) { exit 0 }
+$name = $name -replace '[^\w.-]', '_'
+$cleanFile = Join-Path $logDir "$name.md"
+$fullFile = Join-Path $rawDir "$name.full.md"
+
+New-Item -ItemType Directory -Force -Path $rawDir | Out-Null
+
+# The Stop hook fires after every turn, so remember how many transcript lines
+# were already written and only append the new ones.
+$stateDir = Join-Path $logDir '.state'
+New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
+$transcriptName = Split-Path -Leaf $transcript
+$stateFile = Join-Path $stateDir ($transcriptName + '.count')
+$done = 0
+if (Test-Path $stateFile) { $done = [int](Get-Content $stateFile -Raw) }
+
+$lines = @(Get-Content -Path $transcript -Encoding UTF8)
+if ($lines.Count -le $done) { exit 0 }
+
+# ---------- Convert new transcript lines ----------
+
+$clean = New-Object System.Collections.Generic.List[string]
+$full = New-Object System.Collections.Generic.List[string]
+$processed = $done
+
+for ($i = $done; $i -lt $lines.Count; $i++) {
+	$line = $lines[$i]
+	if (-not $line.Trim()) { $processed = $i + 1; continue }
+	try {
+		$entry = $line | ConvertFrom-Json
+	} catch {
+		# A half-written last line: leave it for the next run.
+		if ($i -eq $lines.Count - 1) { break }
+		$processed = $i + 1
+		continue
+	}
+	$processed = $i + 1
+	if ($entry.type -ne 'user' -and $entry.type -ne 'assistant') { continue }
+	if ($entry.isMeta -eq $true) { continue }
+
+	$content = $entry.message.content
+	if ($content -is [string]) {
+		$blocks = @([pscustomobject]@{ type = 'text'; text = $content })
+	} else {
+		$blocks = @($content)
+	}
+
+	$cleanParts = New-Object System.Collections.Generic.List[string]
+	$fullParts = New-Object System.Collections.Generic.List[string]
+	$onlyResults = $true
+
+	foreach ($block in $blocks) {
+		switch ($block.type) {
+			'text' {
+				$onlyResults = $false
+				$text = Remove-Noise ([string]$block.text)
+				if ($text) { $cleanParts.Add($text); $fullParts.Add($text) }
+			}
+			'tool_use' {
+				$onlyResults = $false
+				$arg = Get-KeyArgument $block.input
+				$cleanParts.Add($(if ($arg) { "[$($block.name): $arg]" } else { "[$($block.name)]" }))
+				$fullParts.Add("**tool_use: $($block.name)**`n`n" + (Format-Fenced (Format-ToolInput $block.input)))
+			}
+			'tool_result' {
+				$isError = ($block.is_error -eq $true)
+				$cleanParts.Add($(if ($isError) { '[Result: error]' } else { '[Result: ok]' }))
+				$resultText = Remove-Noise (Get-ResultText $block.content)
+				if (-not $resultText) { $resultText = '(empty)' }
+				$label = if ($isError) { '**tool_result (error)**' } else { '**tool_result**' }
+				$fullParts.Add("$label`n`n" + (Format-Fenced $resultText))
+			}
+		}
+	}
+
+	if ($cleanParts.Count -eq 0) { continue }
+	$role = if ($onlyResults) { 'tool' } else { [string]$entry.type }
+	$ts = $entry.timestamp
+	if ($ts -is [datetime]) { $ts = $ts.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') }
+	if (-not $ts) { $ts = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') }
+
+	$clean.Add("### [$ts] $role`n`n$(Hide-Secret ($cleanParts -join "`n`n"))`n")
+	$full.Add("### [$ts] $role`n`n$(Hide-Secret ($fullParts -join "`n`n"))`n")
+}
+
+# ---------- Write ----------
+
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+function Add-Log([string]$path, [string]$title, [string]$body, [bool]$newTranscript) {
+	$text = ''
+	if (-not (Test-Path $path)) { $text += "# $title`n`n" }
+	if ($newTranscript) { $text += "## Transcript $transcriptName`n`n" }
+	$text += $body
+	[System.IO.File]::AppendAllText($path, $text, $utf8)
+}
+
+if ($clean.Count -gt 0) {
+	$isNew = ($done -eq 0)
+	Add-Log $cleanFile "$name log" (($clean -join "`n") + "`n") $isNew
+	Add-Log $fullFile "$name full log" (($full -join "`n") + "`n") $isNew
+}
+Set-Content -Path $stateFile -Value $processed
+exit 0
+```
+
+### [2026-12-10T20:43:04.079Z] assistant
+
+All six tasks check out against their "done when" lines. Now updating the status file and checking where this session gets logged.
+
+### [2026-12-10T20:43:04.433Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\status\backend.md
+```
+
+### [2026-12-10T20:43:04.484Z] tool
+
+**tool_result**
+
+```
+1	# Backend status
+2	
+3	Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+10	| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+11	| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+12	| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+13	| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+14	| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+15	| B1.1 | in progress | | 2026-12-10 | |
+16	| B1.2 | in progress | | 2026-12-10 | |
+17	| B1.3 | in progress | | 2026-12-10 | |
+18	| B1.4 | in progress | | 2026-12-10 | |
+19	| B1.5 | in progress | | 2026-12-10 | |
+20	| B1.6 | in progress | | 2026-12-10 | |
+21	
+22	Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+23
+```
+
+### [2026-12-10T20:43:05.551Z] assistant
+
+**tool_use: Bash**
+
+```
+command: echo "AGENT_NAME=[$AGENT_NAME]"; ls -la ai-logs ai-logs/.state; tail -5 ai-logs/.state/hook-errors.log 2>/dev/null; git diff --stat -- ai-logs; grep -n '^## Transcript' ai-logs/backend-developer.md ai-logs/00-orchestrator.md | tail -6
+description: Check which log file this session is written to
+```
+
+### [2026-12-10T20:43:09.598Z] tool
+
+**tool_result**
+
+```
+AGENT_NAME=[]
+ai-logs:
+total 210
+drwxr-xr-x 1 user 197121      0 Dec 10 22:06 .
+drwxr-xr-x 1 user 197121      0 Dec 10 22:31 ..
+drwxr-xr-x 1 user 197121      0 Dec 10 12:46 .state
+-rw-r--r-- 1 user 197121 139234 Dec 10 22:31 00-orchestrator.md
+-rw-r--r-- 1 user 197121  21510 Dec 10 22:05 backend-developer.md
+-rw-r--r-- 1 user 197121  25379 Dec 10 22:05 frontend-developer.md
+-rw-r--r-- 1 user 197121    105 Dec 10 22:05 qa-tester.md
+drwxr-xr-x 1 user 197121      0 Dec 10 22:06 raw
+-rw-r--r-- 1 user 197121   3316 Dec 10 22:05 README.md
+-rw-r--r-- 1 user 197121    707 Dec 10 22:06 timeline.md
+
+ai-logs/.state:
+total 13
+drwxr-xr-x 1 user 197121 0 Dec 10 12:46 .
+drwxr-xr-x 1 user 197121 0 Dec 10 22:06 ..
+-rw-r--r-- 1 user 197121 5 Dec 10 01:19 60ca1c68-c733-4a85-8cdc-db55ee262ca9.jsonl.count
+-rw-r--r-- 1 user 197121 5 Dec 10 22:31 ba4da6f2-256b-4558-acbf-5cfd29889d31.jsonl.count
+-rw-r--r-- 1 user 197121 5 Dec 10 13:25 f352c3d7-25da-450c-b3d6-75906ccee8c4.jsonl.count
+-rw-r--r-- 1 user 197121 5 Dec  9 15:55 f8637b1d-3ae1-4501-9c8d-62c338519ef4.jsonl.count
+-rw-r--r-- 1 user 197121 5 Dec 10 13:25 frontend-phase0.jsonl.count
+ ai-logs/00-orchestrator.md          | 212 +++++++++
+ ai-logs/raw/00-orchestrator.full.md | 840 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 1052 insertions(+)
+ai-logs/backend-developer.md:3:## Transcript f8637b1d-3ae1-4501-9c8d-62c338519ef4.jsonl
+ai-logs/backend-developer.md:516:## Transcript 60ca1c68-c733-4a85-8cdc-db55ee262ca9.jsonl
+ai-logs/00-orchestrator.md:3:## Transcript ba4da6f2-256b-4558-acbf-5cfd29889d31.jsonl
+ai-logs/00-orchestrator.md:1464:## Transcript f352c3d7-25da-450c-b3d6-75906ccee8c4.jsonl
+```
+
+### [2026-12-10T20:43:22.802Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > "/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad/rows.txt" <<'EOF'
+| B1.1 | done | Migration `0002_catalog.sql` (`products`, `sellers`, `offers`, three indexes, down section); the migration test now checks that the tables exist. | 2026-12-10 | `go vet ./...`, `go build ./...`, `go test -count=1 ./...` (with `TEST_DATABASE_URL`, no skips in `catalog` and `database`) pass; `gofmt -l .` clean. The down section was not run. |
+| B1.2 | done | `cmd/seed`, `internal/catalog/seed.go` and `seed_data.go`: 144 products, 9 sellers, 569 offers, fixed random seed, batched inserts, `-reset`. | 2026-12-10 | Region and popularity are random (fixed seed); release dates and genres are approximate. Checked by running the command on a throwaway schema; the dev database was not seeded. |
+| B1.3 | done | `internal/catalog/query.go` and `repository.go`, with builder unit tests and a database test on a small fixture. | 2026-12-10 | Count and page are two queries without a shared transaction. Database tests use their own schema `catalog_test` in the test database. On a brand-new database without `pg_trgm`, the `catalog` and `database` test packages can collide once when run in parallel (`go test -p 1` avoids it). |
+| B1.4 | done | `GET /api/products`: handler, service, validation, with tests for defaults, each 400 case, clamping and the JSON shape. | 2026-12-10 | An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given. NUL bytes and invalid UTF-8 in a filter value are replaced, so they match nothing instead of causing a 500. |
+| B1.5 | done | `GET /api/filters` with counts and price range, with handler and database tests. | 2026-12-10 | Values are sorted with the database collation (`Racing` before `RPG`). |
+| B1.6 | done | Both routes registered (`NewRouter` takes a small `Catalog` interface), wired in `cmd/server/main.go`; `/healthz` ping timeout 2 s to 5 s, with a test. | 2026-12-10 | Server started against a seeded schema: both endpoints, `/healthz` and the JSON 404 behaved as specified. For the team-lead: `dev.docs/api.md` can mark both endpoints `built`. |
+EOF
+S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad"
+awk -v f="$S/rows.txt" '/^\| B1\.[1-6] \| in progress/{ if(!done){ while((getline l < f)>0) print l; done=1 } next } {print}' status/backend.md > "$S/status.md" && cp "$S/status.md" status/backend.md && git diff --stat status/backend.md && date -u +%Y-%m-%dT%H:%M:%SZ
+description: Replace the in-progress status rows with results
+```
+
+### [2026-12-10T20:43:27.379Z] tool
+
+**tool_result**
+
+```
+status/backend.md | 6 ++++++
+ 1 file changed, 6 insertions(+)
+2026-12-10T20:43:27Z
+```
+
+### [2026-12-10T20:43:37.586Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat >> ai-logs/backend-developer.md <<'EOF'
+
+## Task: B1.1-B1.6 -> backend-developer (written by the agent, 2026-12-10T20:43Z)
+
+This session is a main session, so the `Stop` hook also writes it verbatim, with every tool input and result, to `ai-logs/raw/00-orchestrator.full.md`.
+
+### Prompt (verbatim)
+
+We finished work on phase 0 and moved to phase 1. Read your tasks in dev.docs and start develop them
+
+### Actions
+
+1. Loaded skills `superpowers:using-superpowers` and, before reporting, `superpowers:verification-before-completion`.
+2. Read `PROJECT_PLAN.md`, `dev.docs/task-backend.md`, `dev.docs/api.md`, `api/openapi.yaml`, `status/backend.md`, the existing backend code, `ai-logs/README.md`, `.claude/settings.json` and `scripts/log-hook.ps1`.
+3. Added six `in progress` rows to `status/backend.md`.
+4. Checked, without printing them, that `TEST_DATABASE_URL` is set, differs from `DATABASE_URL` and is a direct connection.
+5. Created `0002_catalog.sql`, `internal/catalog` (`model.go`, `query.go`, `repository.go`, `service.go`, `handler.go`, `seed.go`, `seed_data.go` and four test files) and `cmd/seed/main.go`.
+6. A Python script meant to edit existing files did not run (Python is not installed). The same run showed two test failures: `slugify` did not handle `ö`, and two test packages created `pg_trgm` at the same time.
+7. Fixed both, then edited `database_test.go`, `server.go`, `server_test.go`, `cmd/server/main.go`, `health.go` and `health_test.go`. Ran `gofmt -w` on `server_test.go`.
+8. Ran the tests (`-p 1`, then normal), then the seed command and the server against the `catalog_test` schema of the test database, and removed the temporary binaries and server log.
+9. Final run: `gofmt -l .` clean, `go vet ./...`, `go build ./...` and `go test -count=1 ./...` pass.
+10. Set the six status rows to `done`.
+
+### Response (verbatim)
+
+Phase 1 backend (B1.1 to B1.6) is built. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, including the database tests against your test database.
+
+**What was built, and why this way**
+- **Tables:** migration `0002_catalog.sql` adds `products`, `sellers` and `offers`.
+- **Catalog package:** `GET /api/products` and `GET /api/filters`, split into handler, service and repository. User input only reaches SQL as arguments, and sorting uses a fixed list.
+- **Seed command:** `cmd/seed` creates 144 products, 9 sellers and 569 offers, the same data every run.
+- **Wiring:** both routes are registered, and the `/healthz` database timeout is now 5 s for slow Neon wake-ups.
+
+I started the real server against seeded data in the test database, and both endpoints behaved as `dev.docs/api.md` describes.
+
+**What you need to do:** your dev database is not seeded yet. From `app/backend`, run `go run ./cmd/seed`. It also applies the new migration. For the live site, run it once with `DATABASE_URL` pointing at the production database.
+
+**For the team-lead**
+- `dev.docs/api.md` can mark both endpoints `built`.
+- The shortcuts for `DECISIONS.md` are in the Notes column of `status/backend.md`.
+- One behaviour the frontend should know: an empty `sort`, `page`, `page_size`, `price_min` or `price_max` is treated as not given, not as an error.
+
+**Not checked:** the migration's down section, and the Docker or Heroku deploy. On a brand-new test database the tests can fail once because two packages create `pg_trgm` at the same moment; `go test -p 1` avoids that.
+EOF
+git status --short
+description: Append the task log entry and show changed files
+```
+
+### [2026-12-10T20:43:40.055Z] tool
+
+**tool_result**
+
+```
+M DECISIONS.md
+ M README.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/backend-developer.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+```
+
+### [2026-12-10T20:43:44.466Z] assistant
+
+Phase 1 backend (B1.1 to B1.6) is built. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, including the database tests against your test database.
+
+**What was built, and why this way**
+- **Tables:** migration `0002_catalog.sql` adds `products`, `sellers` and `offers`.
+- **Catalog package:** `GET /api/products` and `GET /api/filters`, split into handler, service and repository. User input only reaches SQL as arguments, and sorting uses a fixed list.
+- **Seed command:** `cmd/seed` creates 144 products, 9 sellers and 569 offers, the same data every run.
+- **Wiring:** both routes are registered, and the `/healthz` database timeout is now 5 s for slow Neon wake-ups.
+
+I started the real server against seeded data in the test database, and both endpoints behaved as `dev.docs/api.md` describes.
+
+**What you need to do:** your dev database is not seeded yet. From `app/backend`, run `go run ./cmd/seed`, which also applies the new migration. For the live site, run it once with `DATABASE_URL` pointing at the production database.
+
+**For the team-lead**
+- `dev.docs/api.md` can mark both endpoints `built`.
+- The shortcuts for `DECISIONS.md` are in the Notes column of `status/backend.md`.
+- The frontend should know that an empty `sort`, `page`, `page_size`, `price_min` or `price_max` is treated as not given, not as an error.
+
+I also added this task to `ai-logs/backend-developer.md`.
+
+**Not checked:** the migration's down section, and the Docker or Heroku deploy. On a brand-new test database the tests can fail once because two packages create `pg_trgm` at the same moment; `go test -p 1` avoids that.
+
+### [2026-12-10T21:47:08.247Z] user
+
+for filters also add country, product type and operating system
+
+### [2026-12-10T21:47:15.656Z] assistant
+
+These filters need a few decisions first, because they change the database tables and the API contract the frontend builds against. Nothing is changed yet.
+
+### [2026-12-10T21:47:20.029Z] assistant
+
+**tool_use: AskUserQuestion**
+
+```
+questions: [
+    {
+        "header":  "Country",
+        "question":  "What should the new country filter do? Products already have a region (Global, Europe, United States).",
+        "multiSelect":  false,
+        "options":  [
+                        {
+                            "label":  "Works in my country (Recommended)",
+                            "description":  "Pick a country and see products that activate there: Global works everywhere, Europe in European countries, United States in the US. No new column."
+                        },
+                        {
+                            "label":  "Separate product field",
+                            "description":  "Store a country on each product (for example United Kingdom, Turkey) and filter on that, independent of region."
+                        }
+                    ]
+    },
+    {
+        "header":  "Product type",
+        "question":  "Which product types should exist? The seed currently has only full games, so I would add generated entries for the other types.",
+        "multiSelect":  false,
+        "options":  [
+                        {
+                            "label":  "Game, DLC, Gift Card (Recommended)",
+                            "description":  "Adds some DLCs and platform gift cards to the seed data."
+                        },
+                        {
+                            "label":  "Game, DLC",
+                            "description":  "Only game content, no gift cards (gift cards fit the genre field poorly)."
+                        },
+                        {
+                            "label":  "Game, DLC, Gift Card, Subscription",
+                            "description":  "Closest to Eneba, with the most extra seed data."
+                        }
+                    ]
+    },
+    {
+        "header":  "OS",
+        "question":  "Which operating system values should the filter have? Console products (Xbox, PlayStation, Nintendo) have no Windows/Mac/Linux.",
+        "multiSelect":  false,
+        "options":  [
+                        {
+                            "label":  "Windows, macOS, Linux (Recommended)",
+                            "description":  "PC products list one or more of these; console products have none and drop out when the filter is used."
+                        },
+                        {
+                            "label":  "Also console systems",
+                            "description":  "Windows, macOS, Linux, plus Xbox, PlayStation and Nintendo Switch, so every product has a value (overlaps the platform filter)."
+                        }
+                    ]
+    },
+    {
+        "header":  "Contract",
+        "question":  "api/openapi.yaml and dev.docs/api.md must describe the new filters, but they belong to the team-lead. Should I update them?",
+        "multiSelect":  false,
+        "options":  [
+                        {
+                            "label":  "Yes, update both (Recommended)",
+                            "description":  "I edit both files so the frontend can build against them right away."
+                        },
+                        {
+                            "label":  "No, team-lead does it",
+                            "description":  "I change only backend code and write the new contract details in my report."
+                        }
+                    ]
+    }
+]
+```
+
+### [2026-12-10T21:50:40.854Z] tool
+
+**tool_result**
+
+```
+The user answered: "What should the new country filter do? Products already have a region (Global, Europe, United States)."="Works in my country (Recommended)", "Which product types should exist? The seed currently has only full games, so I would add generated entries for the other types."="Product type Game DLC  Software  Game points  eGift Cards  Gaming eCards  Subscription Direct Top-up", "Which operating system values should the filter have? Console products (Xbox, PlayStation, Nintendo) have no Windows/Mac/Linux."="Windows, Mac, Linux", "api/openapi.yaml and dev.docs/api.md must describe the new filters, but they belong to the team-lead. Should I update them?"="Yes, update both (Recommended)". Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.
+```
+
+### [2026-12-10T21:51:28.871Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad" && awk '{print} /^\| B1\.6 /{print "| B1.7 | in progress | Owner request: country, product type and operating system filters. | 2026-12-10 | |"}' status/backend.md > "$S/status.md" && cp "$S/status.md" status/backend.md
+cat > app/backend/internal/platform/database/migrations/0003_filters.sql <<'EOF'
+-- +goose Up
+ALTER TABLE products
+	ADD COLUMN product_type text NOT NULL DEFAULT 'Game',
+	ADD COLUMN operating_systems text[] NOT NULL DEFAULT '{}';
+
+-- +goose Down
+ALTER TABLE products
+	DROP COLUMN product_type,
+	DROP COLUMN operating_systems;
+EOF
+cat > app/backend/internal/catalog/countries.go <<'EOF'
+package catalog
+
+import "slices"
+
+const (
+	regionGlobal = "Global"
+	regionEurope = "Europe"
+	regionUS     = "United States"
+)
+
+// countryRegions says which region, besides Global, activates in each country.
+// An empty region means that only Global products work there.
+var countryRegions = map[string]string{
+	"Austria": regionEurope, "Belgium": regionEurope, "Bulgaria": regionEurope, "Croatia": regionEurope,
+	"Cyprus": regionEurope, "Czechia": regionEurope, "Denmark": regionEurope, "Estonia": regionEurope,
+	"Finland": regionEurope, "France": regionEurope, "Germany": regionEurope, "Greece": regionEurope,
+	"Hungary": regionEurope, "Iceland": regionEurope, "Ireland": regionEurope, "Italy": regionEurope,
+	"Latvia": regionEurope, "Lithuania": regionEurope, "Luxembourg": regionEurope, "Malta": regionEurope,
+	"Netherlands": regionEurope, "Norway": regionEurope, "Poland": regionEurope, "Portugal": regionEurope,
+	"Romania": regionEurope, "Slovakia": regionEurope, "Slovenia": regionEurope, "Spain": regionEurope,
+	"Sweden": regionEurope, "Switzerland": regionEurope, "United Kingdom": regionEurope,
+
+	"United States": regionUS,
+
+	"Australia": "", "Brazil": "", "Canada": "", "India": "", "Japan": "", "Mexico": "", "Turkey": "",
+}
+
+// regionsFor returns the regions that activate in at least one of the countries.
+// It is empty, and so matches nothing, if no country is known.
+func regionsFor(countries []string) []string {
+	regions := []string{}
+	for _, country := range countries {
+		region, known := countryRegions[country]
+		if !known {
+			continue
+		}
+		for _, r := range []string{regionGlobal, region} {
+			if r != "" && !slices.Contains(regions, r) {
+				regions = append(regions, r)
+			}
+		}
+	}
+	return regions
+}
+
+// countryCounts derives the product count of every country from the counts per region.
+// Countries where nothing activates are left out.
+func countryCounts(regions []FilterValue) []FilterValue {
+	byRegion := map[string]int{}
+	for _, r := range regions {
+		byRegion[r.Value] = r.Count
+	}
+
+	var countries []FilterValue
+	for country, region := range countryRegions {
+		if count := byRegion[regionGlobal] + byRegion[region]; count > 0 {
+			countries = append(countries, FilterValue{Value: country, Count: count})
+		}
+	}
+	slices.SortFunc(countries, func(a, b FilterValue) int { return strings.Compare(a.Value, b.Value) })
+	return countries
+}
+EOF
+sed -i 's/^import "slices"$/import (\n\t"slices"\n\t"strings"\n)/' app/backend/internal/catalog/countries.go
+cd app/backend/internal/catalog
+sed -i 's/^var seedRegions = \[\]string{"Global", "Europe", "United States"}$/var seedRegions = []string{regionGlobal, regionEurope, regionUS}/' seed_data.go
+cat >> seed_data.go <<'EOF'
+
+const (
+	typeGame         = "Game"
+	typeDLC          = "DLC"
+	typeSoftware     = "Software"
+	typeGamePoints   = "Game points"
+	typeEGiftCard    = "eGift Cards"
+	typeGamingECard  = "Gaming eCards"
+	typeSubscription = "Subscription"
+	typeTopUp        = "Direct Top-up"
+
+	windows = "Windows"
+	mac     = "Mac"
+	linux   = "Linux"
+)
+
+// seedItem is a product that is not a full game. Platform and genre can be empty.
+type seedItem struct {
+	seedGame
+	productType      string
+	operatingSystems []string
+}
+
+var seedItems = []seedItem{
+	{seedGame{"The Witcher 3: Wild Hunt - Blood and Wine", steam, rpg, "2016-05-31"}, typeDLC, []string{windows}},
+	{seedGame{"Cyberpunk 2077: Phantom Liberty", steam, rpg, "2023-09-26"}, typeDLC, []string{windows, mac}},
+	{seedGame{"Elden Ring: Shadow of the Erdtree", steam, rpg, "2024-06-21"}, typeDLC, []string{windows}},
+	{seedGame{"Sid Meier's Civilization VI: Gathering Storm", steam, strategy, "2019-02-14"}, typeDLC, []string{windows, mac, linux}},
+	{seedGame{"The Sims 4: Seasons", eaApp, simulation, "2018-06-22"}, typeDLC, []string{windows, mac}},
+
+	{seedGame{"Windows 11 Home", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+	{seedGame{"Windows 11 Pro", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+	{seedGame{"Microsoft Office 2021 Professional Plus", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+	{seedGame{"Microsoft Office 2021 Home and Student", "", "", "2021-10-05"}, typeSoftware, []string{windows, mac}},
+	{seedGame{"CorelDRAW Graphics Suite", "", "", "2023-03-07"}, typeSoftware, []string{windows, mac}},
+
+	{seedGame{"EA Sports FC 25 Points", eaApp, "", "2024-09-27"}, typeGamePoints, nil},
+	{seedGame{"Fortnite V-Bucks", epicGames, "", "2017-07-21"}, typeGamePoints, nil},
+	{seedGame{"Apex Legends Coins", eaApp, "", "2019-02-04"}, typeGamePoints, nil},
+	{seedGame{"Call of Duty Points", xbox, "", "2019-10-25"}, typeGamePoints, nil},
+
+	{seedGame{"Amazon Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Netflix Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Spotify Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Apple Gift Card", "", "", "2020-08-01"}, typeEGiftCard, nil},
+
+	{seedGame{"Steam Wallet Gift Card", steam, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"PlayStation Store Gift Card", playStation, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Xbox Gift Card", xbox, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Nintendo eShop Card", nintendo, "", "2015-01-01"}, typeGamingECard, nil},
+
+	{seedGame{"Xbox Game Pass Ultimate", xbox, "", "2019-06-09"}, typeSubscription, nil},
+	{seedGame{"PlayStation Plus", playStation, "", "2010-06-29"}, typeSubscription, nil},
+	{seedGame{"Nintendo Switch Online", nintendo, "", "2018-09-18"}, typeSubscription, nil},
+	{seedGame{"EA Play", eaApp, "", "2014-07-30"}, typeSubscription, nil},
+
+	{seedGame{"Mobile Legends Diamonds", "", "", "2016-07-14"}, typeTopUp, nil},
+	{seedGame{"Free Fire Diamonds", "", "", "2017-12-04"}, typeTopUp, nil},
+	{seedGame{"PUBG Mobile UC", "", "", "2018-03-19"}, typeTopUp, nil},
+	{seedGame{"Genshin Impact Genesis Crystals", "", "", "2020-09-28"}, typeTopUp, nil},
+}
+EOF
+description: Add migration, country list and non-game seed data
+```
+
+### [2026-12-10T21:51:30.321Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go
+old_string:
+type Params struct {
+	Platforms []string
+	Regions   []string
+	Genres    []string
+	PriceMin  *int
+	PriceMax  *int
+	Sort      string
+	Page      int
+	PageSize  int
+}
+new_string:
+type Params struct {
+	Platforms        []string
+	Regions          []string
+	Genres           []string
+	Countries        []string
+	ProductTypes     []string
+	OperatingSystems []string
+	PriceMin         *int
+	PriceMax         *int
+	Sort             string
+	Page             int
+	PageSize         int
+}
+```
+
+### [2026-12-10T21:51:32.184Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go
+old_string:
+type FilterOptions struct {
+	Platforms []FilterValue `json:"platforms"`
+	Regions   []FilterValue `json:"regions"`
+	Genres    []FilterValue `json:"genres"`
+	Price     PriceRange    `json:"price"`
+}
+new_string:
+type FilterOptions struct {
+	Platforms        []FilterValue `json:"platforms"`
+	Regions          []FilterValue `json:"regions"`
+	Genres           []FilterValue `json:"genres"`
+	Countries        []FilterValue `json:"countries"`
+	ProductTypes     []FilterValue `json:"product_types"`
+	OperatingSystems []FilterValue `json:"operating_systems"`
+	Price            PriceRange    `json:"price"`
+}
+```
+
+### [2026-12-10T21:51:33.914Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query.go
+old_string:
+		add("p.genre = ANY($%d)", p.Genres)
+	}
+
+new_string:
+		add("p.genre = ANY($%d)", p.Genres)
+	}
+	if len(p.Countries) > 0 {
+		add("p.region = ANY($%d)", regionsFor(p.Countries))
+	}
+	if len(p.ProductTypes) > 0 {
+		add("p.product_type = ANY($%d)", p.ProductTypes)
+	}
+	if len(p.OperatingSystems) > 0 {
+		// && is true if the two arrays share a value.
+		add("p.operating_systems && $%d", p.OperatingSystems)
+	}
+
+```
+
+### [2026-12-10T21:51:35.642Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go
+old_string:
+		Platforms: values(q, "platform"),
+		Regions:   values(q, "region"),
+		Genres:    values(q, "genre"),
+		Sort:      defaultSort,
+		Page:      1,
+		PageSize:  defaultPageSize,
+	}
+new_string:
+		Platforms:        values(q, "platform"),
+		Regions:          values(q, "region"),
+		Genres:           values(q, "genre"),
+		Countries:        values(q, "country"),
+		ProductTypes:     values(q, "product_type"),
+		OperatingSystems: values(q, "os"),
+		Sort:             defaultSort,
+		Page:             1,
+		PageSize:         defaultPageSize,
+	}
+```
+
+### [2026-12-10T21:51:36.819Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go
+old_string:
+	options.Genres = orEmpty(options.Genres)
+
+new_string:
+	options.Genres = orEmpty(options.Genres)
+	options.Countries = orEmpty(countryCounts(options.Regions))
+	options.ProductTypes = orEmpty(options.ProductTypes)
+	options.OperatingSystems = orEmpty(options.OperatingSystems)
+
+```
+
+### [2026-12-10T21:51:39.742Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go
+old_string:
+	if options.Platforms, err = r.filterValues(ctx, "p.platform"); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Regions, err = r.filterValues(ctx, "p.region"); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Genres, err = r.filterValues(ctx, "p.genre"); err != nil {
+		return FilterOptions{}, err
+	}
+new_string:
+	if options.Platforms, err = r.filterValues(ctx, "p.platform", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Regions, err = r.filterValues(ctx, "p.region", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Genres, err = r.filterValues(ctx, "p.genre", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.ProductTypes, err = r.filterValues(ctx, "p.product_type", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	// unnest turns each product into one row per operating system.
+	options.OperatingSystems, err = r.filterValues(ctx, "os", " CROSS JOIN unnest(p.operating_systems) AS os")
+	if err != nil {
+		return FilterOptions{}, err
+	}
+```
+
+### [2026-12-10T21:51:41.820Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go
+old_string:
+// filterValues puts column into the SQL text, so it must never come from user input.
+func (r *PostgresRepository) filterValues(ctx context.Context, column string) ([]FilterValue, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+column+", count(*)"+listedProducts+" GROUP BY "+column+" ORDER BY "+column)
+new_string:
+// filterValues puts column and join into the SQL text, so they must never come from user input.
+// Products without a value (an empty genre or platform) are not counted.
+func (r *PostgresRepository) filterValues(ctx context.Context, column, join string) ([]FilterValue, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+column+", count(*)"+listedProducts+join+
+			" WHERE "+column+" <> '' GROUP BY "+column+" ORDER BY "+column)
+```
+
+### [2026-12-10T21:51:42.929Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+old_string:
+type seedProduct struct {
+	seedGame
+	slug        string
+	description string
+	region      string
+	popularity  int
+	offers      []seedOffer
+}
+new_string:
+type seedProduct struct {
+	seedItem
+	slug        string
+	description string
+	region      string
+	popularity  int
+	offers      []seedOffer
+}
+```
+
+### [2026-12-10T21:51:45.009Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+old_string:
+		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity)
+			VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8) RETURNING id`,
+			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity).
+new_string:
+		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity,
+				product_type, operating_systems)
+			VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8, $9, $10) RETURNING id`,
+			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity,
+			p.productType, orEmpty(p.operatingSystems)).
+```
+
+### [2026-12-10T21:51:49.305Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+old_string:
+	products := make([]seedProduct, len(seedGames))
+	for i, game := range seedGames {
+		products[i] = seedProduct{
+			seedGame: game,
+			slug:     slugify(game.name + " " + game.platform),
+			description: fmt.Sprintf("%s is a %s game. This is a digital key to activate on %s.",
+				game.name, game.genre, game.platform),
+			region:     seedRegions[rng.Intn(len(seedRegions))],
+			popularity: rng.Intn(1001),
+			offers:     generateOffers(rng, len(sellers)),
+		}
+	}
+	return sellers, products
+}
+new_string:
+	var items []seedItem
+	for _, game := range seedGames {
+		items = append(items, seedItem{game, typeGame, gameSystems(rng, game.platform)})
+	}
+	items = append(items, seedItems...)
+
+	products := make([]seedProduct, len(items))
+	for i, item := range items {
+		products[i] = seedProduct{
+			seedItem:    item,
+			slug:        slugify(item.name + " " + item.platform),
+			description: describe(item),
+			region:      seedRegions[rng.Intn(len(seedRegions))],
+			popularity:  rng.Intn(1001),
+			offers:      generateOffers(rng, len(sellers)),
+		}
+	}
+	return sellers, products
+}
+
+// gameSystems gives every PC game Windows and some of them Mac or Linux. Console games have none.
+func gameSystems(rng *rand.Rand, platform string) []string {
+	if platform != steam && platform != eaApp && platform != epicGames {
+		return nil
+	}
+	systems := []string{windows}
+	if rng.Intn(100) < 30 {
+		systems = append(systems, mac)
+	}
+	if rng.Intn(100) < 20 {
+		systems = append(systems, linux)
+	}
+	return systems
+}
+
+func describe(item seedItem) string {
+	if item.productType == typeGame {
+		return fmt.Sprintf("%s is a %s game. This is a digital key to activate on %s.",
+			item.name, item.genre, item.platform)
+	}
+	return item.name + " is delivered as a digital code."
+}
+```
+
+### [2026-12-10T21:52:04.265Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend/internal/catalog
+# query builder cases
+sed -i 's|^\t\t{"price range", with(func(p \*Params) { p.PriceMin, p.PriceMax = ptr(100), ptr(2000) }),$|\t\t{"country", with(func(p *Params) { p.Countries = []string{"Germany"} }),\n\t\t\t"p.region = ANY($1)", []any{[]string{"Global", "Europe"}}, "p.popularity DESC, p.id", 0},\n\t\t{"unknown country matches nothing", with(func(p *Params) { p.Countries = []string{"Narnia"} }),\n\t\t\t"p.region = ANY($1)", []any{[]string{}}, "p.popularity DESC, p.id", 0},\n\t\t{"product type and system", with(func(p *Params) { p.ProductTypes, p.OperatingSystems = []string{"DLC"}, []string{"Mac"} }),\n\t\t\t"p.product_type = ANY($1) AND p.operating_systems \&\& $2", []any{[]string{"DLC"}, []string{"Mac"}}, "p.popularity DESC, p.id", 0},\n&|' query_test.go
+# handler cases
+sed -i 's|genre=RPG\&price_min=0|genre=RPG\&country=Spain\&product_type=Game%20points\&os=Linux\&price_min=0|; s|Genres: \[\]string{"RPG"},$|Genres: []string{"RPG"},\n\t\t\t\tCountries: []string{"Spain"}, ProductTypes: []string{"Game points"}, OperatingSystems: []string{"Linux"},|' handler_test.go
+sed -i 's|`{"platforms":\[{"value":"Steam","count":41}\],"regions":\[\],"genres":\[\],"price"|`{"platforms":[{"value":"Steam","count":41}],"regions":[],"genres":[],"countries":[],"product_types":[],"operating_systems":[],"price"|; s|`{"platforms":\[\],"regions":\[\],"genres":\[\],"price"|`{"platforms":[],"regions":[],"genres":[],"countries":[],"product_types":[],"operating_systems":[],"price"|' handler_test.go
+cat > countries_test.go <<'EOF'
+package catalog
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestRegionsFor(t *testing.T) {
+	tests := []struct {
+		countries []string
+		want      []string
+	}{
+		{[]string{"Germany"}, []string{"Global", "Europe"}},
+		{[]string{"United States"}, []string{"Global", "United States"}},
+		{[]string{"Japan"}, []string{"Global"}},
+		{[]string{"Spain", "France", "United States"}, []string{"Global", "Europe", "United States"}},
+		{[]string{"Narnia"}, []string{}},
+	}
+	for _, tt := range tests {
+		if got := regionsFor(tt.countries); !slices.Equal(got, tt.want) {
+			t.Errorf("regionsFor(%v) = %v, want %v", tt.countries, got, tt.want)
+		}
+	}
+}
+
+func TestCountryCounts(t *testing.T) {
+	counts := map[string]int{}
+	var names []string
+	for _, c := range countryCounts([]FilterValue{{"Europe", 2}, {"Global", 3}, {"United States", 4}}) {
+		counts[c.Value] = c.Count
+		names = append(names, c.Value)
+	}
+
+	for country, want := range map[string]int{"Germany": 5, "United States": 7, "Japan": 3} {
+		if counts[country] != want {
+			t.Errorf("%s = %d, want %d", country, counts[country], want)
+		}
+	}
+	if !slices.IsSorted(names) {
+		t.Errorf("countries are not sorted: %v", names)
+	}
+
+	onlyEurope := countryCounts([]FilterValue{{"Europe", 1}})
+	if slices.ContainsFunc(onlyEurope, func(c FilterValue) bool { return c.Value == "Japan" }) {
+		t.Error("a country with no products is listed")
+	}
+}
+EOF
+# seed test
+sed -i 's|len(products) < 140 \|\| len(products) > 170|len(products) < 160 \|\| len(products) > 190|; s|want about 150|want about 175|' seed_test.go
+sed -i 's|^\t\tseen\[p.genre\]++$|\t\tseen[p.genre]++\n\t\tseen[p.productType]++\n\t\tfor _, system := range p.operatingSystems {\n\t\t\tseen[system]++\n\t\t}\n\t\tif p.productType == typeGame \&\& (p.platform == "" \|\| p.genre == "") {\n\t\t\tt.Errorf("game %s has no platform or genre", p.name)\n\t\t}|' seed_test.go
+sed -i 's|simulation, sports, racing, puzzle, indie})$|simulation, sports, racing, puzzle, indie},\n\t\t[]string{typeGame, typeDLC, typeSoftware, typeGamePoints, typeEGiftCard, typeGamingECard, typeSubscription, typeTopUp},\n\t\t[]string{windows, mac, linux})\n\tdelete(seen, "") // products that are not games may have no platform or genre|' seed_test.go
+# repository fixture
+sed -i "s|// Beta: listed from 1000. Gamma: no available offer, so not listed.|// Beta: listed from 1000, a DLC without a genre. Gamma: no available offer, so not listed.|" repository_test.go
+sed -i "s|(2, 'beta', 'Beta', 'd', 'Xbox', 'Europe', 'RPG',|(2, 'beta', 'Beta', 'd', 'Xbox', 'Europe', '',|; s|(3, 1, 50, 0, true);\`)|(3, 1, 50, 0, true);\n\t\tUPDATE products SET operating_systems = '{Windows,Mac}' WHERE id = 1;\n\t\tUPDATE products SET product_type = 'DLC', operating_systems = '{Windows}' WHERE id = 2;\`)|" repository_test.go
+sed -i 's|^\t\t\t{"huge price", |\t\t\t{"country in Europe", func(p *Params) { p.Countries = []string{"Germany"} }, "beta,alpha", 2},\n\t\t\t{"country with only Global", func(p *Params) { p.Countries = []string{"Japan"} }, "alpha", 1},\n\t\t\t{"unknown country", func(p *Params) { p.Countries = []string{"Narnia"} }, "", 0},\n\t\t\t{"product type", func(p *Params) { p.ProductTypes = []string{"DLC"} }, "beta", 1},\n\t\t\t{"operating system OR", func(p *Params) { p.OperatingSystems = []string{"Mac", "Linux"} }, "alpha", 1},\n&|' repository_test.go
+sed -i 's|^\t\t\tGenres:    \[\]FilterValue{{"RPG", 2}},$|\t\t\tGenres:           []FilterValue{{"RPG", 1}},\n\t\t\tProductTypes:     []FilterValue{{"DLC", 1}, {"Game", 1}},\n\t\t\tOperatingSystems: []FilterValue{{"Mac", 1}, {"Windows", 2}},|' repository_test.go
+sed -i 's|len(got.Platforms)+len(got.Regions)+len(got.Genres) != 0|len(got.Platforms)+len(got.Regions)+len(got.Genres)+len(got.ProductTypes)+len(got.OperatingSystems) != 0|' repository_test.go
+cd ../.. && gofmt -w internal/catalog && go vet ./... && go build ./... && set -a && . ../../.env && set +a && go test -count=1 ./... 2>&1 | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'
+description: Update tests for new filters, then format, vet, build and test
+timeout: 600000
+```
+
+### [2026-12-10T21:52:04.867Z] tool
+
+**tool_result**
+
+```
+[This command modified 2 files you've previously read: ..\..\..\..\status\backend.md, seed_data.go. Call Read before editing.]
+```
+
+### [2026-12-10T21:52:04.955Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.017Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.088Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.184Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.239Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.314Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.395Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.489Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.570Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.656Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:14.776Z] tool
+
+**tool_result**
+
+```
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.717s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	2.126s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	2.444s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.863s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	3.061s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	3.072s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	2.039s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.654s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.734s
+[This command modified 4 files you've previously read: internal\catalog\query_test.go, internal\catalog\handler_test.go, internal\catalog\seed_test.go, internal\catalog\repository_test.go. Call Read before editing.]
+```
+
+### [2026-12-10T21:52:18.711Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: country|Countries|ProductTypes|OperatingSystems|countries|product_type|operating_systems
+path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog
+glob: {repository,handler}_test.go
+output_mode: content
+```
+
+### [2026-12-10T21:52:18.782Z] tool
+
+**tool_result**
+
+```
+internal\catalog\handler_test.go:52:		{"all parameters", "platform=Steam&platform=%20Xbox%20&region=Europe&genre=RPG&country=Spain&product_type=Game%20points&os=Linux&price_min=0&price_max=500&sort=price_desc&page=2&page_size=10",
+internal\catalog\handler_test.go:54:				Countries: []string{"Spain"}, ProductTypes: []string{"Game points"}, OperatingSystems: []string{"Linux"},
+internal\catalog\handler_test.go:136:			`{"platforms":[{"value":"Steam","count":41}],"regions":[],"genres":[],"countries":[],"product_types":[],"operating_systems":[],"price":{"min_cents":199,"max_cents":6999,"currency":"EUR"}}`},
+internal\catalog\handler_test.go:138:			`{"platforms":[],"regions":[],"genres":[],"countries":[],"product_types":[],"operating_systems":[],"price":{"min_cents":0,"max_cents":0,"currency":"EUR"}}`},
+internal\catalog\repository_test.go:72:		if len(got.Platforms)+len(got.Regions)+len(got.Genres)+len(got.ProductTypes)+len(got.OperatingSystems) != 0 || got.Price != (PriceRange{Currency: "EUR"}) {
+internal\catalog\repository_test.go:89:		UPDATE products SET operating_systems = '{Windows,Mac}' WHERE id = 1;
+internal\catalog\repository_test.go:90:		UPDATE products SET product_type = 'DLC', operating_systems = '{Windows}' WHERE id = 2;`)
+internal\catalog\repository_test.go:109:			{"country in Europe", func(p *Params) { p.Countries = []string{"Germany"} }, "beta,alpha", 2},
+internal\catalog\repository_test.go:110:			{"country with only Global", func(p *Params) { p.Countries = []string{"Japan"} }, "alpha", 1},
+internal\catalog\repository_test.go:111:			{"unknown country", func(p *Params) { p.Countries = []string{"Narnia"} }, "", 0},
+internal\catalog\repository_test.go:112:			{"product type", func(p *Params) { p.ProductTypes = []string{"DLC"} }, "beta", 1},
+internal\catalog\repository_test.go:113:			{"operating system OR", func(p *Params) { p.OperatingSystems = []string{"Mac", "Linux"} }, "alpha", 1},
+internal\catalog\repository_test.go:157:			ProductTypes:     []FilterValue{{"DLC", 1}, {"Game", 1}},
+internal\catalog\repository_test.go:158:			OperatingSystems: []FilterValue{{"Mac", 1}, {"Windows", 2}},
+```
+
+### [2026-12-10T21:52:19.420Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && git diff --stat -- api dev.docs; git status --short | grep -v '^ M ai-logs'
+description: Check current state of contract files
+```
+
+### [2026-12-10T21:52:20.012Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+offset: 35
+limit: 57
+```
+
+### [2026-12-10T21:52:20.563Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+offset: 48
+limit: 193
+```
+
+### [2026-12-10T21:52:20.806Z] tool
+
+**tool_result**
+
+```
+api/openapi.yaml          | 191 ++++++++++++++++++++++++++++++++++++++++++++++
+ dev.docs/api.md           |  59 ++++++++++++++
+ dev.docs/task-backend.md  | 130 +++++++++++++------------------
+ dev.docs/task-frontend.md |  85 ++++++++++-----------
+ dev.docs/task-tester.md   |  56 +++++++-------
+ 5 files changed, 374 insertions(+), 147 deletions(-)
+ M DECISIONS.md
+ M README.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+?? app/backend/internal/platform/database/migrations/0003_filters.sql
+```
+
+### [2026-12-10T21:52:20.840Z] tool
+
+**tool_result**
+
+```
+48	  /api/products:
+49	    get:
+50	      operationId: listProducts
+51	      tags: [catalog]
+52	      summary: List store products with filters, sorting and pagination
+53	      description: |
+54	        Lists products that have at least one active offer in stock. A product's price
+55	        (price_from_cents) is the cheapest such offer.
+56	
+57	        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+58	        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+59	        Products with equal sort keys are ordered by id. A page past the last one returns
+60	        an empty list with the correct total.
+61	      parameters:
+62	        - name: platform
+63	          in: query
+64	          description: Repeat the parameter for several values.
+65	          schema:
+66	            type: array
+67	            items:
+68	              type: string
+69	          style: form
+70	          explode: true
+71	          example: [Steam, Xbox]
+72	        - name: region
+73	          in: query
+74	          schema:
+75	            type: array
+76	            items:
+77	              type: string
+78	          style: form
+79	          explode: true
+80	        - name: genre
+81	          in: query
+82	          schema:
+83	            type: array
+84	            items:
+85	              type: string
+86	          style: form
+87	          explode: true
+88	        - name: price_min
+89	          in: query
+90	          description: Minimum price_from_cents, inclusive.
+91	          schema:
+92	            type: integer
+93	            minimum: 0
+94	        - name: price_max
+95	          in: query
+96	          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+97	          schema:
+98	            type: integer
+99	            minimum: 0
+100	        - name: sort
+101	          in: query
+102	          schema:
+103	            type: string
+104	            enum: [popularity, newest, price_asc, price_desc]
+105	            default: popularity
+106	        - name: page
+107	          in: query
+108	          schema:
+109	            type: integer
+110	            minimum: 1
+111	            default: 1
+112	        - name: page_size
+113	          in: query
+114	          description: Values above 60 are reduced to 60.
+115	          schema:
+116	            type: integer
+117	            minimum: 1
+118	            maximum: 60
+119	            default: 24
+120	      responses:
+121	        "200":
+122	          description: One page of products.
+123	          content:
+124	            application/json:
+125	              schema:
+126	                $ref: "#/components/schemas/ProductList"
+127	        "400":
+128	          description: A parameter is invalid (code invalid_parameter; the message names it).
+129	          content:
+130	            application/json:
+131	              schema:
+132	                $ref: "#/components/schemas/ApiError"
+133	  /api/filters:
+134	    get:
+135	      operationId: getFilters
+136	      tags: [catalog]
+137	      summary: Available filter values for the Store sidebar
+138	      description: |
+139	        Values and counts are over all listed products (the same ones /api/products can
+140	        return). Counts do not change with the user's current selection.
+141	        Lists are sorted alphabetically by value.
+142	      responses:
+143	        "200":
+144	          description: Filter options.
+145	          content:
+146	            application/json:
+147	              schema:
+148	                $ref: "#/components/schemas/FilterOptions"
+149	components:
+150	  schemas:
+151	    ProductSummary:
+152	      type: object
+153	      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+154	      properties:
+155	        id:
+156	          type: integer
+157	          format: int64
+158	        slug:
+159	          type: string
+160	          example: the-witcher-3-wild-hunt-steam
+161	        name:
+162	          type: string
+163	        platform:
+164	          type: string
+165	          example: Steam
+166	        region:
+167	          type: string
+168	          example: Global
+169	        genre:
+170	          type: string
+171	          example: RPG
+172	        cover_url:
+173	          type: string
+174	          nullable: true
+175	          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+176	        release_date:
+177	          type: string
+178	          format: date
+179	        price_from_cents:
+180	          type: integer
+181	          description: Cheapest active in-stock offer, in cents.
+182	        currency:
+183	          type: string
+184	          example: EUR
+185	        offers_count:
+186	          type: integer
+187	          description: Number of active in-stock offers.
+188	    ProductList:
+189	      type: object
+190	      required: [items, page, page_size, total]
+191	      properties:
+192	        items:
+193	          type: array
+194	          items:
+195	            $ref: "#/components/schemas/ProductSummary"
+196	        page:
+197	          type: integer
+198	        page_size:
+199	          type: integer
+200	        total:
+201	          type: integer
+202	          description: Number of products matching the filters, across all pages.
+203	    FilterValue:
+204	      type: object
+205	      required: [value, count]
+206	      properties:
+207	        value:
+208	          type: string
+209	        count:
+210	          type: integer
+211	    FilterOptions:
+212	      type: object
+213	      required: [platforms, regions, genres, price]
+214	      properties:
+215	        platforms:
+216	          type: array
+217	          items:
+218	            $ref: "#/components/schemas/FilterValue"
+219	        regions:
+220	          type: array
+221	          items:
+222	            $ref: "#/components/schemas/FilterValue"
+223	        genres:
+224	          type: array
+225	          items:
+226	            $ref: "#/components/schemas/FilterValue"
+227	        price:
+228	          type: object
+229	          required: [min_cents, max_cents, currency]
+230	          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+231	          properties:
+232	            min_cents:
+233	              type: integer
+234	            max_cents:
+235	              type: integer
+236	            currency:
+237	              type: string
+238	              example: EUR
+239	    Health:
+240	      type: object
+```
+
+### [2026-12-10T21:52:20.842Z] tool
+
+**tool_result**
+
+````
+35	### GET /api/products
+36	- Phase: 1
+37	- Status: planned
+38	- Auth: public
+39	- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+40	- Query (all optional):
+41	  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+42	  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+43	  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+44	  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+45	- Response 200:
+46	
+47	```json
+48	{
+49		"items": [
+50			{
+51				"id": 12,
+52				"slug": "the-witcher-3-wild-hunt-steam",
+53				"name": "The Witcher 3: Wild Hunt",
+54				"platform": "Steam",
+55				"region": "Global",
+56				"genre": "RPG",
+57				"cover_url": null,
+58				"release_date": "2015-05-19",
+59				"price_from_cents": 599,
+60				"currency": "EUR",
+61				"offers_count": 4
+62			}
+63		],
+64		"page": 1,
+65		"page_size": 24,
+66		"total": 148
+67	}
+68	```
+69	
+70	- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+71	- Used by: Store page (`/store`)
+72	- Tasks: B1.3, B1.4, F1.2, F1.4, F1.5, T1.2, T1.3
+73	
+74	### GET /api/filters
+75	- Phase: 1
+76	- Status: planned
+77	- Auth: public
+78	- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+79	
+80	```json
+81	{
+82		"platforms": [{ "value": "Steam", "count": 41 }],
+83		"regions": [{ "value": "Global", "count": 90 }],
+84		"genres": [{ "value": "RPG", "count": 22 }],
+85		"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+86	}
+87	```
+88	
+89	- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+90	- Used by: filter sidebar in the Store page
+91	- Tasks: B1.5, F1.2, F1.3, T1.2
+````
+
+### [2026-12-10T21:52:23.828Z] assistant
+
+Both test files have the new cases. Now updating the two contract files.
+
+### [2026-12-10T21:52:26.553Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string:   - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+new_string:
+  - `product_type`, `os`: same rules. Product types: `Game`, `DLC`, `Software`, `Game points`, `eGift Cards`, `Gaming eCards`, `Subscription`, `Direct Top-up`. Operating systems: `Windows`, `Mac`, `Linux`. A product can have several operating systems or none (console games, cards, top-ups), and matches if it has any of the chosen ones.
+  - `country`: products that activate in that country: `Global` everywhere, plus `Europe` in European countries or `United States` in the US. Values come from `/api/filters`. Several countries are OR.
+  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+  - An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given.
+- `genre` is `""` for products that are not a game or DLC, and `platform` is `""` for products tied to no platform (software, eGift cards, top-ups).
+```
+
+### [2026-12-10T21:52:27.813Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string:
+	"genres": [{ "value": "RPG", "count": 22 }],
+	"price": 
+new_string:
+	"genres": [{ "value": "RPG", "count": 22 }],
+	"countries": [{ "value": "Germany", "count": 120 }],
+	"product_types": [{ "value": "Game", "count": 144 }],
+	"operating_systems": [{ "value": "Windows", "count": 90 }],
+	"price": 
+```
+
+### [2026-12-10T21:52:28.995Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string: - Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+new_string:
+- Products with an empty `genre` or `platform` are not counted in those lists. A country's count is the number of products that activate there.
+- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+```
+
+### [2026-12-10T21:52:30.885Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+        - name: price_min
+          in: query
+new_string:
+        - name: country
+          in: query
+          description: >-
+            Products that activate in the country (Global everywhere, plus Europe in European
+            countries or United States in the US). Values come from /api/filters.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Germany]
+        - name: product_type
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Game, DLC]
+        - name: os
+          in: query
+          description: Matches products that run on any of the given systems.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Windows, Mac]
+        - name: price_min
+          in: query
+```
+
+### [2026-12-10T21:52:32.157Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+        platform:
+          type: string
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          example: RPG
+new_string:
+        platform:
+          type: string
+          description: Empty for products tied to no platform (software, eGift cards, top-ups).
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          description: Empty for products that are not a game or DLC.
+          example: RPG
+```
+
+### [2026-12-10T21:52:32.981Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:       required: [platforms, regions, genres, price]
+new_string:       required: [platforms, regions, genres, countries, product_types, operating_systems, price]
+```
+
+### [2026-12-10T21:52:34.432Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        price:
+new_string:
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        countries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        product_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        operating_systems:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        price:
+```
+
+### [2026-12-10T21:52:38.686Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend && S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad"
+set -a && . ../../.env && set +a
+go build -o "$S/server.exe" ./cmd/server && go build -o "$S/seed.exe" ./cmd/seed || exit 1
+case "$TEST_DATABASE_URL" in *\?*) export DATABASE_URL="$TEST_DATABASE_URL&search_path=catalog_test";; *) export DATABASE_URL="$TEST_DATABASE_URL?search_path=catalog_test";; esac
+export PORT=18099 APP_ENV=development
+"$S/seed.exe" -reset
+"$S/server.exe" > "$S/server.log" 2>&1 & PID=$!
+for i in $(seq 1 30); do curl -s -o /dev/null localhost:18099/healthz && break; read -t 1 <> <(:) ; done
+echo '--- filters'; curl -s localhost:18099/api/filters | head -c 2600; echo
+for u in 'country=Japan&page_size=1' 'country=Germany&page_size=1' 'product_type=eGift%20Cards&page_size=1' 'product_type=Game&product_type=DLC&os=Mac&os=Linux&page_size=1' 'country=Narnia'; do echo "--- $u"; curl -s -w ' [%{http_code}]\n' "localhost:18099/api/products?$u"; done
+kill $PID; wait $PID 2>/dev/null; rm -f "$S/server.exe" "$S/seed.exe" "$S/server.log"
+echo "--- final"; echo "gofmt:[$(gofmt -l .)]"; go vet ./... && go build ./... && go test -count=1 ./... 2>&1 | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'; cd ../.. && git diff --check -- api dev.docs; date -u +%Y-%m-%dT%H:%MZ
+description: Smoke-test new filters on test schema, then final checks
+timeout: 600000
+```
+
+### [2026-12-10T21:52:38.832Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully.
+```
+
+### [2026-12-10T21:52:38.903Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully.
+```
+
+### [2026-12-10T21:52:38.966Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully.
+```
+
+### [2026-12-10T21:52:39.021Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully.
+```
+
+### [2026-12-10T21:52:39.081Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully.
+```
+
+### [2026-12-10T21:52:39.143Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully.
+```
+
+### [2026-12-10T21:52:39.177Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully.
+```
+
+### [2026-12-10T21:52:50.712Z] tool
+
+**tool_result**
+
+```
+created 174 products, 9 sellers, 690 offers
+--- filters
+{"platforms":[{"value":"EA App","count":21},{"value":"Epic Games","count":15},{"value":"Nintendo","count":21},{"value":"PlayStation","count":27},{"value":"Steam","count":49},{"value":"Xbox","count":28}],"regions":[{"value":"Europe","count":61},{"value":"Global","count":49},{"value":"United States","count":64}],"genres":[{"value":"Action","count":26},{"value":"Adventure","count":19},{"value":"Indie","count":11},{"value":"Puzzle","count":9},{"value":"Racing","count":10},{"value":"RPG","count":27},{"value":"Shooter","count":18},{"value":"Simulation","count":8},{"value":"Sports","count":8},{"value":"Strategy","count":13}],"countries":[{"value":"Australia","count":49},{"value":"Austria","count":110},{"value":"Belgium","count":110},{"value":"Brazil","count":49},{"value":"Bulgaria","count":110},{"value":"Canada","count":49},{"value":"Croatia","count":110},{"value":"Cyprus","count":110},{"value":"Czechia","count":110},{"value":"Denmark","count":110},{"value":"Estonia","count":110},{"value":"Finland","count":110},{"value":"France","count":110},{"value":"Germany","count":110},{"value":"Greece","count":110},{"value":"Hungary","count":110},{"value":"Iceland","count":110},{"value":"India","count":49},{"value":"Ireland","count":110},{"value":"Italy","count":110},{"value":"Japan","count":49},{"value":"Latvia","count":110},{"value":"Lithuania","count":110},{"value":"Luxembourg","count":110},{"value":"Malta","count":110},{"value":"Mexico","count":49},{"value":"Netherlands","count":110},{"value":"Norway","count":110},{"value":"Poland","count":110},{"value":"Portugal","count":110},{"value":"Romania","count":110},{"value":"Slovakia","count":110},{"value":"Slovenia","count":110},{"value":"Spain","count":110},{"value":"Sweden","count":110},{"value":"Switzerland","count":110},{"value":"Turkey","count":49},{"value":"United Kingdom","count":110},{"value":"United States","count":113}],"product_types":[{"value":"Direct Top-up","count":4},{"value":"DLC","count":5},{"value":"eGift Cards","count":4},{"value":"Game","count":144},{"value":"Game points","count":4},{"value":"Gaming eCards","count":4},{"value":"Software","count":5},{"value":"Subscription","count":4}],"operating_systems":[{"value":"Linux","count":18},{"value":"Mac","count":28},{"value":"Windows","count":85}],"price":{"min_cents":384,"max_cents":7961,"currency":"EUR"}}
+
+--- country=Japan&page_size=1
+{"items":[{"id":368,"slug":"cities-skylines-steam","name":"Cities: Skylines","platform":"Steam","region":"Global","genre":"Simulation","cover_url":null,"release_date":"2015-03-10","price_from_cents":4939,"currency":"EUR","offers_count":5}],"page":1,"page_size":1,"total":49}
+ [200]
+--- country=Germany&page_size=1
+{"items":[{"id":368,"slug":"cities-skylines-steam","name":"Cities: Skylines","platform":"Steam","region":"Global","genre":"Simulation","cover_url":null,"release_date":"2015-03-10","price_from_cents":4939,"currency":"EUR","offers_count":5}],"page":1,"page_size":1,"total":110}
+ [200]
+--- product_type=eGift%20Cards&page_size=1
+{"items":[{"id":509,"slug":"spotify-gift-card","name":"Spotify Gift Card","platform":"","region":"Europe","genre":"","cover_url":null,"release_date":"2015-01-01","price_from_cents":2834,"currency":"EUR","offers_count":5}],"page":1,"page_size":1,"total":4}
+ [200]
+--- product_type=Game&product_type=DLC&os=Mac&os=Linux&page_size=1
+{"items":[{"id":369,"slug":"euro-truck-simulator-2-steam","name":"Euro Truck Simulator 2","platform":"Steam","region":"Europe","genre":"Simulation","cover_url":null,"release_date":"2012-10-18","price_from_cents":2905,"currency":"EUR","offers_count":4}],"page":1,"page_size":1,"total":36}
+ [200]
+--- country=Narnia
+{"items":[],"page":1,"page_size":24,"total":0}
+ [200]
+--- final
+gofmt:[]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.180s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.725s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.998s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.563s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.514s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.514s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.500s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	3.293s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.261s
+2026-12-10T21:52Z
+```
+
+### [2026-12-10T21:53:04.013Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad"
+cat > "$S/row.txt" <<'EOF'
+| B1.7 | done | Owner request: `country`, `product_type` and `os` filters on `GET /api/products`, the same three lists in `GET /api/filters`, migration `0003_filters.sql`, 30 non-game seed products (174 products, 690 offers), `dev.docs/api.md` and `api/openapi.yaml` updated with the owner's approval. | 2026-12-10 | `gofmt`, `go vet`, `go build ./...`, `go test -count=1 ./...` pass. For `DECISIONS.md`: country is derived from region, with a fixed list of 39 countries in `countries.go` (United Kingdom, Norway, Switzerland and Iceland count as Europe); operating systems of games are generated (fixed seed), not real; non-game products have an empty `genre` and some an empty `platform`; response items do not carry `product_type` or operating systems. Replaces "about 150 products" in B1.2. For the team-lead: the frontend and tester tasks do not cover these filters yet. |
+EOF
+awk -v f="$S/row.txt" '/^\| B1\.7 /{getline l < f; print l; next} {print}' status/backend.md > "$S/status.md" && cp "$S/status.md" status/backend.md
+cat >> ai-logs/backend-developer.md <<'EOF'
+
+## Task: B1.7 (owner request) -> backend-developer (written by the agent, 2026-12-10T21:52Z)
+
+The `Stop` hook also writes this session verbatim, with every tool input and result, to `ai-logs/raw/00-orchestrator.full.md`.
+
+### Prompt (verbatim)
+
+for filters also add country, product type and operating system
+
+### Questions asked and answers (verbatim)
+
+- "What should the new country filter do? Products already have a region (Global, Europe, United States)." -> "Works in my country (Recommended)"
+- "Which product types should exist? The seed currently has only full games, so I would add generated entries for the other types." -> "Product type Game DLC  Software  Game points  eGift Cards  Gaming eCards  Subscription Direct Top-up"
+- "Which operating system values should the filter have? Console products (Xbox, PlayStation, Nintendo) have no Windows/Mac/Linux." -> "Windows, Mac, Linux"
+- "api/openapi.yaml and dev.docs/api.md must describe the new filters, but they belong to the team-lead. Should I update them?" -> "Yes, update both (Recommended)"
+
+### Actions
+
+1. Added row B1.7 to `status/backend.md`.
+2. Created `0003_filters.sql`, `internal/catalog/countries.go` and `countries_test.go`; edited `model.go`, `query.go`, `handler.go`, `service.go`, `repository.go`, `seed.go`, `seed_data.go` and the query, handler, seed and repository tests.
+3. Edited `dev.docs/api.md` and `api/openapi.yaml`.
+4. Ran the seed command and the server against the `catalog_test` schema of the test database, queried the new filters, and removed the temporary binaries and server log.
+5. Final run: `gofmt -l .` clean, `go vet ./...`, `go build ./...` and `go test -count=1 ./...` pass.
+
+### Response (verbatim)
+
+The country, product type and operating system filters work in both endpoints. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, and I tried the new filters on a real server against the test database.
+
+**How they work**
+- **`country`:** shows products that activate there, worked out from the region, so no new column. Global works everywhere, Europe in European countries, United States in the US.
+- **`product_type`:** your 8 values. I added 30 non-game products to the seed so each type has some (174 products in total).
+- **`os`:** Windows, Mac, Linux. A product matches if it runs on any chosen one; console games and cards have none.
+- **Database:** a new migration `0003_filters.sql`, so a database already on `0002` upgrades cleanly.
+- **Contract:** `dev.docs/api.md` and `api/openapi.yaml` are updated.
+
+**What you need to do:** from `app/backend`, run `go run ./cmd/seed`. If you already seeded, use `go run ./cmd/seed -reset`, otherwise old rows have no operating systems and there are no non-game products.
+
+**Check these choices**
+- The country list is 39 countries that I picked; United Kingdom, Norway, Switzerland and Iceland count as Europe.
+- Non-game products have an empty `genre`, and software, eGift cards and top-ups also have an empty `platform`. The frontend should not draw empty badges.
+- Which games run on Mac or Linux is generated, not real.
+
+**Not done:** the Store sidebar does not show these filters yet. The team-lead needs to add frontend and tester tasks for them.
+EOF
+git status --short | grep -v ai-logs
+description: Finish the status row and append the task log
+```
+
+### [2026-12-10T21:53:04.993Z] tool
+
+**tool_result**
+
+```
+M DECISIONS.md
+ M README.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+?? app/backend/internal/platform/database/migrations/0003_filters.sql
+```
+
+### [2026-12-10T21:53:09.027Z] assistant
+
+The country, product type and operating system filters now work in both endpoints. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, and I tried the new filters on a real server against the test database.
+
+**How they work**
+- **`country`:** shows products that activate there, worked out from the existing region, so it needs no new column. Global works everywhere, Europe in European countries, United States in the US.
+- **`product_type`:** your 8 values. I added 30 non-game products to the seed so each type has some (174 products in total).
+- **`os`:** Windows, Mac, Linux. A product matches if it runs on any chosen one; console games and cards have none.
+- **Database:** I added a new migration, `0003_filters.sql`, so a database already on `0002` upgrades cleanly.
+- **Contract:** `dev.docs/api.md` and `api/openapi.yaml` are updated.
+
+**What you need to do:** from `app/backend`, run `go run ./cmd/seed`. If you already seeded, use `go run ./cmd/seed -reset`, otherwise your old products have no operating systems and there are no non-game ones.
+
+**Check these choices**
+- I picked the list of 39 countries; the United Kingdom, Norway, Switzerland and Iceland count as Europe.
+- Non-game products have an empty `genre`, and software, eGift cards and top-ups also have an empty `platform`. The frontend should not draw empty badges.
+- Which games run on Mac or Linux is generated, not real.
+
+**Not done:** the Store sidebar doesn't show these filters yet. The team-lead needs to add frontend and tester tasks for them.
+
+### [2026-12-10T23:25:27.309Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\ai-logs\00-orchestrator.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+Backend agents finished Phase 1, review their status and what was decided during development, you will need to update frontend developer plan based on it
+
+### [2026-12-10T21:26:13.688Z] user
+
+This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
+
+
+Summary:
+1. Primary Request and Intent:
+   - I act as the **team-lead** agent for the Eneba-style marketplace project (`c:\Users\user\Desktop\eneba`, repo `github.com/Shqdowsky/eia-app-7c4d`). Duties: set up agents and logging per PROJECT_PLAN.md; discuss each phase with the owner before it's implemented (give a recommendation, not a menu); after approval write the API contract (`api/openapi.yaml`), `dev.docs/api.md`, the three task files, update `DECISIONS.md`, `ai-logs/timeline.md`, phase handoff notes (`docs/phase-notes/`), and a per-phase root `README.md` (short description, what's set up, task tables for backend/frontend/tester from `dev.docs/`).
+   - I **do not run or build anything**; the owner runs agents and the app (explicit exceptions the owner requested were done). Owner does all git work. In each phase discussion I must tell the owner which new `.env` variables are needed (owner adds them to the real `.env`; no `.env.example` is to be written).
+   - Most recent explicit work: Phase 1 (Catalog and Store) discussion answered by the owner (real game titles; filter lists approved; cards not clickable; keep tests simple) → I wrote all Phase 1 contract/task/decision/README files. The final summary message to the user about those Phase 1 writes had not yet been sent.
+
+2. Key Technical Concepts:
+   - Stack: Go 1.27.5, chi, pgx, plain SQL, goose embedded migrations (run at server start), slog, godotenv (dev); React + Vite + TS (strict) + Tailwind v4 + React Router 7 + Redux Toolkit/RTK Query; Vitest/RTL; Playwright; PostgreSQL (pg_trgm enabled in migration 0001).
+   - Hosting changed from Heroku to **Render (Docker web service) + Neon Postgres, free tiers** (live: https://eia-app-7c4d.onrender.com/). Risks: cold starts; use Neon direct connection string (pgx prepared statements/goose locks fail on pooled `-pooler`); `/healthz` ping timeout 2 s → to raise to 5 s (B1.6).
+   - Layout under `app/`: `app/backend` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`), `app/frontend`, `app/testing`, `app/shared` (plain data/styles only: `constants.json`, `styles/tokens.css`). Root: `api/openapi.yaml`, `build/package/Dockerfile`, `dev.docs/`, `status/`, `docs/`, `ai-logs/`, `DECISIONS.md`, `PROJECT_PLAN.md`, `README.md`. heroku.yml deleted.
+   - Hooks: `.claude/settings.json` runs `scripts/log-hook.ps1` via `$env:CLAUDE_PROJECT_DIR`; modes SubagentStop, Stop (file name from env `AGENT_NAME`, else `00-orchestrator`), BlockGit (blocks mutating git/gh; broad — blocks `git branch`, `tag`, `stash` even read-only; use `git status/log/diff`). Logs: clean `ai-logs/<name>.md` and full `ai-logs/raw/<name>.full.md`; errors in `ai-logs/.state/hook-errors.log`; counters in `ai-logs/.state/`.
+   - Agent task IDs: B/F/T + phase + number; agents report in `status/backend.md|frontend.md|tester.md`; they don't edit task files.
+   - Owner rules for agents: few code comments (only main idea/confusing logic); tests simple; no mutating git; tabs.
+   - Plugins/skills: superpowers enabled; ponytail installed (local scope for eneba, appears active: "Ponytail mode full" — reply ends with a line of what was skipped/risk); playwright-cli skill installed in `.claude/skills/playwright-cli`; global `playwright-cli` installed via npm.
+   - Phase 1 design: tables products/sellers/offers (migration `0002_catalog.sql`, unique(product_id, seller_id), indexes offers(product_id), products(platform,region), products(genre)); `price_from_cents` = cheapest active in-stock offer; products with none are not listed; platform/region/genre stored as display text; OR within a filter, AND across; counts not faceted; sorts popularity/newest/price_asc/price_desc with id tiebreak; page/page_size (default 24, max 60 clamped); 400 `invalid_parameter`; EUR only; cover_url null → frontend placeholder tile; deterministic seed (~150 real game titles, `-reset` flag); Store URL uses API param names with prices in cents; cards not clickable.
+   - Value lists: platforms Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games; regions Global, Europe, United States; genres Action, Adventure, RPG, Shooter, Strategy, Simulation, Sports, Racing, Puzzle, Indie.
+
+3. Files and Code Sections (most relevant, recent):
+   - `api/openapi.yaml` (edited this turn): added tag `catalog`; paths `/api/products` (operationId listProducts; query params platform/region/genre repeated arrays, price_min, price_max, sort enum [popularity,newest,price_asc,price_desc] default popularity, page default 1, page_size default 24 max 60; 200 ProductList, 400 ApiError) and `/api/filters` (getFilters → FilterOptions); schemas ProductSummary (id, slug, name, platform, region, genre, cover_url nullable, release_date, price_from_cents, currency, offers_count), ProductList (items, page, page_size, total), FilterValue, FilterOptions (platforms, regions, genres, price{min_cents,max_cents,currency}); existing Health and ApiError retained. YAML uses spaces.
+   - `dev.docs/api.md` (edited): Lists convention (page, page_size, items/total); `/healthz` entry (Phase 0, built); new entries for GET /api/products and GET /api/filters (status planned, with JSON examples, tasks B1.3–B1.5, F1.2–F1.5, T1.2–T1.3).
+   - `dev.docs/task-backend.md` (rewritten): general rules + B1.1 catalog tables migration; B1.2 seed command (`cmd/seed/main.go` → `internal/catalog/seed.go`, `seed_data.go`, `-reset`, deterministic math/rand seed, ~150 real titles, 8–10 invented sellers, 3–5 offers each, ~5% inactive/zero stock but ≥1 available per product, batch inserts in one transaction, runs migrations first); B1.3 query builder + repository (pure SQL builder with whitelist sorts, count-correct totals); B1.4 GET /api/products handler/service/validation; B1.5 GET /api/filters; B1.6 route wiring in `internal/platform/server` + raise `/healthz` ping timeout 2 s→5 s.
+   - `dev.docs/task-frontend.md` (rewritten): F1.1 `/store` route, header "Store" link, home link, `useStoreParams` URL-state hook; F1.2 RTK Query `getProducts`/`getFilters` + hand-written types; F1.3 FilterSidebar (checkbox groups with counts, price inputs in euros applied on Enter/blur, Clear all, mobile collapsible); F1.4 ProductCard (placeholder cover from name hash/initials), grid, loading/error/empty states; F1.5 SortSelect + Pagination (+ redirect to last page if past end).
+   - `dev.docs/task-tester.md` (rewritten): rules include "Keep the tests simple"; T1.1 CI `.github/workflows/ci.yml` with `backend` and `frontend` jobs (YAML spaces; triggers PRs to development/main, pushes to development); T1.2 Go integration tests with small fixture (products filters/sorts/paging/validation, filters counts, `/healthz` 200/503); T1.3 `app/testing` Playwright setup + three tests in `store.spec.ts` + `e2e` CI job (seed with `go run ./cmd/seed -reset`).
+   - `DECISIONS.md`: D1–D35 (Phase 0; D25 Render+Neon, D26 Eneba branding/assets, D27 Metropolis font, D28 5px spacing, D29 version pins, D30 Phase 0 QA skipped, D31 few comments, D32 server package/goose NewProvider, D33 no .env.example, D34 asset 404 behavior, D35 contrast limit); appended D36–D46 (Phase 1: popularity column, price_from rule, filter text values, OR/AND + non-faceted counts, seed with real titles/placeholder covers, EUR only, URL params in cents, cards not clickable, offset pagination, unique(product_id,seller_id)+genre index, small QA scope).
+   - `README.md` (rewritten for Phase 1): branch `feature/phase-1-catalog-store`, goal, what will be built, task tables (B1.1–B1.6, F1.1–F1.5, T1.1–T1.3 all `todo`).
+   - Other state: `.claude/agents/*.md` (4 agents with area, skills, tasks/status, git, logging rules; backend has few-comments rule), `.claude/settings.json`, `scripts/log-hook.ps1`, `ai-logs/README.md` (does not yet mention AGENT_NAME), `ai-logs/timeline.md` (Task #0–#3 rows), `docs/phase-notes/phase-0-foundation.md`, `status/*.md` (Phase 0 rows by agents; tester empty), `.gitignore` (.playwright-cli/, .playwright/, .env, node_modules/, app/frontend/dist/, test outputs, ai-logs/.state/).
+
+4. Errors and fixes:
+   - Hook silent failure when backend agent ran from `app/backend`: relative script path → fixed with `$CLAUDE_PROJECT_DIR`, AGENT_NAME naming, error log/trap.
+   - Edit tool call used wrong parameter names (`old_text`/`new_text`) once; retried with `old_string`/`new_string`.
+   - BlockGit hook blocked `git branch --show-current` (working as designed); used `git status -sb` instead.
+   - Old orchestrator logs had old format/unicode escapes → deleted logs/counter so hook regenerated them; backend-developer logs regenerated by running the script manually.
+   - User's exported backend conversation wasn't in `ai-logs/backend-developer.md` (only test content) → rebuilt from session transcripts.
+   - Stale items still left (not touched, outside approved scope): `PROJECT_PLAN.md` still mentions Heroku and `web/`/`test/` layout; Dockerfile comment says "Heroku sets it"; old B0.6 text referencing Heroku no longer in task file (task files now Phase 1 only); `ai-logs/README.md` lacks AGENT_NAME note; stray `.txt` export in `app/backend`; `app/t` file status unknown.
+
+5. Problem Solving:
+   - Resolved: agent definitions/layout, logging two-layer format and hook path/naming, Phase 0 documentation and hosting change, Phase 1 contract/tasks/decisions written.
+   - Open items from Phase 0 now folded into Phase 1: CI (T1.1), `/healthz` integration test (T1.2), health timeout (B1.6), run TestMigrate once with TEST_DATABASE_URL, use Neon direct connection string, contrast issue (Phase 7).
+   - Risk flagged to owner: public site uses Eneba's name/logo/404 artwork (trademark/copyright) — owner accepted (D26).
+
+6. All user messages:
+   - (Pasted PROJECT_PLAN.md as a document, no request text; preceded by `/list-agents` command.)
+   - "You are a teamlead agent, and your job is, firstly, to set up agents and do what is written in project_plan for your role, such as saving a log of our conversations (full). Secondly, discuss each phase with me when I ask you (usually before implementing it). You do not run or build anything yourself; I run the agents and build the app."
+   - "yes, go ahead and create all of them"
+   - "Change the logging so each transcript produces two files: a clean log (ai-logs/<name>.md) containing only user messages and assistant text replies, verbatim and timestamped, with each tool call reduced to a one-line stub ([Tool: key argument]) and each tool result reduced to ok or error; and a full log (ai-logs/raw/<name>.full.md) with complete tool inputs and results formatted as readable fenced blocks, no unicode escapes, tool results labelled tool_result. Skip system-reminder and local-command noise in both. Narrow the secret redaction so it doesn't alter documentation examples. Update ai-logs/README.md to explain the two layers"
+   - "update old files using new approach"
+   - Pasted note: create `dev.docs` (api.md, task-backend.md, task-frontend.md, task-tester.md; tasks like B1.1, B/F/T short for agents, first number phase, second task) and `status` folder (backend.md, frontend.md, tester.md); update agents as well.
+   - "check which skills and plugins are installed and can be reached and used by agents in this project"
+   - "Firstly lets add more skills and plugins and then add these rules. Wait for commands for install"
+   - "npm install -g @playwright/cli@latest / playwright-cli --help"
+   - "yes, run them"
+   - "playwright-cli install --skills / playwright-cli install --skills=agents … / playwright-cli install --skills --global …"
+   - "run the first one"
+   - "also run this commands to install ponytail plugin - /plugin marketplace add DietrichGebert/ponytail then /plugin install ponytail@ponytail"
+   - "/plugin install ponytail@ponytail [output: /plugin isn't available in this environment.] ponytail plugin installed, yes, add the skill rules to the agent files"
+   - "no, lets discuss Phase 0"
+   - "1. eia-app-7c4d; 2. https://github.com/Shqdowsky/eia-app-7c4d; 3. I have local postgress; 4. go version go1.27.5; 5. Look in root I created app folder inside which are backend, frontend, testing and shared folders, each agent should work in its folder + shared. So update agents and add setup of shared folder in phase 0 where will be some shared constants, styles, etc."
+   - "Approved, write the Phase 0 files"
+   - "The logging hook wrote nothing when I ran backend-developer as its own session. Diagnose and fix only that. Goal: after every reply in a session, the new lines of that session's transcript are appended to ai-logs/<AGENT_NAME>.md, using the environment variable AGENT_NAME for the file name (and ai-logs/00-orchestrator.md when it isn't set). Call the script through $CLAUDE_PROJECT_DIR instead of a relative path. Don't change the agent definitions or any other file. Tell me the exact steps to test it: how I start the agent, what I check, and where errors would show."
+   - "I exported the conversation with the backend-developer agent and put it in ai-logs/backend-developer.md. It wasn't reported. Can you modify it so that it has an appropriate look, and also save it in the raw folder"
+   - "Phase 0 is done. Check the status folder, docs and DECISIONS.md, and consume what was done. For this phase I omitted running qa-tester, because there is no logic to check here and I checked it manually."
+   - "For each phase branch, I would like to set up a README.md file. It will contain a short description of the phase, what was set up, and a table with the tasks for the backend, frontend and, in some cases, tester agents, which are in dev.docs. So can you write such readme file for current phase"
+   - "App is deployed and live on https://eia-app-7c4d.onrender.com/. I changed my mind to deploy it on paid heroku host and decided use neon+render instead" (meaning: instead of paid Heroku, use Neon + Render)
+   - "yes, write them and delete heroku.yml, however do not write .env.example I created real .env file instead, just in discussion of the next phases tell me which new env dependencies will be needed and I will add them to .env file"
+   - "Let's discuss Phase 1"
+   - "1. yes go use real games; 2. yes; 3. yes follow the plan; 4. keep tessts simple"
+
+7. Pending Tasks:
+   - Deliver the final message to the user summarizing the Phase 1 files just written (openapi.yaml, api.md, task-backend/frontend/tester.md, DECISIONS D36–D46, README), with explanations of what/why, `.env` note (no new variables for Phase 1; seed uses `DATABASE_URL` with Neon direct string; integration tests need `TEST_DATABASE_URL` pointing to a separate disposable database; Phase 5 will need `JWT_SECRET`), run order (B1.1 first; B1.2 ∥ B1.3; B1.4/B1.5 after B1.3; B1.6 last; F1.1/F1.2 first then F1.3–F1.5; T1.1 anytime; T1.2 after B1.3–B1.5; T1.3 after B1.2 + frontend), and reminders (owner creates `feature/phase-1-catalog-store` branch; commit docs; stale Heroku mentions in PROJECT_PLAN.md/Dockerfile comment; `ai-logs/README.md` AGENT_NAME note; stray files `app/t`, `.txt` export).
+   - Later (not yet requested): at the end of Phase 1, review status files, update DECISIONS/timeline/phase note/README for the next phase.
+
+8. Current Work:
+   Immediately before the summary request I had just completed the Phase 1 writes after the owner's answers: edited `api/openapi.yaml` and `dev.docs/api.md`, rewrote the three `dev.docs/task-*.md` files with Phase 1 tasks (B1.1–B1.6, F1.1–F1.5, T1.1–T1.3), appended DECISIONS D36–D46, and rewrote root `README.md` for `feature/phase-1-catalog-store` (all tasks "todo"). All tool calls succeeded; I had not yet written the closing explanation to the user.
+
+9. Optional Next Step:
+   Send the closing message for the Phase 1 setup in line with the user's last instruction ("1. yes go use real games; 2. yes; 3. yes follow the plan; 4. keep tessts simple"): list the files written and why, state that no new `.env` variables are needed for Phase 1 (existing `DATABASE_URL` for seeding Neon via direct connection, existing `TEST_DATABASE_URL` for integration tests), give the run order, and ask whether to proceed/commit — without writing any further files unless the owner approves.
+
+If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: C:\Users\user\.claude\projects\c--Users-user-Desktop-eneba\ba4da6f2-256b-4558-acbf-5cfd29889d31.jsonl
+Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
+
+The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
+
+### [2026-12-10T23:25:31.336Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status -sb | head -40; echo ---; cat status/backend.md; echo ---; cat status/frontend.md; echo ---; cat status/tester.md
+description: Show git state and the three status files
+```
+
+### [2026-12-10T23:25:32.275Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git diff --stat -- DECISIONS.md api dev.docs | tail -15; echo ---; sed -n '/^## D4[6-9]/,$p' DECISIONS.md | head -80; grep -n '^## D' DECISIONS.md | tail -8
+description: Check recent doc diffs and newest decisions
+```
+
+### [2026-12-10T23:25:33.974Z] tool
+
+**tool_result**
+
+```
+## feature/phase-1-catalog-store
+ M DECISIONS.md
+ M README.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/backend-developer.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+?? app/backend/internal/platform/database/migrations/0003_filters.sql
+---
+# Backend status
+
+Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+| B1.1 | done | Migration `0002_catalog.sql` (`products`, `sellers`, `offers`, three indexes, down section); the migration test now checks that the tables exist. | 2026-12-10 | `go vet ./...`, `go build ./...`, `go test -count=1 ./...` (with `TEST_DATABASE_URL`, no skips in `catalog` and `database`) pass; `gofmt -l .` clean. The down section was not run. |
+| B1.2 | done | `cmd/seed`, `internal/catalog/seed.go` and `seed_data.go`: 144 products, 9 sellers, 569 offers, fixed random seed, batched inserts, `-reset`. | 2026-12-10 | Region and popularity are random (fixed seed); release dates and genres are approximate. Checked by running the command on a throwaway schema; the dev database was not seeded. |
+| B1.3 | done | `internal/catalog/query.go` and `repository.go`, with builder unit tests and a database test on a small fixture. | 2026-12-10 | Count and page are two queries without a shared transaction. Database tests use their own schema `catalog_test` in the test database. On a brand-new database without `pg_trgm`, the `catalog` and `database` test packages can collide once when run in parallel (`go test -p 1` avoids it). |
+| B1.4 | done | `GET /api/products`: handler, service, validation, with tests for defaults, each 400 case, clamping and the JSON shape. | 2026-12-10 | An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given. NUL bytes and invalid UTF-8 in a filter value are replaced, so they match nothing instead of causing a 500. |
+| B1.5 | done | `GET /api/filters` with counts and price range, with handler and database tests. | 2026-12-10 | Values are sorted with the database collation (`Racing` before `RPG`). |
+| B1.6 | done | Both routes registered (`NewRouter` takes a small `Catalog` interface), wired in `cmd/server/main.go`; `/healthz` ping timeout 2 s to 5 s, with a test. | 2026-12-10 | Server started against a seeded schema: both endpoints, `/healthz` and the JSON 404 behaved as specified. For the team-lead: `dev.docs/api.md` can mark both endpoints `built`. |
+| B1.7 | done | Owner request: `country`, `product_type` and `os` filters on `GET /api/products`, the same three lists in `GET /api/filters`, migration `0003_filters.sql`, 30 non-game seed products (174 products, 690 offers), `dev.docs/api.md` and `api/openapi.yaml` updated with the owner's approval. | 2026-12-10 | `gofmt`, `go vet`, `go build ./...`, `go test -count=1 ./...` pass. For `DECISIONS.md`: country is derived from region, with a fixed list of 39 countries in `countries.go` (United Kingdom, Norway, Switzerland and Iceland count as Europe); operating systems of games are generated (fixed seed), not real; non-game products have an empty `genre` and some an empty `platform`; response items do not carry `product_type` or operating systems. Replaces "about 150 products" in B1.2. For the team-lead: the frontend and tester tasks do not cover these filters yet. |
+
+Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+---
+# Frontend status
+
+Written by the frontend-developer. Add one row per task from `dev.docs/task-frontend.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| F0.1 | done | Vite + React + strict TS app `eia-app-frontend`, Tailwind v4, ESLint, Vitest with RTL and jsdom, `.editorconfig`, dev proxy, `@shared` alias. | 2026-12-10 | lint, typecheck, 8 tests, build pass; `npm run dev` serves 200. Pinned react-router 7 (8 needs Node 22.22), jsdom 29 (31 needs 22.22) and TypeScript 6 (typescript-eslint does not support 7). Local Node is 22.18. |
+| F0.2 | done | `app/shared/styles/tokens.css` (Tailwind `@theme`) and `docs/design-notes.md`, from eneba.com home, store and product pages at 1440 and 390 px. | 2026-12-10 | No bot check. For DECISIONS.md: the Tailwind spacing step is 5 px, not 4 px, to match Eneba; Metropolis is named in the font stack but not downloaded. `fg-muted` on `surface` is only 3.7:1. |
+| F0.3 | done | Router, `Layout`, `Header`, `Footer`, home placeholder, 404, skip link, focus styles. | 2026-12-10 | Component tests pass. Checked in the browser at 1440 and 390 px. |
+| F0.4 | done | Store, RTK Query `getHealth`, `HealthStatus`, `src/shared.ts`. Code and tests are complete (ok, 503, network error, loading). | 2026-12-10 | Verified against the running backend: footer shows "API: ok". Question for team-lead: `.env.example` (B0.6) is not in the backend commit or on disk. Docker image not built; a root `.dockerignore` is still advisable. Tests shim `Request` because Node rejects relative URLs. |
+| Owner request | done | Replaced the placeholder name `eia-app-7c4d` with the Eneba name, logo, favicon and touch icon; footer says it is a demo and not the real Eneba. | 2026-12-10 | Overrides "no Eneba logos or images" (plan section 1, D22, F0 rules): team-lead to update those and the `openapi.yaml` title. |
+| Owner request | done | Added the Metropolis font (`@fontsource/metropolis`, weights 400, 600, 700, 800), bundled with the app. | 2026-12-10 | New dependency, public domain. Replaces the "do not download fonts" part of F0.2. |
+| Owner request | done | 404 page now matches Eneba's: same text, button, ghost artwork and background. | 2026-12-10 | Copies Eneba text and images, which the plan and D22 forbid: team-lead to update. |
+
+Notes column: test results (lint, typecheck, tests, build), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+---
+# Tester status
+
+Written by the qa-tester. Add one row per task from `dev.docs/task-tester.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+
+Notes column: pass/fail counts, bugs found (with the owning agent and the task ID, for example `bug in B1.2`), blockers.
+```
+
+### [2026-12-10T23:25:34.664Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md              |  11 +++
+ api/openapi.yaml          | 236 ++++++++++++++++++++++++++++++++++++++++++++++
+ dev.docs/api.md           |  67 +++++++++++++
+ dev.docs/task-backend.md  | 130 +++++++++++--------------
+ dev.docs/task-frontend.md |  85 ++++++++---------
+ dev.docs/task-tester.md   |  56 +++++------
+ 6 files changed, 438 insertions(+), 147 deletions(-)
+---
+```
+
+### [2026-12-10T23:25:36.763Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+```
+
+### [2026-12-10T23:25:36.809Z] tool
+
+**tool_result**
+
+````
+1	# API overview
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this to know which endpoints exist and where to fetch data from. The formal contract is `api/openapi.yaml`; this file is the readable summary and must match it. If they differ, `api/openapi.yaml` wins and the team-lead fixes this file.
+4	
+5	## Conventions
+6	
+7	- **Paths:** domain endpoints live under `/api`. `/healthz` and `/ws` are at the root. In development the Vite dev server proxies `/api`, `/ws` and `/healthz` to the Go server (default `http://localhost:8080`). In production one Go server serves everything on one origin, so there is no CORS.
+8	- **Format:** JSON, UTF-8.
+9	- **Errors:** every error response has this shape. `code` is stable, snake_case and meant for code; `message` is meant for people.
+10	
+11	```json
+12	{ "error": { "code": "not_found", "message": "resource not found" } }
+13	```
+14	
+15	- **Unknown API paths:** `/api/<anything unknown>` returns a JSON 404 in the error shape above, never the HTML page. Other unknown GET paths return the SPA `index.html` (the frontend router shows its own 404 page).
+16	- **Lists:** paginated lists use `page` (from 1) and `page_size`, and return `{ "items": [...], "page", "page_size", "total" }`. `total` counts all matches, not just this page.
+17	- **Money:** integer cents plus a currency code (for example `price_cents: 1999`, `currency: "EUR"`).
+18	- **Timestamps:** RFC 3339, UTC.
+19	- **Auth (Phase 5):** JWT in an httpOnly cookie named `eia_session`. The frontend never reads it.
+20	- **Shared constants:** values both sides must agree on (event names, cookie name) live in `app/shared/constants.json`.
+21	
+22	## Endpoints
+23	
+24	Status values: `planned` (agreed, not built), `built` (backend done), `verified` (tested by QA).
+25	
+26	### GET /healthz
+27	- Phase: 0
+28	- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+29	- Auth: public
+30	- Response 200: `{ "status": "ok", "db": "ok" }`
+31	- Response 503: `{ "status": "error", "db": "error" }` (the database ping failed)
+32	- Used by: footer status in the layout ("API: ok"), deploy checks
+33	- Tasks: B0.3, F0.4, T0.1, T0.3
+34	
+35	### GET /api/products
+36	- Phase: 1
+37	- Status: planned
+38	- Auth: public
+39	- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+40	- Query (all optional):
+41	  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+42	  - `product_type`, `os`: same rules. Product types: `Game`, `DLC`, `Software`, `Game points`, `eGift Cards`, `Gaming eCards`, `Subscription`, `Direct Top-up`. Operating systems: `Windows`, `Mac`, `Linux`. A product can have several operating systems or none (console games, cards, top-ups), and matches if it has any of the chosen ones.
+43	  - `country`: products that activate in that country: `Global` everywhere, plus `Europe` in European countries or `United States` in the US. Values come from `/api/filters`. Several countries are OR.
+44	  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+45	  - An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given.
+46	- `genre` is `""` for products that are not a game or DLC, and `platform` is `""` for products tied to no platform (software, eGift cards, top-ups).
+47	  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+48	  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+49	- Response 200:
+50	
+51	```json
+52	{
+53		"items": [
+54			{
+55				"id": 12,
+56				"slug": "the-witcher-3-wild-hunt-steam",
+57				"name": "The Witcher 3: Wild Hunt",
+58				"platform": "Steam",
+59				"region": "Global",
+60				"genre": "RPG",
+61				"cover_url": null,
+62				"release_date": "2015-05-19",
+63				"price_from_cents": 599,
+64				"currency": "EUR",
+65				"offers_count": 4
+66			}
+67		],
+68		"page": 1,
+69		"page_size": 24,
+70		"total": 148
+71	}
+72	```
+73	
+74	- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+75	- Used by: Store page (`/store`)
+76	- Tasks: B1.3, B1.4, F1.2, F1.4, F1.5, T1.2, T1.3
+77	
+78	### GET /api/filters
+79	- Phase: 1
+80	- Status: planned
+81	- Auth: public
+82	- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+83	
+84	```json
+85	{
+86		"platforms": [{ "value": "Steam", "count": 41 }],
+87		"regions": [{ "value": "Global", "count": 90 }],
+88		"genres": [{ "value": "RPG", "count": 22 }],
+89		"countries": [{ "value": "Germany", "count": 120 }],
+90		"product_types": [{ "value": "Game", "count": 144 }],
+91		"operating_systems": [{ "value": "Windows", "count": 90 }],
+92		"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+93	}
+94	```
+95	
+96	- Products with an empty `genre` or `platform` are not counted in those lists. A country's count is the number of products that activate there.
+97	- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+98	- Used by: filter sidebar in the Store page
+99	- Tasks: B1.5, F1.2, F1.3, T1.2
+100	
+101	<!--
+102	Template for each endpoint:
+103	
+104	### GET /api/example
+105	- Phase: N
+106	- Status: planned
+107	- Auth: public | signed-in
+108	- Query: `name` (type, required/optional), ...
+109	- Response 200: `{ "field": "type" }`
+110	- Errors: 400, 404, ...
+111	- Used by: page or component that fetches it
+112	- Tasks: B1.2, F1.3
+113	-->
+114
+````
+
+### [2026-12-10T23:25:37.103Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+```
+
+### [2026-12-10T23:25:37.172Z] tool
+
+**tool_result**
+
+```
+1	# Frontend tasks (frontend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/frontend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `F<phase>.<number>`, for example `F1.1` is task 1 of phase 1. Each task lists what to build, where, which endpoints it uses, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/frontend/` and only in the shared files a task names (none are planned this phase). npm commands run inside `app/frontend/`.
+9	- React, TypeScript (strict), Tailwind CSS with the design tokens, React Router, Redux Toolkit with RTK Query for server data. No TanStack Query.
+10	- Indent with tabs. Few comments: only where the logic is confusing. Write tests for new components. Run lint, typecheck, tests and the build, and report the results in `status/frontend.md`.
+11	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+12	- Never run git commands that change anything.
+13	- Until the backend endpoints exist, mock `fetch` in tests. When the backend is running, check the page against it (`GET /api/products` and `/api/filters`; the owner seeds the database with `go run ./cmd/seed -reset` inside `app/backend`).
+14	
+15	## Phase 1: Catalog and Store
+16	
+17	Contract: `dev.docs/api.md` (`GET /api/products`, `GET /api/filters`) and `api/openapi.yaml`. Money is in cents; show it formatted as euros with `Intl.NumberFormat`.
+18	
+19	Order: F1.1 and F1.2 first, then F1.3, F1.4 and F1.5.
+20	
+21	### F1.1 Store route and URL state
+22	- What:
+23	  - Route `/store` and a "Store" link in the header. On the home page, replace "The store is not open yet." with a short line and a link to `/store`.
+24	  - A hook `useStoreParams` that reads and writes the page state in the URL query string with `useSearchParams`, using the same names as the API: `platform`, `region`, `genre` (repeated), `price_min`, `price_max` (cents), `sort`, `page`. Omit defaults from the URL (`sort=popularity`, `page=1`).
+25	  - Changing any filter or the sort resets `page` to 1. Use the browser history so Back works.
+26	  - Invalid values in the URL (unknown sort, `page=abc`, negative price) fall back to the defaults instead of breaking the page.
+27	- Where: `src/pages/StorePage.tsx`, `src/router/routes.tsx`, `src/components/layout/Header.tsx`, `src/pages/HomePage.tsx`, `src/features/store/useStoreParams.ts`.
+28	- Done when: tests cover reading and writing the URL state, the page reset and the fallbacks; `/store` renders a heading.
+29	
+30	### F1.2 API endpoints and types
+31	- What: add `getProducts` and `getFilters` to the RTK Query `api`. Write the TypeScript types by hand from `api/openapi.yaml` (`ProductSummary`, `ProductList`, `FilterOptions`, `FilterValue`). `getProducts` sends `platform`, `region` and `genre` as repeated parameters and omits empty ones.
+32	- Where: `src/api/api.ts` (or a new file in `src/api/`).
+33	- Done when: tests with a mocked `fetch` check the request URL for a few parameter sets, including repeated values.
+34	
+35	### F1.3 Filter sidebar
+36	- What: a `FilterSidebar` with checkbox groups for platform, region and genre (each option shows its count from `/api/filters`), two price inputs in euros (convert to cents for the URL; apply on Enter or blur, not on every keystroke), and a "Clear all" button. On mobile the sidebar is a collapsible panel opened by a "Filters" button that shows the number of active filters. Everything is keyboard accessible with labels and visible focus.
+37	- Where: `src/features/store/FilterSidebar.tsx`.
+38	- Done when: component tests cover checking and unchecking a value, the price inputs, "Clear all", and the collapsible panel; it looks right at 390 px and desktop width.
+39	
+40	### F1.4 Product card and grid
+41	- What:
+42	  - `ProductCard`: a placeholder cover tile drawn from the name (a color derived from the name plus the title's initials; `cover_url` is empty in this phase, but use it when present), the name, platform / region / genre badges, "From €x.xx" and the number of offers. The card is not clickable (the product page comes in Phase 2).
+43	  - A responsive grid (2 columns on mobile, 3 to 4 on desktop).
+44	  - Loading state (skeleton cards), error state with a "Try again" button, and an empty state ("No games match these filters") with a "Clear filters" button. Keep showing the previous results while a new page is loading.
+45	- Where: `src/features/store/ProductCard.tsx`, `ProductGrid.tsx`.
+46	- Done when: component tests cover the card content and price formatting, the placeholder when `cover_url` is null, and the three states.
+47	
+48	### F1.5 Sort and pagination
+49	- What:
+50	  - A sort select with `Popularity`, `Newest`, `Price: low to high` and `Price: high to low`.
+51	  - Pagination: previous and next buttons plus a window of page numbers, the current page marked, and a "N games" count from `total`. Changing the page updates the URL and scrolls to the top.
+52	  - If the URL has a page past the last page (empty list but `total` above 0), go to the last page.
+53	- Where: `src/features/store/SortSelect.tsx`, `Pagination.tsx`, `StorePage.tsx`.
+54	- Done when: component tests cover sort changes, page buttons (disabled at the ends) and the past-the-end redirect. With the backend running, the whole seeded catalog can be browsed and filtered.
+55
+```
+
+### [2026-12-10T23:25:37.791Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend/internal/catalog && ls; grep -n 'country\|product_type\|os' handler.go | head -40; head -40 countries.go
+description: Inspect catalog handler and countries list
+```
+
+### [2026-12-10T23:25:38.834Z] tool
+
+**tool_result**
+
+```
+countries.go
+countries_test.go
+handler.go
+handler_test.go
+model.go
+query.go
+query_test.go
+repository.go
+repository_test.go
+seed.go
+seed_data.go
+seed_test.go
+service.go
+63:		Countries:        values(q, "country"),
+64:		ProductTypes:     values(q, "product_type"),
+65:		OperatingSystems: values(q, "os"),
+109:		// Postgres rejects NUL bytes and invalid UTF-8; replaced, they simply match nothing.
+package catalog
+
+import (
+	"slices"
+	"strings"
+)
+
+const (
+	regionGlobal = "Global"
+	regionEurope = "Europe"
+	regionUS     = "United States"
+)
+
+// countryRegions says which region, besides Global, activates in each country.
+// An empty region means that only Global products work there.
+var countryRegions = map[string]string{
+	"Austria": regionEurope, "Belgium": regionEurope, "Bulgaria": regionEurope, "Croatia": regionEurope,
+	"Cyprus": regionEurope, "Czechia": regionEurope, "Denmark": regionEurope, "Estonia": regionEurope,
+	"Finland": regionEurope, "France": regionEurope, "Germany": regionEurope, "Greece": regionEurope,
+	"Hungary": regionEurope, "Iceland": regionEurope, "Ireland": regionEurope, "Italy": regionEurope,
+	"Latvia": regionEurope, "Lithuania": regionEurope, "Luxembourg": regionEurope, "Malta": regionEurope,
+	"Netherlands": regionEurope, "Norway": regionEurope, "Poland": regionEurope, "Portugal": regionEurope,
+	"Romania": regionEurope, "Slovakia": regionEurope, "Slovenia": regionEurope, "Spain": regionEurope,
+	"Sweden": regionEurope, "Switzerland": regionEurope, "United Kingdom": regionEurope,
+
+	"United States": regionUS,
+
+	"Australia": "", "Brazil": "", "Canada": "", "India": "", "Japan": "", "Mexico": "", "Turkey": "",
+}
+
+// regionsFor returns the regions that activate in at least one of the countries.
+// It is empty, and so matches nothing, if no country is known.
+func regionsFor(countries []string) []string {
+	regions := []string{}
+	for _, country := range countries {
+		region, known := countryRegions[country]
+		if !known {
+			continue
+		}
+		for _, r := range []string{regionGlobal, region} {
+```
+
+### [2026-12-10T23:25:53.498Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: Contract: `dev.docs/api.md` (`GET /api/products`, `GET /api/filters`) and `api/openapi.yaml`. Money is in cents; show it formatted as euros with `Intl.NumberFormat`.
+new_string:
+Contract: `dev.docs/api.md` (`GET /api/products`, `GET /api/filters`) and `api/openapi.yaml`. Money is in cents; show it formatted as euros with `Intl.NumberFormat`.
+
+The backend is done (B1.1 to B1.7, see `status/backend.md`), so you can build against the real API. Seed the database first (`go run ./cmd/seed -reset` inside `app/backend`): 174 products, of which 30 are not games. Facts from the backend that shape the work:
+- There are six filter groups, not three: `platform`, `region`, `genre`, `country`, `product_type` and `os`. All are repeated parameters; several values of one group are OR, different groups are AND.
+- `/api/filters` returns them as `platforms`, `regions`, `genres`, `countries`, `product_types` and `operating_systems`, plus `price`. Counts are over the whole catalog and do not change with the current selection. Lists are sorted by database collation (`Racing` comes before `RPG`), so show them in the order received.
+- Non-game products (software, eGift cards, top-ups, and so on) have an empty `genre`, and some have an empty `platform`. Never render an empty badge.
+- Items do not carry `product_type` or operating systems, so cards do not show them.
+- `country` and `region` overlap (a country implies a region), and the backend does not link them. Choosing `Europe` and `United States` together is a valid, possibly empty, result. Do not try to keep them in sync.
+- Lists with many values (`countries` has 39) must not push the other groups off the screen.
+```
+
+### [2026-12-10T23:25:54.514Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: `platform`, `region`, `genre` (repeated), `price_min`, `price_max` (cents), `sort`, `page`.
+new_string: `platform`, `region`, `genre`, `country`, `product_type`, `os` (all repeated), `price_min`, `price_max` (cents), `sort`, `page`.
+```
+
+### [2026-12-10T23:25:55.499Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: `getProducts` sends `platform`, `region` and `genre` as repeated parameters and omits empty ones.
+new_string: `FilterOptions` has all six lists and `price`. `getProducts` sends `platform`, `region`, `genre`, `country`, `product_type` and `os` as repeated parameters and omits empty ones.
+```
+
+### [2026-12-10T23:25:57.108Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: - What: a `FilterSidebar` with checkbox groups for platform, region and genre (each option shows its count from `/api/filters`), two price inputs
+new_string: - What: a `FilterSidebar` with checkbox groups for platform, region, genre, country, product type and operating system (each option shows its count from `/api/filters`; hide a group whose list is empty). A group with more than 8 values (country) shows the first 8 and a "Show all" / "Show less" button; checked values stay visible when collapsed. Each group has a heading and uses `fieldset` and `legend`. Add two price inputs
+```
+
+### [2026-12-10T23:25:58.139Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: Done when: component tests cover checking and unchecking a value, the price inputs, "Clear all", and the collapsible panel;
+new_string: Done when: component tests cover checking and unchecking a value, a group with more than 8 values collapsing and expanding, the price inputs, "Clear all", and the collapsible panel;
+```
+
+### [2026-12-10T23:25:58.917Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: the name, platform / region / genre badges, "From €x.xx"
+new_string: the name, platform / region / genre badges (skip a badge whose value is empty), "From €x.xx"
+```
+
+### [2026-12-10T23:25:59.507Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: "No games match these filters"
+new_string: "No products match these filters"
+```
+
+### [2026-12-10T23:26:00.279Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: a "N games" count from `total`.
+new_string: a "N products" count from `total` (the catalog now holds software, gift cards and top-ups, not only games).
+```
+
+### [2026-12-10T23:26:01.136Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: the card content and price formatting, the placeholder when `cover_url` is null, and the three states.
+new_string: the card content and price formatting, the placeholder when `cover_url` is null, empty badges being skipped, and the three states.
+```
+
+### [2026-12-10T23:26:01.219Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.314Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.365Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.418Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.479Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.527Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.582Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.637Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.699Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:09.054Z] assistant
+
+I updated only `dev.docs/task-frontend.md`, since that's the file you named. I reviewed the backend and ran nothing.
+
+**What the backend did**
+- **B1.1 to B1.6 are all done and match the plan.**
+  - Both endpoints and `/healthz` were checked against a seeded schema.
+  - The seed has 144 products. `go test` passes, including the database tests.
+- **B1.7 was added during development.** You asked for `country`, `product_type` and `os` filters, so the contract and `dev.docs/api.md` now describe six filter groups instead of three. The backend added 30 non-game products (software, eGift cards, top-ups, and so on), so the catalog now has 174 products. `genre` is empty for non-games, and `platform` is empty for some.
+
+**Changes to the frontend plan**
+- **F1.1:** the URL state now covers all six filter parameters.
+- **F1.2:** the types and the request builder now include all six lists.
+- **F1.3:**
+  - The sidebar has six groups, and a group with no values is hidden.
+  - A group with more than 8 values (country has 39) shows the first 8 plus "Show all". Checked values stay visible when it is collapsed.
+- **F1.4:** a badge with an empty value is skipped. The empty-state text now says "products", not "games".
+- **F1.5:** the count now reads "N products".
+- **Phase intro:** it tells the frontend to build against the real API. It explains that region and country overlap on purpose, that the filter lists should keep the order the API returns them in (database order puts `Racing` before `RPG`), and that items carry no product type or OS.
+
+**What I did not change, and why**
+- **`dev.docs/api.md`:** both endpoints still say `planned`. B1.6 reports they are built. I can flip them once you approve.
+- **`DECISIONS.md`:** the backend notes for it aren't recorded yet:
+  - country is derived from region, using a fixed list of 39 countries;
+  - OS values are generated and not real;
+  - count and page are two queries without a shared transaction, which is a known gap.
+- **`README.md`:** it still lists B1.1 to B1.6 and does not mention B1.7.
+- **Tester tasks (T1.2, T1.3):** they don't cover the three new filters. Do you want one simple test case for each?
+
+**Before you run the frontend agent**
+- You haven't seeded the dev database. Run this once with your `.env`:
+  ```
+  cd app/backend
+  go run ./cmd/seed -reset
+  ```
+- The backend's `catalog` and `database` test packages can collide once on a brand-new database. Use `go test -p 1` if that happens.
+
+Should I update `api.md`, `DECISIONS.md`, `README.md` and the two tester tasks to match?
+
+### [2026-12-10T23:29:29.442Z] user
+
+yes, update all of them
+
+### [2026-12-10T23:29:31.576Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && cat dev.docs/task-tester.md; echo ----; sed -n '/^## D36/,$p' DECISIONS.md | head -60; echo ----; cat README.md
+description: Read tester tasks, latest decisions and README
+```
+
+### [2026-12-10T23:29:32.759Z] tool
+
+**tool_result**
+
+```
+# Tester tasks (qa-tester)
+
+Written by the team-lead after each phase discussion. The qa-tester reads this file, `dev.docs/api.md` and the other agents' status files, and reports progress in `status/tester.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `T<phase>.<number>`, for example `T1.1` is task 1 of phase 1. Each task lists what to test, which backend (`B`) and frontend (`F`) tasks it covers, and when it is done.
+
+General rules for every task:
+- Work in `app/testing/` and only in the shared files a task names. You may add `*_test.go` files in `app/backend/` and edit CI files when a task says so. Never change application code; report bugs with the task ID and owning agent.
+- **Keep the tests simple.** A few clear tests that check the important behavior, table-driven where it fits, small helpers, no clever abstractions. Do not test things that are already covered by the backend's own unit tests.
+- Indent with tabs. YAML files (CI) use spaces because YAML does not allow tabs. Few comments.
+- Tests must be deterministic: no fixed sleeps, wait on conditions.
+- Never copy cookie, storage or secret values into reports or logs.
+
+## Phase 1: Catalog and Store
+
+Order: T1.1 can start right away. T1.2 needs B1.3–B1.5. T1.3 needs B1.2 and the frontend tasks.
+
+### T1.1 CI pipeline (this was T0.2, skipped in Phase 0)
+- Covers: all backend and frontend tasks
+- What: `.github/workflows/ci.yml` with two jobs named exactly `backend` and `frontend` (the owner will use these names as required checks; the `e2e` job is added in T1.3). Triggers: pull requests into `development` and `main`, and pushes to `development`.
+  - `backend`: set up Go from `app/backend/go.mod`; a Postgres 16 service; `TEST_DATABASE_URL` set to it; `go vet ./...` and `go test -count=1 ./...` in `app/backend`.
+  - `frontend`: Node 22; `npm ci`, lint, typecheck, test and build in `app/frontend`.
+  - Pin actions to a major version tag. Do not print secrets; use only throwaway values for the CI database.
+- Done when: the file is complete and reviewed. You cannot run GitHub Actions; say so and list anything you are unsure about. The first push shows whether it works.
+
+### T1.2 API integration tests
+- Covers: B1.3, B1.4, B1.5, B1.6 (and the old T0.1 health test)
+- What: Go tests in `app/backend/internal/catalog` (and one in `internal/platform/health`) against a real database from `TEST_DATABASE_URL` (skip with a clear message if unset). Insert a small fixture of about 10 products with offers inside the test (do not use the full seed) and call the real router with `httptest`:
+  - `GET /api/products`: no filters; each filter alone; several values of one filter (OR); filters combined (AND); price range is inclusive; each of the four sorts, including the tiebreak by id; page 1, a partial last page, and a page past the end (empty `items`, correct `total`); a product whose only offers are inactive or have stock 0 is not listed, and such offers do not change `price_from_cents` or `offers_count`.
+  - Invalid input returns 400 with `error.code` `invalid_parameter`: unknown `sort`, `page=0`, `price_min` above `price_max`, a non-numeric price.
+  - `GET /api/filters`: counts per value and the price bounds match the fixture.
+  - `/healthz`: 200 `{"status":"ok","db":"ok"}` with a working database, and 503 `{"status":"error","db":"error"}` after the pool is closed.
+- Done when: the tests pass locally and in CI.
+
+### T1.3 Playwright setup and Store test
+- Covers: B1.2, B1.6, F1.1–F1.5
+- What:
+  - `app/testing/` with its own `package.json` (npm), `@playwright/test`, and `playwright.config.ts`: base URL from `BASE_URL` (default `http://localhost:8080`), Chromium only, no web server started by the config, trace on first retry. A short `app/testing/README.md` explains how to run it (seed the database, build the frontend, start the backend, run the tests).
+  - `store.spec.ts`, three tests:
+    1. The Store page shows product cards and the pagination, and the footer shows "API: ok".
+    2. Choose a platform filter: the number of games changes, every visible card shows that platform, and the URL contains `platform=<value>`.
+    3. Reload the page with that URL: the filter is still checked and the same results show.
+  - Add the `e2e` job to `ci.yml` (needs `backend` and `frontend`): start a Postgres service, build the frontend, run `go run ./cmd/seed -reset`, start the server with `WEB_DIR` pointing at the build, install the Playwright browser, run the tests, and upload the Playwright report only when the tests fail.
+- Done when: the three tests pass against a locally running app (seeded database, backend serving the built frontend), and CI runs the same command.
+----
+----
+��#   e i a - a p p - 7 c 4 d :   P h a s e   1 ,   C a t a l o g   a n d   S t o r e 
+ 
+ B r a n c h   ` f e a t u r e / p h a s e - 1 - c a t a l o g - s t o r e ` .   A   g a m e - k e y   m a r k e t p l a c e   i n   E n e b a ' s   s t y l e   ( G o   A P I ,   R e a c t   a p p ,   P o s t g r e S Q L ) .   L i v e :   h t t p s : / / e i a - a p p - 7 c 4 d . o n r e n d e r . c o m / 
+ 
+ P h a s e   1   a d d s   t h e   p r o d u c t   c a t a l o g   a n d   t h e   S t o r e   p a g e .   P h a s e   0   ( f o u n d a t i o n )   i s   a l r e a d y   m e r g e d . 
+ 
+ * * G o a l : * *   t h e   w h o l e   s e e d e d   c a t a l o g   c a n   b e   b r o w s e d   a n d   f i l t e r e d   o n   t h e   l i v e   s i t e ,   w i t h   t h e   f i l t e r s ,   s o r t   a n d   p a g e   k e p t   i n   t h e   U R L . 
+ 
+ # #   W h a t   w i l l   b e   b u i l t 
+ 
+ -   * * C a t a l o g   d a t a : * *   t a b l e s   f o r   p r o d u c t s ,   s e l l e r s   a n d   o f f e r s ,   a n d   a   s e e d   c o m m a n d   t h a t   c r e a t e s   a b o u t   1 5 0   p r o d u c t s   n a m e d   a f t e r   r e a l   g a m e s   ( g e n e r a t e d   d e s c r i p t i o n s ,   s e l l e r s ,   p r i c e s   a n d   s t o c k ;   n o   c o v e r   a r t ) . 
+ -   * * A P I : * *   ` G E T   / a p i / p r o d u c t s `   ( f i l t e r s   f o r   p l a t f o r m ,   r e g i o n ,   g e n r e   a n d   p r i c e   r a n g e ;   s o r t   b y   p o p u l a r i t y ,   n e w e s t   o r   p r i c e ;   p a g i n a t i o n )   a n d   ` G E T   / a p i / f i l t e r s `   ( t h e   v a l u e s   t h a t   e x i s t ,   w i t h   c o u n t s ) .   D e t a i l s   i n   [ d e v . d o c s / a p i . m d ] ( d e v . d o c s / a p i . m d ) . 
+ -   * * S t o r e   p a g e * *   ( ` / s t o r e ` ) :   f i l t e r   s i d e b a r ,   s o r t   c o n t r o l ,   p r o d u c t   g r i d   w i t h   p l a c e h o l d e r   c o v e r s ,   p a g i n a t i o n .   F i l t e r   s t a t e   l i v e s   i n   t h e   U R L . 
+ -   * * C a r r i e d   o v e r   f r o m   P h a s e   0 : * *   C I   p i p e l i n e ,   t h e   ` / h e a l t h z `   i n t e g r a t i o n   t e s t ,   a n d   a   l o n g e r   d a t a b a s e   p i n g   t i m e o u t   f o r   t h e   N e o n   f r e e   t i e r . 
+ 
+ # #   T a s k s 
+ 
+ T a s k   d e t a i l s   a r e   i n   ` d e v . d o c s / ` .   R e s u l t s   a r e   r e p o r t e d   i n   ` s t a t u s / ` . 
+ 
+ # # #   B a c k e n d   ( [ t a s k - b a c k e n d . m d ] ( d e v . d o c s / t a s k - b a c k e n d . m d ) ) 
+ 
+ |   T a s k   |   W h a t   |   S t a t u s   | 
+ | - - - | - - - | - - - | 
+ |   B 1 . 1   |   C a t a l o g   t a b l e s   ( m i g r a t i o n   ` 0 0 0 2 ` )   |   t o d o   | 
+ |   B 1 . 2   |   S e e d   c o m m a n d ,   a b o u t   1 5 0   p r o d u c t s   |   t o d o   | 
+ |   B 1 . 3   |   Q u e r y   b u i l d e r   a n d   r e p o s i t o r y   |   t o d o   | 
+ |   B 1 . 4   |   ` G E T   / a p i / p r o d u c t s `   |   t o d o   | 
+ |   B 1 . 5   |   ` G E T   / a p i / f i l t e r s `   |   t o d o   | 
+ |   B 1 . 6   |   R o u t e   w i r i n g   a n d   a   5   s   ` / h e a l t h z `   p i n g   t i m e o u t   |   t o d o   | 
+ 
+ # # #   F r o n t e n d   ( [ t a s k - f r o n t e n d . m d ] ( d e v . d o c s / t a s k - f r o n t e n d . m d ) ) 
+ 
+ |   T a s k   |   W h a t   |   S t a t u s   | 
+ | - - - | - - - | - - - | 
+ |   F 1 . 1   |   S t o r e   r o u t e ,   h e a d e r   l i n k ,   U R L   s t a t e   |   t o d o   | 
+ |   F 1 . 2   |   R T K   Q u e r y   e n d p o i n t s   a n d   t y p e s   |   t o d o   | 
+ |   F 1 . 3   |   F i l t e r   s i d e b a r   |   t o d o   | 
+ |   F 1 . 4   |   P r o d u c t   c a r d   a n d   g r i d   w i t h   l o a d i n g ,   e r r o r   a n d   e m p t y   s t a t e s   |   t o d o   | 
+ |   F 1 . 5   |   S o r t   a n d   p a g i n a t i o n   |   t o d o   | 
+ 
+ # # #   T e s t e r   ( [ t a s k - t e s t e r . m d ] ( d e v . d o c s / t a s k - t e s t e r . m d ) ) 
+ 
+ |   T a s k   |   W h a t   |   S t a t u s   | 
+ | - - - | - - - | - - - | 
+ |   T 1 . 1   |   C I   p i p e l i n e   ( ` b a c k e n d `   a n d   ` f r o n t e n d `   j o b s )   |   t o d o   | 
+ |   T 1 . 2   |   A P I   i n t e g r a t i o n   t e s t s   a n d   t h e   ` / h e a l t h z `   t e s t   |   t o d o   | 
+ |   T 1 . 3   |   P l a y w r i g h t   s e t u p ,   t h r e e   S t o r e   t e s t s ,   ` e 2 e `   C I   j o b   |   t o d o   | 
+ 
+```
+
+### [2026-12-10T23:29:36.009Z] assistant
+
+**tool_use: Bash**
+
+```
+command: file DECISIONS.md README.md dev.docs/*.md api/openapi.yaml; tail -c 1500 DECISIONS.md | iconv -f UTF-16 -t UTF-8 2>/dev/null | tail -12; grep -c '' DECISIONS.md
+description: Check file encodings and the tail of DECISIONS.md
+```
+
+### [2026-12-10T23:29:39.376Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md:              ASCII text, with very long lines (570)
+README.md:                 Unicode text, UTF-16, little-endian text
+dev.docs/api.md:           ASCII text, with very long lines (337)
+dev.docs/task-backend.md:  ASCII text, with very long lines (729)
+dev.docs/task-frontend.md: Unicode text, UTF-8 text, with very long lines (721)
+dev.docs/task-tester.md:   Unicode text, UTF-8 text, with very long lines (421)
+api/openapi.yaml:          ASCII text
+畴㨠晡捥瑥搠捯畮瑳⁷潵汤⁮敥搠潮攠煵敲礠灥爠晩汴敲⁧牯異⸠簊簠䐴〠簠ㄠ簠周攠獥敤⁵獥猠牥慬⁧慭攠瑩瑬敳⁡猠湡浥猠潮汹㬠摥獣物灴楯湳Ⱐ獥汬敲猬⁰物捥猬⁳瑯捫⁡湤⁰潰畬慲楴礠慲攠来湥牡瑥搮⁠捯癥牟畲池⁳瑡祳⁥浰瑹⁡湤⁴桥⁦牯湴敮搠摲慷猠愠灬慣敨潬摥爠瑩汥⸠周攠獥敤⁩猠摥瑥牭楮楳瑩挠慮搠湥敤猠怭牥獥瑠⁴漠牥灬慣攠數楳瑩湧⁤慴愠簠乡浥猠慲攠灬慩渠晡捴猠慮搠浡步⁴桥⁐桡獥″⁴祰漠瑥獴⁲敡汩獴楣⸠偵扬楳桥牳✠捯癥爠慲琠楳⁣潰祲楧桴敤⸠䙩硥搠摡瑡⁭慫敳⁴敳瑳⁲数敡瑡扬攮⁼੼⁄㐱⁼‱⁼⁏湥⁣畲牥湣礠⡠䕕剠⤠楮⁴桥⁤慴愠慮搠瑨攠䅐䤠景爠湯眠簠䄠獨潲瑣畴㨠瑨攠獣桥浡⁫敥灳⁡⁠捵牲敮捹怠捯汵浮Ⱐ獯⁭潲攠捵牲敮捩敳⁣慮⁢攠慤摥搠污瑥爮⁼੼⁄㐲⁼‱⁼⁔桥⁓瑯牥⁕剌⁣慲物敳⁴桥⁁偉❳⁯睮⁰慲慭整敲⁮慭敳Ⱐ睩瑨⁰物捥猠楮⁣敮瑳 恰物捥彭楮㴱〰だ⤠簠卩浰汥獴⁭慰灩湧⁢整睥敮⁕剌Ⱐ獴慴攠慮搠牥煵敳琮⁅畲潳⁡牥⁳桯睮⁯湬礠楮⁴桥⁩湰畴献⁼੼⁄㐳⁼‱⁼⁐牯摵捴⁣慲摳⁡牥⁮潴⁣汩捫慢汥⁵湴楬⁐桡獥′⁼⁔桥牥⁩猠湯⁰牯摵捴⁰慧攠祥琻⁮漠摥慤⁬楮歳⸠簊簠䐴㐠簠ㄠ簠佦晳整⁰慧楮慴楯渠⡠灡来怬⁠灡来彳楺敠Ⱐ浡硩浵洠㘰⤠睩瑨⁡⁳数慲慴攠瑯瑡氠捯畮琠簠䅢潵琠ㄵ〠灲潤畣瑳㬠步祳整⁰慧楮慴楯渠楳⁮潴⁮敥摥搮⁼੼⁄㐵⁼‱⁼⁔桥⁣慴慬潧⁴慢汥猠慤搠恵湩煵攠⡰牯摵捴彩搬⁳敬汥牟楤⥠⁯渠潦晥牳⁡湤⁡渠楮摥砠潮⁠灲潤畣瑳⡧敮牥⥠⁼⁏湥⁯晦敲⁰敲⁳敬汥爠灥爠灲潤畣琬⁡湤⁴桥⁧敮牥⁦楬瑥爠楳⁵獥搠潮⁥癥特⁓瑯牥⁲敱略獴⸠簊簠䐴㘠簠ㄠ簠偨慳攠ㄠ允⁳瑡祳⁳浡汬㨠䍉Ⱐ䅐䤠楮瑥杲慴楯渠瑥獴猠潮⁡⁳浡汬⁦楸瑵牥Ⱐ慮搠瑨牥攠偬慹睲楧桴⁴敳瑳⸠周攠獫楰灥搠偨慳攠〠允 䐳〩⁩猠景汤敤⁩渠慳⁔ㄮㄠ慮搠瑨攠桥慬瑨⁴敳琠楮⁔ㄮ㈠簠周攠潷湥爠慳步搠景爠獩浰汥⁴敳瑳⸠簊52
+```
+
+### [2026-12-10T23:29:41.575Z] assistant
+
+**tool_use: Bash**
+
+```
+command: head -8 DECISIONS.md | cut -c1-300; echo ...; tail -13 DECISIONS.md
+description: Show DECISIONS.md header and last rows
+```
+
+### [2026-12-10T23:29:42.277Z] tool
+
+**tool_result**
+
+```
+# Decisions
+
+Every decision, shortcut and cut scope, with a short reason. Written by the team-lead. Agents report shortcuts in their status files; the team-lead adds them here.
+
+| # | Phase | Decision | Why |
+|---|---|---|---|
+| D1 | 0 | Go instead of PHP; REST instead of GraphQL | Go is the chosen backend language. REST fits the simple resource-style endpoints here and is easy to explain and test. |
+| D2 | 0 | Standard Go project layout with `internal/` only, no `pkg/` | Nothing in this project is meant to be reused by other projects, and `internal/` makes the compiler enforce that. |
+...
+| D34 | 0 | A missing `/assets/*` file returns a JSON 404 instead of `index.html`; paths with `..` or a backslash return 404; non-GET/HEAD requests to static paths return 405 | Stops a broken asset link from silently serving HTML as JavaScript or CSS. |
+| D35 | 0 | Known limit: the `fg-muted` color on the `surface` color is 3.7:1, below 4.5:1 for small text | Use `fg-secondary` on `surface`. To be fixed in the Phase 7 accessibility pass. |
+| D36 | 1 | `products.popularity` is a seeded integer column | A shortcut. Phase 4 computes best sellers from sales; until then the Store's "popularity" sort needs some number. |
+| D37 | 1 | A product's price is its cheapest active in-stock offer (`price_from_cents`); products with no such offer are not listed in the Store | One number per card, and the price filter and sort use it. Out-of-stock display belongs to the Phase 2 product page. |
+| D38 | 1 | Platform, region and genre are stored as display text (`Steam`, `Global`, `RPG`); `GET /api/filters` returns the values that exist, with counts | One source of truth in the database, so the frontend needs no value lists. |
+| D39 | 1 | Several values of one filter are OR, different filters are AND. Filter counts cover the whole catalog and do not change with the current selection | A shortcut: faceted counts would need one query per filter group. |
+| D40 | 1 | The seed uses real game titles as names only; descriptions, sellers, prices, stock and popularity are generated. `cover_url` stays empty and the frontend draws a placeholder tile. The seed is deterministic and needs `-reset` to replace existing data | Names are plain facts and make the Phase 3 typo test realistic. Publishers' cover art is copyrighted. Fixed data makes tests repeatable. |
+| D41 | 1 | One currency (`EUR`) in the data and the API for now | A shortcut: the schema keeps a `currency` column, so more currencies can be added later. |
+| D42 | 1 | The Store URL carries the API's own parameter names, with prices in cents (`price_min=1000`) | Simplest mapping between URL, state and request. Euros are shown only in the inputs. |
+| D43 | 1 | Product cards are not clickable until Phase 2 | There is no product page yet; no dead links. |
+| D44 | 1 | Offset pagination (`page`, `page_size`, maximum 60) with a separate total count | About 150 products; keyset pagination is not needed. |
+| D45 | 1 | The catalog tables add `unique (product_id, seller_id)` on offers and an index on `products(genre)` | One offer per seller per product, and the genre filter is used on every Store request. |
+| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+```
+
+### [2026-12-10T23:29:51.089Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string: | D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+new_string:
+| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+| D47 | 1 | Owner request during Phase 1 (B1.7): three more filters, `country`, `product_type` and `os`, in `GET /api/products` and `GET /api/filters`. The seed grows to 174 products with 30 non-game ones (software, eGift cards, top-ups, and so on). This replaces "about 150 products" in D40 | The owner wanted a Store closer to Eneba's. Non-games have an empty `genre`, and some an empty `platform`; they are left out of those counts. |
+| D48 | 1 | `country` is derived from `region`, not stored: a fixed list of 39 countries in `countries.go`, each mapped to a region (United Kingdom, Norway, Switzerland and Iceland count as Europe). A country matches `Global` products plus products of its region | A shortcut: no per-country availability data. The list needs a code change to grow. |
+| D49 | 1 | The operating systems of games are generated by the seed (fixed seed), not real. Items in `GET /api/products` carry neither `product_type` nor operating systems | A shortcut: Phase 2's product page can add them if needed. Cards only need what they show. |
+| D50 | 1 | Known limits in the catalog query: the count and the page are two queries without a shared transaction, so `total` can differ from the page by one in a rare race; filter lists are sorted in database collation order (`Racing` before `RPG`); an empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given; NUL bytes and invalid UTF-8 in a filter value are replaced so they match nothing | Acceptable for a read-only demo catalog. A transaction or a fixed collation can be added if it ever matters. |
+```
+
+### [2026-12-10T23:29:51.923Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -i 's/^- Status: planned$/- Status: built (B1.6 done, 2026-12-10; no QA test yet)/' dev.docs/api.md && grep -n 'Status:' dev.docs/api.md
+description: Mark the two Phase 1 endpoints as built in api.md
+```
+
+### [2026-12-10T23:29:53.038Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\DECISIONS.md has been updated successfully.
+```
+
+### [2026-12-10T23:29:53.676Z] tool
+
+**tool_result**
+
+```
+28:- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+37:- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+80:- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+106:- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+[This command modified 1 file you've previously read: dev.docs\api.md. Call Read before editing.]
+```
+
+### [2026-12-10T23:29:56.812Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -i '106s/.*/- Status: planned/' dev.docs/api.md && sed -i 's/^- Tasks: B1\.3, B1\.4, F1\.2/- Tasks: B1.3, B1.4, B1.7, F1.2/; s/^- Tasks: B1\.5, F1\.2/- Tasks: B1.5, B1.7, F1.2/' dev.docs/api.md && sed -n '104,108p;76p;99p' dev.docs/api.md
+description: Restore template line and add B1.7 to task lists
+```
+
+### [2026-12-10T23:29:57.883Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string:   - Invalid input returns 400
+new_string:
+  - The three newer filters, one case each: `country=Germany` returns `Global` and `Europe` products but not `United States` ones; `product_type=Software` returns only software; `os=Linux` returns only products that list Linux.
+  - Invalid input returns 400
+```
+
+### [2026-12-10T23:29:58.979Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string:   - `GET /api/filters`: counts per value and the price bounds match the fixture.
+new_string:   - `GET /api/filters`: counts per value (all six lists) and the price bounds match the fixture. The fixture includes one non-game product with an empty `genre`, which must not appear in the genre list.
+```
+
+### [2026-12-10T23:30:00.212Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string: - Covers: B1.3, B1.4, B1.5, B1.6 (and the old T0.1 health test)
+new_string: - Covers: B1.3, B1.4, B1.5, B1.6, B1.7 (and the old T0.1 health test). The backend already has its own tests (`status/backend.md`); add only what they lack, and check first so nothing is duplicated.
+```
+
+### [2026-12-10T23:30:00.885Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string: the number of games changes, every visible card shows that platform
+new_string: the number of products changes, every visible card shows that platform
+```
+
+### [2026-12-10T23:30:01.686Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string:   - `store.spec.ts`, three tests:
+new_string:   - `store.spec.ts`, three tests (the seeded catalog has 174 products, so the first page is full and there are several pages):
+```
+
+### [2026-12-10T23:30:04.955Z] tool
+
+**tool_result**
+
+```
+- Tasks: B1.3, B1.4, B1.7, F1.2, F1.4, F1.5, T1.2, T1.3
+- Tasks: B1.5, B1.7, F1.2, F1.3, T1.2
+### GET /api/example
+- Phase: N
+- Status: planned
+- Auth: public | signed-in
+- Query: `name` (type, required/optional), ...
+[This command modified 1 file you've previously read: dev.docs\api.md. Call Read before editing.]
+```
+
+### [2026-12-10T23:30:05.036Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:05.118Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:05.189Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:05.254Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:05.331Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:07.485Z] assistant
+
+Updating the docs to match the backend; the Phase 1 README is the last one.
+
+### [2026-12-10T23:30:07.780Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+limit: 3
+```
+
+### [2026-12-10T23:30:07.812Z] tool
+
+**tool_result**
+
+```
+1	# eia-app-7c4d: Phase 1, Catalog and Store
+2	
+3	Branch `feature/phase-1-catalog-store`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+```
+
+### [2026-12-10T23:30:13.958Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+content:
+# eia-app-7c4d: Phase 1, Catalog and Store
+
+Branch `feature/phase-1-catalog-store`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+
+Phase 1 adds the product catalog and the Store page. Phase 0 (foundation) is already merged.
+
+**Goal:** the whole seeded catalog can be browsed and filtered on the live site, with the filters, sort and page kept in the URL.
+
+## What will be built
+
+- **Catalog data:** tables for products, sellers and offers, and a seed command that creates 174 products (144 named after real games, 30 non-game products such as software, eGift cards and top-ups) with generated descriptions, sellers, prices and stock; no cover art.
+- **API:** `GET /api/products` (filters for platform, region, genre, country, product type, operating system and price range; sort by popularity, newest or price; pagination) and `GET /api/filters` (the values that exist, with counts). Details in [dev.docs/api.md](dev.docs/api.md).
+- **Store page** (`/store`): filter sidebar, sort control, product grid with placeholder covers, pagination. Filter state lives in the URL.
+- **Carried over from Phase 0:** CI pipeline, the `/healthz` integration test, and a longer database ping timeout for the Neon free tier.
+
+## Tasks
+
+Task details are in `dev.docs/`. Results are reported in `status/`.
+
+### Backend ([task-backend.md](dev.docs/task-backend.md))
+
+| Task | What | Status |
+|---|---|---|
+| B1.1 | Catalog tables (migration `0002`) | done |
+| B1.2 | Seed command, real game titles | done |
+| B1.3 | Query builder and repository | done |
+| B1.4 | `GET /api/products` | done |
+| B1.5 | `GET /api/filters` | done |
+| B1.6 | Route wiring and a 5 s `/healthz` ping timeout | done |
+| B1.7 | Owner request: `country`, `product_type` and `os` filters, non-game seed products (migration `0003`) | done |
+
+### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+
+| Task | What | Status |
+|---|---|---|
+| F1.1 | Store route, header link, URL state | todo |
+| F1.2 | RTK Query endpoints and types | todo |
+| F1.3 | Filter sidebar (six groups, price range) | todo |
+| F1.4 | Product card and grid with loading, error and empty states | todo |
+| F1.5 | Sort and pagination | todo |
+
+### Tester ([task-tester.md](dev.docs/task-tester.md))
+
+| Task | What | Status |
+|---|---|---|
+| T1.1 | CI pipeline (`backend` and `frontend` jobs) | todo |
+| T1.2 | API integration tests and the `/healthz` test | todo |
+| T1.3 | Playwright setup, three Store tests, `e2e` CI job | todo |
+
+```
+
+### [2026-12-10T23:30:14.941Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:30:21.225Z] assistant
+
+I updated all five files. I haven't run or built anything.
+
+- **`dev.docs/api.md`:**
+  - Both Phase 1 endpoints are now `built`, with a note that B1.6 is done and no QA test has run yet.
+  - B1.7 is added to both endpoints' task lists.
+  - I restored the template's `planned` line, which a bulk edit changed by mistake.
+- **`DECISIONS.md`:** D47–D50 record the backend's B1.7 notes.
+  - D47: the three new filters, which you requested, and the 174-product seed.
+  - D48: country is derived from region, using a fixed list of 39 countries.
+  - D49: the operating systems are generated, and items carry no product type or OS.
+  - D50: known limits. Count and page are two separate queries, lists use database sort order, and empty parameters count as not given.
+- **`dev.docs/task-tester.md`:**
+  - T1.2 adds one case each for `country`, `product_type` and `os`.
+  - T1.2 also adds a fixture product with an empty `genre`, which must stay out of the genre list.
+  - T1.2 tells QA to check what the backend tests already cover before adding more.
+  - T1.3 now says "products" and notes there are 174 products, so pagination is visible.
+- **`README.md`:** B1.1–B1.7 are marked done, and the frontend and tester rows are still `todo`. I wrote it as UTF-8. The old file was UTF-16, which some tools and GitHub render poorly.
+- **`dev.docs/task-frontend.md`:** done in my previous message.
+
+**Not changed**
+- **`ai-logs/timeline.md`** has no row for the backend's Phase 1 run. I'll add it with the other runs when the phase closes.
+- **Stale Heroku mentions** are still in `PROJECT_PLAN.md`, the Dockerfile comment and `ai-logs/README.md`. The `AGENT_NAME` note is also missing there.
+
+**Next step.** Seed your dev database (`cd app/backend; go run ./cmd/seed -reset`), then run the frontend agent on F1.1–F1.5. T1.1 (CI) can run now alongside it. T1.2 and T1.3 follow the frontend.
+

@@ -34,6 +34,15 @@ func TestMigrate(t *testing.T) {
 	if !exists {
 		t.Error("pg_trgm extension is missing")
 	}
+
+	for _, table := range []string{"products", "sellers", "offers"} {
+		if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
+			t.Fatalf("query table %s: %v", table, err)
+		}
+		if !exists {
+			t.Errorf("table %s is missing", table)
+		}
+	}
 }
 
 func TestConnectInvalidURL(t *testing.T) {
