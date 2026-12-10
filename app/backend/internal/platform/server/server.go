@@ -1,0 +1,74 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const shutdownTimeout = 10 * time.Second
+
+// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, frontend http.Handler) http.Handler {
+	r := chi.NewRouter()
+	r.Use(httpx.Recover(logger))
+	r.Use(httpx.RequestLogger(logger))
+
+	r.Get("/healthz", health.Handler(db))
+
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
+			httpx.NotFound(w, req)
+			return
+		}
+		frontend.ServeHTTP(w, req)
+	})
+	r.MethodNotAllowed(httpx.MethodNotAllowed)
+
+	return r
+}
+
+func NewHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
+// Run starts the server and blocks until ctx is cancelled (SIGINT or SIGTERM),
+// then lets in-flight requests finish before returning.
+func Run(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("server listening", "addr", srv.Addr)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		logger.Info("shutting down")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+	return nil
+}

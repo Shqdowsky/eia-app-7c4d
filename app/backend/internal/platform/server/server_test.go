@@ -1,0 +1,101 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakePinger struct{ err error }
+
+func (f fakePinger) Ping(context.Context) error { return f.err }
+
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+func TestRouter(t *testing.T) {
+	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("frontend"))
+	})
+	healthy := NewRouter(discard, fakePinger{}, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, frontend)
+
+	tests := []struct {
+		name       string
+		router     http.Handler
+		method     string
+		target     string
+		wantStatus int
+		wantBody   string
+	}{
+		{"healthy", healthy, http.MethodGet, "/healthz", 200, `{"status":"ok","db":"ok"}`},
+		{"database down", broken, http.MethodGet, "/healthz", 503, `{"status":"error","db":"error"}`},
+		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
+		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
+		{"wrong method", healthy, http.MethodPost, "/healthz", 405, `"code":"method_not_allowed"`},
+		{"other paths go to the frontend", healthy, http.MethodGet, "/store", 200, "frontend"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			tt.router.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.target, nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("body = %q, want it to contain %q", rec.Body.String(), tt.wantBody)
+			}
+		})
+	}
+}
+
+func TestRouterPanicReturnsJSON500(t *testing.T) {
+	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("boom")
+	})
+	router := NewRouter(discard, fakePinger{}, frontend)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"code":"internal_error"`) || strings.Contains(rec.Body.String(), "boom") {
+		t.Errorf("unexpected body: %q", rec.Body.String())
+	}
+}
+
+func TestRunStopsOnContextCancel(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	listener.Close()
+
+	srv := NewHTTPServer(addr, http.NotFoundHandler())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, srv, discard) }()
+
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Run returned %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Run did not return after cancel")
+	}
+}

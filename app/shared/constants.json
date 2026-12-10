@@ -1,0 +1,7 @@
+{
+	"events": {
+		"cartInvalidated": "cart.invalidated",
+		"ordersInvalidated": "orders.invalidated"
+	},
+	"authCookieName": "eia_session"
+}
