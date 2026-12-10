@@ -1,0 +1,73 @@
+openapi: 3.0.3
+info:
+  title: eia-app-7c4d API
+  version: 0.1.0
+  description: |
+    API contract between backend and frontend. This file is the source of truth;
+    dev.docs/api.md is the readable summary.
+
+    Conventions
+    - Domain endpoints live under /api. /healthz and /ws are at the root.
+    - JSON, UTF-8. Money is an integer number of cents plus a currency code.
+    - Timestamps are RFC 3339 in UTC.
+    - Every error response uses the ApiError shape.
+    - An unknown /api/* path returns a JSON 404 (ApiError), never index.html.
+servers:
+  - url: /
+tags:
+  - name: platform
+    description: Technical endpoints (health)
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      tags: [platform]
+      summary: Liveness and database check
+      description: Pings the database. Used by the frontend footer and by deploy checks.
+      responses:
+        "200":
+          description: The server and the database are healthy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+                db: ok
+        "503":
+          description: The server is running but the database ping failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: error
+                db: error
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, db]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+        db:
+          type: string
+          enum: [ok, error]
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable code in snake_case, for example not_found.
+              example: not_found
+            message:
+              type: string
+              description: Human-readable message. Never contains secrets or internal details.
+              example: resource not found
