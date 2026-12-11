@@ -8735,3 +8735,754 @@ Two things are still open from earlier:
 - **Country-to-region mapping:** it lives in `countryFitsRegion.ts` and duplicates backend logic. I flagged it for the team-lead in `status/frontend.md`.
 - **Browser and backend checks:** none of the product page work has been checked against the live backend or in Firefox or Safari.
 
+### [2026-12-11T18:07:56.591Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\app\frontend\src\api\api.ts in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+frontend part is also commited, check what was developed and make updates if needed
+
+### [2026-12-11T18:08:01.149Z] assistant
+
+[Bash: git status -sb | head -40; echo ---; git log --oneline -5; echo ---; tail -n 12 status/frontend.md | cut -c1-600]
+
+### [2026-12-11T18:08:01.912Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:08.600Z] assistant
+
+The frontend and backend Phase 2 work is committed. I'll read the backend and tester status rows, plus the full F2.1 row, before reviewing the code.
+
+### [2026-12-11T18:08:09.302Z] assistant
+
+[Bash: grep -n '^| B2\|^| Owner' status/backend.md | cut -c1-900; echo ---; grep -n '^| T' status/tester.md; echo ---; grep ...]
+
+### [2026-12-11T18:08:09.794Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:15.053Z] assistant
+
+Two things need attention: the tester row for T2.1 is missing, and the owner-requested "Instant refunds" line is a promise the demo doesn't keep. Next I'll check the code's imports against the feature rules, and look at the product feature's text.
+
+### [2026-12-11T18:08:15.990Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src && find features/product pages/ProductPage.tsx shared -type f | sort;...]
+
+### [2026-12-11T18:08:16.866Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:20.154Z] assistant
+
+The imports follow the feature rules. `countryFitsRegion.ts` may duplicate the backend's country-to-region map, so I'll compare the two.
+
+### [2026-12-11T18:08:20.888Z] assistant
+
+[Bash: cat features/product/countryFitsRegion.ts | head -40; echo ---; grep -c '' ../../backend/internal/catalog/countries.g...]
+
+### [2026-12-11T18:08:21.379Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:29.669Z] assistant
+
+The frontend country map matches the backend's 39 countries and its 31 European ones. It's still a duplicate, and the code's own comment says so. Next I'll read the offers split and the two info rows, so the decisions describe the code accurately.
+
+### [2026-12-11T18:08:30.255Z] assistant
+
+[Bash: cat features/product/OfferList.tsx | head -60; echo ---; sed -n '25,42p' features/product/ProductDetails.tsx; echo --...]
+
+### [2026-12-11T18:08:30.738Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:39.793Z] assistant
+
+The owner-requested copy has a problem. "Instant refunds" promises a feature the demo doesn't have, and its wording is close to Eneba's own text, which the plan forbids. I'll record that as an open decision for you. I'll also record the layout changes, mark the endpoint as built in `api.md`, and update the Phase 2 README now that the branch exists. The README needs a full read before I rewrite it.
+
+### [2026-12-11T18:08:40.006Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T18:08:40.035Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:40.582Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T18:08:42.878Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\DECISIONS.md]
+
+### [2026-12-11T18:08:42.930Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:43.087Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:48.799Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T18:08:49.893Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && printf '%s\n' '| 2026-12-11 | Task #9 | backend-developer | Phase 2 backend, B2.1–B...]
+
+### [2026-12-11T18:08:50.969Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:51.650Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:08:58.697Z] assistant
+
+The Phase 2 frontend and backend are committed and match the contract, with three exceptions. Two are owner layout changes I've recorded as decisions. The third is copy that needs your decision. I haven't run or changed any code.
+
+**What I checked**
+- The product page, offers list, cover, card link, and shared formatter follow the feature rules. Features import only through their own `index.ts`, and shared code lives in `src/shared/`.
+- The frontend's country-to-region map matches the backend's 39 countries, with 31 European ones.
+- The backend returns the documented shape, including the 404, and its handler tests are in place.
+
+**Needs your decision**
+1. **"Instant refunds" and "Digital key" text (D65).** You gave the wording, but "Instant refunds" promises a refund feature this demo doesn't have. The phrasing is also close to Eneba's own copy, which the plan (§1) and D26 forbid. Should I keep it, or do you want neutral text?
+2. **T2.1 has no report.** D62 includes it. Do you want it run with `TEST_DATABASE_URL` set, or skipped as in Phase 1 (D51)? The backend's database tests also skip in the agent's environment, so they still need a run on your machine.
+
+**Recorded as decisions, not reversed**
+- **D63:** offers are split into "Recommended" (the two best-rated sellers) and "Other" (the rest, in price order). F2.3 asked for one list.
+- **D64:** "Buy now" is disabled too, not only "Add to cart" (D58).
+- **D66:** the frontend keeps its own country-to-region map for the region check. It could drift from the backend, so the fix is to return each country's region from `/api/filters`.
+- **D67:** the hero layout and the "+N offers" link follow the reference.
+
+**Files updated**
+- `dev.docs/api.md`: `GET /api/products/{slug}` is marked built.
+- `DECISIONS.md`: D63–D67, in order.
+- `README.md`: rewritten for Phase 2, with task statuses and open items. It replaces the Phase 1 README, which is now in git history on `feature/phase-1-catalog-store`.
+- `ai-logs/timeline.md`: rows #9 to #11.
+
+**Not done:** the Phase 2 handoff note (`docs/phase-notes/phase-2-product-page.md`). I'll write it once the QA decision and the copy are settled.
+
+Should I keep the "Instant refunds" and "Digital key" copy, or replace it with neutral wording? And should T2.1 run, or be skipped as in Phase 1?
+
+Not checked: I didn't open the page in a browser or read the backend's new SQL line by line, and I didn't check the copy against Eneba's live page. The main risk is the copy in item 1.
+
+### [2026-12-11T18:14:48.531Z] user
+
+while qa-tester agent is running, lets discuss phase 3 and than comeback to finish and close phase 2
+
+### [2026-12-11T18:14:51.405Z] assistant
+
+[Bash: sed -n '206,213p' PROJECT_PLAN.md; echo ---; grep -n 'trgm\|pg_trgm\|GIN\|search' PROJECT_PLAN.md | cut -c1-250; echo...]
+
+### [2026-12-11T18:14:51.885Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:15:04.488Z] assistant
+
+Here's the Phase 3 discussion. The plan calls for search with typo tolerance, but a few details aren't decided yet. I haven't written anything for Phase 3.
+
+## Scope from the plan
+- **Backend:** a `search` package, a GIN trigram index on `products.name`, `GET /api/search?q=` (prefix matches first, then trigram similarity), and `GET /api/search/suggest?q=` for autocomplete.
+- **Frontend:** a header search bar on every page, with debounced suggestions and keyboard navigation. A results page. The Store's name search uses the same endpoint.
+- **QA:** typo cases ("wtcher" finds "The Witcher"), partial names, empty results, and one Playwright journey: type, pick a suggestion, land on the product.
+- **Done when:** a typo in the header search still finds the right product.
+
+`pg_trgm` is already enabled (migration `0001`), so no extension change is needed. Neon supports it. **New `.env` variables: none.**
+
+## What I recommend
+1. **Matching:** prefix match on the name first, then `word_similarity` against the query, with a threshold. Word similarity handles partial words such as "witch" as well as typos. Ranking: prefix, then similarity, then popularity.
+2. **Scope:** only products with an in-stock offer, the same rule as the Store (D37), so search never leads to an empty page. Non-game products are included.
+3. **Suggest:** up to 5 results, each with name, platform and "From" price. Under 2 characters returns an empty list. Debounce the input before calling the endpoint.
+4. **Search endpoint:** a blank `q` on `/api/search` returns 400 `invalid_parameter`, which matches the Store's error rule.
+5. **Results page** (`/search?q=`): the same product cards as the Store, with the same pagination and no filters, to keep it simple.
+6. **Store name search:** the header search covers it, so the Store gets no search box of its own. That changes the plan's wording, so please confirm.
+7. **Selecting a suggestion** goes straight to the product page. Pressing Enter goes to the results page.
+
+## Decisions I need from you
+1. **Header search on every page:** visible on desktop, and an icon that opens the field on mobile. Is that right?
+2. **Store search:** the header search covers it (my recommendation), or do you want a search box inside the Store too?
+3. **Typo tolerance:** word similarity with a threshold (my recommendation), or only prefix matching?
+4. **QA for Phase 3:** the Go tests for typos, partial names, empty results and suggest limits, plus the one Playwright journey? Playwright was skipped in Phase 1, and CI is still missing.
+
+## Phase 2 items to close when you're ready
+- The "Instant refunds" copy (D65).
+- Whether T2.1 runs or is skipped.
+- The Phase 2 handoff note.
+
+Once you answer the four Phase 3 questions, I'll write the contract, `api.md`, the task files and the decisions. Should I take your recommended option on each?
+
+## Transcript 8f21005e-d17c-49dd-90d4-ef1ea22370aa.jsonl
+
+### [2026-12-11T18:13:25.846Z] user
+
+Create and run tests for phase 2, keep them simple and for not to long running session
+
+### [2026-12-11T18:13:31.307Z] assistant
+
+API Error: Sonnet 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup).
+
+It looked like a request for Claude's internal reasoning. Asking for its thinking, a context dump or a session transcript can trigger this.
+
+Double press esc and rewind to before that request, or later messages can be flagged too. Then:
+- To save the conversation to a file, run /export.
+- To hand off work, ask for a summary of what was done and what's left.
+- If a new session is flagged too, check CLAUDE.md and skills for an instruction like this.
+
+Send feedback with /feedback or learn more: https://code.claude.com/docs/en/errors#safeguards-flagged-a-request-for-claudes-reasoning
+
+Details: `[reasoning_extraction]`
+
+Request ID: req_011ChvPhVuFH9NPpCFD6AvC5
+
+Message ID: msg_011ChvPhXYy3Dw84tFzFjHyn
+
+### [2026-12-11T18:13:55.902Z] user
+
+Create and run tests for phase 2, keep them simple and for not to long running session
+
+### [2026-12-11T18:13:58.353Z] assistant
+
+I'll start by reading the plan, the tester task file, and the status files.
+
+### [2026-12-11T18:13:58.815Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && ls -la && ls dev.docs status ai-logs app 2>/dev/null && git status --short | head -20]
+
+### [2026-12-11T18:13:59.006Z] assistant
+
+[Read: C:/Users/user/Desktop/eneba/PROJECT_PLAN.md]
+
+### [2026-12-11T18:13:59.215Z] assistant
+
+[Read: C:/Users/user/Desktop/eneba/dev.docs/task-tester.md]
+
+### [2026-12-11T18:13:59.369Z] assistant
+
+[Read: C:/Users/user/Desktop/eneba/status/tester.md]
+
+### [2026-12-11T18:13:59.747Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:13:59.816Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:13:59.818Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:13:59.820Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:02.014Z] assistant
+
+The task is T2.1: three Go integration tests for the product detail endpoint. Next I'll check what the backend has built and which database test helpers already exist.
+
+### [2026-12-11T18:14:02.540Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && cat status/backend.md | tail -40 && echo ---- && ls app/backend app/backend/interna...]
+
+### [2026-12-11T18:14:03.075Z] assistant
+
+[Grep: TEST_DATABASE_URL|func (setup|newTest|testDB|openTest|Test[A-Za-z]*DB)]
+
+### [2026-12-11T18:14:03.145Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:03.567Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && grep -n -A40 "products/{slug}" api/openapi.yaml | head -150; echo ----; grep -n -i ...]
+
+### [2026-12-11T18:14:03.712Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:04.067Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:05.700Z] assistant
+
+Next I'll read the existing database test helper, the repository's `Product` query, and the router constructor, so the new test reuses them.
+
+### [2026-12-11T18:14:06.450Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba/app/backend && cat internal/catalog/repository_test.go && echo ---- && grep -n "func \...]
+
+### [2026-12-11T18:14:06.935Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:11.480Z] assistant
+
+The working directory is now `app/backend`. Before writing, I need to know whether `server` imports `catalog`, since that decides if the test can use the real router without an import cycle. I also need to check whether a Postgres database is available here, without printing any secret values.
+
+### [2026-12-11T18:14:12.544Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba/app/backend && grep -rn "import\|eia-app" internal/platform/server/server.go | head; g...]
+
+### [2026-12-11T18:14:13.870Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:15.319Z] assistant
+
+`TEST_DATABASE_URL` is listed in `.env`. I'll check only whether it has a value (not print it) and whether Docker is running.
+
+### [2026-12-11T18:14:16.415Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && grep -E "^TEST_DATABASE_URL=." .env >/dev/null && echo "TEST_DATABASE_URL: set (val...]
+
+### [2026-12-11T18:14:21.059Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:30.806Z] assistant
+
+Two findings so far. The `TEST_DATABASE_URL` in `.env` is not loaded by `go test`, which explains the skip. Docker is not running, so I need to confirm whether a local Postgres is reachable. The existing `catalog` unit tests pass.
+
+Before I write the fixture, I need the exact schema, the `Product` query, and the error JSON shape.
+
+### [2026-12-11T18:14:31.510Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba/app/backend && cat internal/platform/database/migrations/0002_catalog.sql | head -80; ...]
+
+### [2026-12-11T18:14:32.021Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:48.421Z] assistant
+
+I have what I need. The fixture will insert only the rows this test needs, using the same explicit-ID style as the existing repository test. Next I'll start the tester status row (required when a task starts), then write the test file.
+
+### [2026-12-11T18:14:49.173Z] assistant
+
+[Edit: C:/Users/user/Desktop/eneba/status/tester.md]
+
+### [2026-12-11T18:14:49.252Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:56.948Z] assistant
+
+[Write: C:/Users/user/Desktop/eneba/app/backend/internal/catalog/product_integration_test.go]
+
+### [2026-12-11T18:14:57.067Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:14:59.428Z] assistant
+
+The file is written. Next I'll check that it compiles and that `ptr` exists in the package, then check whether the database from `.env` is reachable. I'll print only the host and port, never the credentials.
+
+### [2026-12-11T18:15:00.665Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba/app/backend && grep -rn "^func ptr" internal/catalog/ ; gofmt -l internal/catalog/ ; g...]
+
+### [2026-12-11T18:15:03.635Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:15:06.442Z] assistant
+
+The shell mangled the PowerShell variables, so I'll run the reachability check in PowerShell directly.
+
+### [2026-12-11T18:15:07.175Z] assistant
+
+[PowerShell: $line = Get-Content .env | Where-Object { $_ -match '^TEST_DATABASE_URL=.' } | Select-Object -First 1 if ($line) { $u...]
+
+### [2026-12-11T18:15:15.967Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:15:18.645Z] assistant
+
+Postgres is listening on `localhost:5432`. I'll load `TEST_DATABASE_URL` from `.env` into this process only and run the three checks plus the existing catalog tests, so the real database path is exercised.
+
+### [2026-12-11T18:15:19.359Z] assistant
+
+[PowerShell: $line = Get-Content .env | Where-Object { $_ -match '^TEST_DATABASE_URL=.' } | Select-Object -First 1 $env:TEST_DATAB...]
+
+### [2026-12-11T18:15:22.529Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:15:24.433Z] assistant
+
+All four subtests pass against the real database. Next I'll run the full backend suite with the database set, check formatting, and confirm the skip message when the variable is unset.
+
+### [2026-12-11T18:15:25.516Z] assistant
+
+[PowerShell: $line = Get-Content C:/Users/user/Desktop/eneba/.env | Where-Object { $_ -match '^TEST_DATABASE_URL=.' } | Select-Obj...]
+
+### [2026-12-11T18:15:56.437Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:15:59.942Z] assistant
+
+Everything passes. The only remaining step is the status row, which I'll set to done with the counts, followed by the required log entry.
+
+### [2026-12-11T18:16:01.557Z] assistant
+
+[Edit: C:/Users/user/Desktop/eneba/status/tester.md]
+
+### [2026-12-11T18:16:01.637Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:16:03.568Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && date -Iseconds && tail -5 ai-logs/qa-tester.md | cut -c1-200]
+
+### [2026-12-11T18:16:04.285Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:16:08.770Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && cat >> ai-logs/qa-tester.md <<'EOF' --- ## 2026-12-11T20:16:04+02:00 — T2.1 -> qa-t...]
+
+### [2026-12-11T18:16:13.143Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:16:18.007Z] assistant
+
+Phase 2 tests are written and passing against the local Postgres. The only task in `dev.docs/task-tester.md` for phase 2 is T2.1, so that is the whole scope.
+
+**What I added**
+- `app/backend/internal/catalog/product_integration_test.go`: one test, `TestProductDetailAPI`, with four subtests. It reuses the existing `testPool` helper, inserts a small fixture inside the test, and calls the real router through `server.NewRouter` with `httptest`.
+  - Unknown slug returns 404 with `error.code` `not_found` and message `product not found`.
+  - Three in-stock offers at 900, 500 and 700 cents come back as 500, 700, 900, with `price_from_cents` 500.
+  - Inactive and sold-out offers are left out. Only the in-stock offer (300 cents) remains.
+  - A product with only inactive or sold-out offers returns `offers: []` and `price_from_cents: null`.
+- `status/tester.md`: T2.1 row set to `done`.
+- `ai-logs/qa-tester.md`: appended the task prompt, actions and report.
+
+**Results**
+- `TestProductDetailAPI`: 4 of 4 subtests pass against the database at `localhost:5432`. I loaded `TEST_DATABASE_URL` from `.env` into the test process only and did not print it.
+- Full backend suite (`go test -count=1 -p 1 ./...`): all packages pass.
+- `gofmt -l` and `go vet ./...`: clean.
+- Without `TEST_DATABASE_URL`, the test skips with a clear message.
+- Bugs found: none.
+
+**Acceptance criteria:** "the three checks pass against a real database" is met.
+
+**Not covered or not verified**
+- I did not write Playwright tests for the product page. T2.1 does not ask for them, and the frontend tasks F2.x have no tester task yet.
+- The tests are not run in CI, because CI is still missing (D51).
+- The `.env` comment says `TEST_DATABASE_URL` should be a disposable database. I did not confirm that this one is. `testPool` drops and recreates only the `catalog_test` schema, but you should check the database before running the tests again.
+
+### [2026-12-11T18:20:05.382Z] user
+
+1. yes, 2. search always in header except checkout page, 3. go with recomendation, 4. omit playwright here
+
+### [2026-12-11T18:20:30.461Z] assistant
+
+You've answered all four. I'll write the Phase 3 contract, task files and decisions. The QA tester is still running, so I'll keep the Phase 2 T2.1 section in `task-tester.md` and add the Phase 3 section after it. First I need the OpenAPI tags block.
+
+### [2026-12-11T18:20:30.832Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T18:20:30.888Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:20:33.043Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T18:20:36.546Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T18:20:37.364Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:20:37.441Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:20:39.770Z] assistant
+
+The contract is in place. Next I'll add both endpoints to the readable API doc.
+
+### [2026-12-11T18:20:42.488Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T18:20:42.590Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:20:57.523Z] assistant
+
+I'll add the Phase 3 decisions. D62 ended up after D67 in the table, so the same command moves it back into order and appends the new rows.
+
+### [2026-12-11T18:21:00.116Z] assistant
+
+[Bash: S=/c/Users/user/AppData/Local/Temp/claude/s/040911440431/scratchpad && cat > $S/d68.txt <<'EOF' | D68 | 3 | Search co...]
+
+### [2026-12-11T18:21:01.154Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:21:05.438Z] assistant
+
+The new rows are in, but D62 isn't in the output. It sat after D63 in the file, so the awk pass dropped it. I'll confirm that and restore it.
+
+### [2026-12-11T18:21:05.879Z] assistant
+
+[Bash: grep -c '^| D62 ' DECISIONS.md; grep -n '^| D63 ' DECISIONS.md | cut -c1-20]
+
+### [2026-12-11T18:21:06.359Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:21:08.545Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\DECISIONS.md]
+
+### [2026-12-11T18:21:08.643Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:21:11.354Z] assistant
+
+The decisions are in order now. Next are the three task files. The tester file keeps the Phase 2 T2.1 section, so the running QA agent's reference doesn't change under it.
+
+### [2026-12-11T18:21:17.134Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md]
+
+### [2026-12-11T18:21:24.919Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md]
+
+### [2026-12-11T18:21:24.977Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:21:25.059Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:21:27.051Z] assistant
+
+I left a stray drafting fragment in the F3.3 states bullet. I'll fix it now.
+
+### [2026-12-11T18:21:27.840Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md]
+
+### [2026-12-11T18:21:29.907Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-11T18:21:29.963Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:21:30.050Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:21:32.770Z] assistant
+
+[Bash: printf '%s\n' '| 2026-12-11 | Task #12 | team-lead | Phase 3 discussion and decisions, contract (`api/openapi.yaml`, ...]
+
+### [2026-12-11T18:21:33.708Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:21:37.966Z] assistant
+
+Phase 3 is set up with your answers. I haven't run or built anything, and the QA agent is still running, so I left its T2.1 task text in place.
+
+**Decisions (D68–D73)**
+- **Scope:** search covers only products with an in-stock offer, as in the Store.
+- **Matching:** a name matches if it starts with the query, or if the query is similar to one of its words (trigram similarity of at least 0.4). Results rank by prefix, then similarity, then popularity.
+- **Header search:** on every page except checkout. Checkout doesn't exist until Phase 6, so for now the rule is a path check. On mobile it's an icon that opens a field.
+- **Store:** no search box of its own. Name search is in the header.
+- **Endpoints:** `/api/search` returns the same paged list as the Store. Blank or over-100-character input gives 400. `/api/search/suggest` returns at most 5 items, and an empty list for input under 2 characters.
+- **Shared code:** the product card, grid and pagination move to `src/shared/` so the search page can reuse them.
+- **QA:** five Go integration tests. Playwright is omitted, as you asked.
+
+**Files updated**
+- `api/openapi.yaml`: both endpoints, a `search` tag, and their schemas.
+- `dev.docs/api.md`: both endpoints.
+- `dev.docs/task-backend.md`: B3.1 (migration and endpoints) and B3.2 (handler tests).
+- `dev.docs/task-frontend.md`: F3.1 (header bar), F3.2 (suggestions), F3.3 (results page, after the shared move), and F3.4 (the Store stays unchanged).
+- `dev.docs/task-tester.md`: the Phase 2 T2.1 section is kept, and T3.1 is added after it.
+- `DECISIONS.md`: D68–D73. A bad edit dropped D62 from the table, and I restored it.
+- `ai-logs/timeline.md`: row #12.
+
+**Not done:** the Phase 3 README. The Phase 2 branch is still open, so the root README is still the Phase 2 one. I'll write the Phase 3 README when you create `feature/phase-3-search`.
+
+**Phase 2 items still open, for when we close it:**
+- The "Instant refunds" copy (D65).
+- T2.1: the QA run that's in progress.
+- The Phase 2 handoff note.
+
+Should I wait for the QA agent to finish before we close Phase 2?
+
+### [2026-12-11T18:21:49.959Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\status\tester.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+Tester finished its job, so lets close phase 2
+
+### [2026-12-11T18:21:52.395Z] assistant
+
+[Bash: tail -n 6 status/tester.md | cut -c1-1500; echo ---; git status --short | head -30; echo ---; git log --oneline -3]
+
+### [2026-12-11T18:21:53.140Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:21:58.333Z] assistant
+
+The tester reports T2.1 done: 4 of 4 subtests pass, with no bugs. Before I close the phase, I'll read the new test file to confirm it covers what the task asked for.
+
+### [2026-12-11T18:21:58.854Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend/internal/catalog && wc -l product_integration_test.go && grep -n 't.Run\|f...]
+
+### [2026-12-11T18:21:59.331Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:22:05.699Z] assistant
+
+The test covers the three checks the task asked for: the 404, the price order with the null-price case, and the hidden offers. I'll read the Phase 2 README before updating it, then mark the endpoint verified and write the handoff note.
+
+### [2026-12-11T18:22:05.961Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T18:22:05.998Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:22:06.581Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T18:22:06.648Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:22:14.988Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-2-product-page.md]
+
+### [2026-12-11T18:22:15.827Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T18:22:16.700Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && printf '%s\n' '| 2026-12-11 | Task #13 | qa-tester | Phase 2 QA, T2.1 product detai...]
+
+### [2026-12-11T18:22:17.606Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:22:18.588Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:22:19.336Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:22:23.753Z] assistant
+
+Phase 2 is closed, apart from one copy decision that only you can make.
+
+**QA result:** T2.1 passed. It ran against your dev Postgres: 4 of 4 subtests passed, with no bugs. I read the test file, and it covers the three checks the task asked for: the 404, the price order with the null-price case, and the hidden offers. The backend's full test run passed with `-p 1`.
+
+**Updated**
+- `dev.docs/api.md`: `GET /api/products/{slug}` is now `verified`.
+- `docs/phase-notes/phase-2-product-page.md`: the handoff note. It has the acceptance table, test results as the agents reported them, changes from the plan, open items, a commit message and a PR draft.
+- `README.md`: the Phase 2 status and a link to the handoff note.
+- `ai-logs/timeline.md`: rows #13 (QA) and #14 (close).
+
+**Must decide before merge (D65)**
+- The "Instant refunds" and "Digital key" text on the product page. "Instant refunds" promises a refund feature the demo doesn't have. Its wording is also close to Eneba's own copy, which the plan forbids. Should I replace it with neutral text, or keep it as written?
+
+**Open, not blocking the merge**
+- CI is still missing (D51).
+- The country-to-region map is duplicated in the frontend (D66).
+- Contrast is 3.7:1 on `fg-muted` (D35), for Phase 7.
+- A live check: open a product from the Store on the live site after the deploy.
+
+The commit message in the handoff note ends with a `Co-Authored-By` line. You do the git work. I haven't committed anything.
+
+Once you answer on the copy, I'll update the note and the decision. Then Phase 3 can start on `feature/phase-3-search`, and I'll write its README.
+
+### [2026-12-11T18:25:00.444Z] user
+
+Instant refunds and Digital key are just simulate real Eneba product page, so I added them and will keep them
+
+### [2026-12-11T18:25:06.954Z] assistant
+
+[Bash: awk '/^\| D65 \|/ {print "| D65 | 2 | Owner decision: the product page keeps the \"Digital key\" and \"Instant refund...]
+
+### [2026-12-11T18:25:07.895Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-2-product-page.md]
+
+### [2026-12-11T18:25:08.501Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T18:25:09.097Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:25:09.143Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:25:09.962Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:25:12.100Z] assistant
+
+The PR draft in the handoff note still says the copy is awaiting a decision, so I'll fix that too.
+
+### [2026-12-11T18:25:12.744Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-2-product-page.md]
+
+### [2026-12-11T18:25:12.813Z] tool
+
+[Result: ok]
+
+### [2026-12-11T18:25:15.622Z] assistant
+
+Understood. I've recorded your decision to keep the "Digital key" and "Instant refunds" rows as a demo simulation of Eneba's product page.
+
+- **`DECISIONS.md` D65:** now records your decision. It notes the risk, which is that the plan forbids copying Eneba's text (§1, D26). It says to revisit this before any wider release.
+- **Phase 2 handoff note:** the open item is marked resolved. The PR draft now describes the rows as a known risk.
+- **`README.md`:** Phase 2 status says the phase is ready to merge.
+
+Phase 2 has no open items left, apart from the carried-over ones: CI (D51), the duplicated country map (D66), and the contrast limit (D35). The live-site check still needs doing after the deploy.
+
+Phase 2 is ready for you to commit. Phase 3 can start on `feature/phase-3-search` whenever you create that branch and run the agents. I'll then write the Phase 3 README.
+

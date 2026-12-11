@@ -100,7 +100,7 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 
 ### GET /api/products/{slug}
 - Phase: 2
-- Status: planned
+- Status: verified (T2.1 passed against the dev Postgres, 2026-12-11; frontend F2.1–F2.4 done)
 - Auth: public
 - Path: `slug`, the product's slug (as in `/api/products`). Any other value is a 404, never a 400.
 - What it lists: the product and its offers that are **active and in stock**. Inactive offers and offers with `stock_count` 0 are left out, not shown as sold out.
@@ -133,6 +133,39 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 - Errors: 404 `not_found` (`message`: "product not found") for an unknown slug.
 - Used by: product page (`/products/:slug`), reached from a product card
 - Tasks: B2.1, B2.2, F2.1, F2.2, F2.3, F2.4, T2.1
+
+### GET /api/search
+- Phase: 3
+- Status: planned
+- Auth: public
+- Query: `q` (required): trimmed; blank or longer than 100 characters gives 400 `invalid_parameter`. `page` (default 1), `page_size` (default 24, max 60).
+- Matching: a product matches when its name starts with `q` (case-insensitive), or when `q` is similar to one of its words (trigram word similarity of at least 0.4). So `wtcher` finds "The Witcher 3: Wild Hunt" and `witch` finds it too. Characters `%` and `_` in `q` are literal.
+- Ranking: name starts with `q` first, then similarity (highest first), then `popularity` (highest first), then `id`.
+- Scope: products with at least one active, in-stock offer, as in the Store (D37). Non-game products are included.
+- Response 200: the same shape as `GET /api/products` (`items`, `page`, `page_size`, `total`). The header search opens `/search?q=` and shows these results.
+- Errors: 400 `invalid_parameter` for a blank or too-long `q`, or a bad `page` or `page_size`.
+- Used by: search results page (`/search`)
+- Tasks: B3.1, B3.2, F3.3, T3.1
+
+### GET /api/search/suggest
+- Phase: 3
+- Status: planned
+- Auth: public
+- Query: `q` (optional). Trimmed; fewer than 2 characters, or missing, returns an empty list (no error).
+- Matching and ranking: the same as `GET /api/search`.
+- Response 200:
+
+```json
+{
+	"items": [
+		{ "id": 12, "slug": "the-witcher-3-wild-hunt-steam", "name": "The Witcher 3: Wild Hunt", "platform": "Steam", "price_from_cents": 599, "currency": "EUR" }
+	]
+}
+```
+
+- At most 5 items. `platform` is `""` for products tied to no platform.
+- Used by: header search suggestions (debounced while typing)
+- Tasks: B3.1, B3.2, F3.1, F3.2, T3.1
 
 <!--
 Template for each endpoint:

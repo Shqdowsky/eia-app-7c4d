@@ -24,4 +24,18 @@ Note: CI is still missing (D51). Run these tests with `go test` until T1.1 is do
   2. **Order:** a product with three in-stock active offers at 900, 500 and 700 cents returns them in the order 500, 700, 900, and `price_from_cents` is 500.
   3. **Stock and active filter:** a product with one inactive offer and one active offer with `stock_count` 0 has neither in `offers`. A product whose only offers are such gives 200 with `offers` `[]` and `price_from_cents` `null`.
 - Done when: the three checks pass against a real database.
+
+## Phase 3: Search
+
+Order: T3.1 needs B3.1. Playwright is omitted for this phase (owner decision). CI is still missing (D51).
+
+### T3.1 Search integration tests
+- Covers: B3.1 (and B3.2's database side)
+- What: five checks in `app/backend/internal/search/search_integration_test.go`, run against a real database from `TEST_DATABASE_URL` (skip with a clear message if it is unset). Insert a small fixture inside the test (about six products with offers, including "The Witcher 3: Wild Hunt" and one unrelated name such as "Minecraft"), not the full seed. Reuse the database setup helpers from the backend's existing database tests. Call the real router with `httptest`:
+  1. **Typo:** `GET /api/search?q=wtcher` returns "The Witcher 3: Wild Hunt" as the first item.
+  2. **Partial word:** `GET /api/search?q=witch` returns "The Witcher 3: Wild Hunt".
+  3. **No match:** `GET /api/search?q=zzqx` returns `items` `[]` and `total` 0.
+  4. **Offer scope:** a product whose only offers are inactive or have stock 0 is not returned by either endpoint.
+  5. **Suggest limits:** `GET /api/search/suggest?q=wtcher` returns at most 5 items with the typo match among them. `GET /api/search/suggest?q=w` returns `items` `[]`.
+- Done when: the five checks pass against a real database.
 </content>

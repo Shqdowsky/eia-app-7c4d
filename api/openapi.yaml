@@ -19,6 +19,8 @@ tags:
     description: Technical endpoints (health)
   - name: catalog
     description: Store listing and filter values
+  - name: search
+    description: Header search, suggestions and results
 paths:
   /healthz:
     get:
@@ -205,8 +207,105 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/search:
+    get:
+      operationId: searchProducts
+      tags: [search]
+      summary: Search products by name, with typo tolerance
+      description: |
+        Matches a product when its name starts with `q` (case-insensitive), or when `q` is similar to
+        one of its words (trigram word similarity of at least 0.4, so "wtcher" finds "The Witcher 3").
+        Ranked by: name starts with `q`, then similarity, then popularity, then id.
+        Only products with at least one active offer in stock are searched, as in the Store.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: The search text. Trimmed; blank, or longer than 100 characters, is a 400.
+          schema:
+            type: string
+          example: wtcher
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: Values above 60 become 60.
+          schema:
+            type: integer
+            minimum: 1
+            default: 24
+      responses:
+        "200":
+          description: The matching products, in ranked order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+        "400":
+          description: Missing or blank `q`, `q` too long, or a bad page number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/search/suggest:
+    get:
+      operationId: searchSuggest
+      tags: [search]
+      summary: Up to five products for the header's suggestion list
+      description: |
+        The same matching and ranking as `/api/search`. A `q` shorter than 2 characters (after
+        trimming, or missing) returns an empty list, never an error.
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+          example: wtch
+      responses:
+        "200":
+          description: Up to five suggestions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchSuggestions"
 components:
   schemas:
+    SearchSuggestions:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/SearchSuggestion"
+    SearchSuggestion:
+      type: object
+      required: [id, slug, name, platform, price_from_cents, currency]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+          example: the-witcher-3-wild-hunt-steam
+        name:
+          type: string
+          example: The Witcher 3: Wild Hunt
+        platform:
+          type: string
+          description: Empty for products tied to no platform.
+          example: Steam
+        price_from_cents:
+          type: integer
+          example: 599
+        currency:
+          type: string
+          example: EUR
     ProductDetail:
       type: object
       required: [id, slug, name, description, platform, region, genre, product_type, operating_systems, cover_url, release_date, price_from_cents, currency, offers]

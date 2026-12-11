@@ -6,5 +6,6 @@ Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
 
 | Task | Status | What was done | Date | Notes |
 |---|---|---|---|---|
+| T2.1 | done | Product detail integration tests in `app/backend/internal/catalog/product_integration_test.go`: unknown slug 404 (`not_found`), offer order (500, 700, 900; `price_from_cents` 500), inactive and sold-out offers left out, and a product with no offers gives `offers: []` and `price_from_cents: null`. Runs through the real router (`server.NewRouter`) on the shared `testPool` helper. | 2026-12-11 | Ran against the dev Postgres from `.env` (`TEST_DATABASE_URL` loaded into the process only): 4 of 4 subtests pass (1 top-level test). Full backend `go test -count=1 -p 1 ./...` passes; `gofmt -l` clean; `go vet` clean. Without `TEST_DATABASE_URL` the test skips with a clear message. Bugs found: none. Not CI-run (D51). |
 
 Notes column: pass/fail counts, bugs found (with the owning agent and the task ID, for example `bug in B1.2`), blockers.
