@@ -32,6 +32,32 @@ export interface ProductList {
 	total: number;
 }
 
+export interface ProductOffer {
+	id: number;
+	seller_name: string;
+	seller_rating: number;
+	price_cents: number;
+	currency: string;
+	stock_count: number;
+}
+
+export interface ProductDetail {
+	id: number;
+	slug: string;
+	name: string;
+	description: string;
+	platform: string;
+	region: string;
+	genre: string;
+	product_type: string;
+	operating_systems: string[];
+	cover_url: string | null;
+	release_date: string;
+	price_from_cents: number | null;
+	currency: string;
+	offers: ProductOffer[];
+}
+
 export interface FilterValue {
 	value: string;
 	count: number;

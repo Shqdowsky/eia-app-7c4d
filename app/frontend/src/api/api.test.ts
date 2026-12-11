@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { parseStoreParams } from '../features/store';
 import { makeStore } from '../store/store';
 import { mockApi } from '../test/mockApi';
@@ -17,4 +17,14 @@ test.each([
 	const requests = mockApi();
 	await makeStore().dispatch(api.endpoints.getProducts.initiate(parseStoreParams(new URLSearchParams(query))));
 	expect(requests[0].pathname + requests[0].search).toBe(`/api/products${expected}`);
+});
+
+test('getProduct requests /api/products/<slug>, with the slug URL-encoded', async () => {
+	let requestUrl = '';
+	vi.stubGlobal('fetch', async (request: Request) => {
+		requestUrl = request.url;
+		return new Response(JSON.stringify({}));
+	});
+	await makeStore().dispatch(api.endpoints.getProduct.initiate('a slug/with spaces'));
+	expect(new URL(requestUrl).pathname).toBe('/api/products/a%20slug%2Fwith%20spaces');
 });
