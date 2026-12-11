@@ -40,6 +40,32 @@ type ProductList struct {
 	Total    int       `json:"total"`
 }
 
+type ProductDetail struct {
+	ID               int64          `json:"id"`
+	Slug             string         `json:"slug"`
+	Name             string         `json:"name"`
+	Description      string         `json:"description"`
+	Platform         string         `json:"platform"`
+	Region           string         `json:"region"`
+	Genre            string         `json:"genre"`
+	ProductType      string         `json:"product_type"`
+	OperatingSystems []string       `json:"operating_systems"`
+	CoverURL         *string        `json:"cover_url"`
+	ReleaseDate      string         `json:"release_date"`
+	PriceFromCents   *int           `json:"price_from_cents"`
+	Currency         string         `json:"currency"`
+	Offers           []ProductOffer `json:"offers"`
+}
+
+type ProductOffer struct {
+	ID           int64   `json:"id"`
+	SellerName   string  `json:"seller_name"`
+	SellerRating float64 `json:"seller_rating"`
+	PriceCents   int     `json:"price_cents"`
+	Currency     string  `json:"currency"`
+	StockCount   int     `json:"stock_count"`
+}
+
 type FilterValue struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`

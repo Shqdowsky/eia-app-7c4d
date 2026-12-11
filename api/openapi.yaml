@@ -177,8 +177,113 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FilterOptions"
+  /api/products/{slug}:
+    get:
+      operationId: getProduct
+      tags: [catalog]
+      summary: One product with its offers
+      description: |
+        Lists only offers that are active and in stock, cheapest first (ties by seller name, then offer id).
+        A product with no such offer still opens: `offers` is empty and `price_from_cents` is null.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+          example: the-witcher-3-wild-hunt-steam
+      responses:
+        "200":
+          description: The product and its offers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductDetail"
+        "404":
+          description: No product has this slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 components:
   schemas:
+    ProductDetail:
+      type: object
+      required: [id, slug, name, description, platform, region, genre, product_type, operating_systems, cover_url, release_date, price_from_cents, currency, offers]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        platform:
+          type: string
+          description: Empty for products tied to no platform.
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          description: Empty for products that are not a game or DLC.
+          example: RPG
+        product_type:
+          type: string
+          example: Game
+        operating_systems:
+          type: array
+          description: Empty for products with no operating system (consoles, cards, top-ups).
+          items:
+            type: string
+          example: [Windows]
+        cover_url:
+          type: string
+          nullable: true
+        release_date:
+          type: string
+          format: date
+        price_from_cents:
+          type: integer
+          nullable: true
+          description: The cheapest offer in stock; null when no offer is in stock.
+          example: 599
+        currency:
+          type: string
+          example: EUR
+        offers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductOffer"
+    ProductOffer:
+      type: object
+      required: [id, seller_name, seller_rating, price_cents, currency, stock_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        seller_name:
+          type: string
+          example: KeyVault
+        seller_rating:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 5
+          example: 4.7
+        price_cents:
+          type: integer
+          example: 599
+        currency:
+          type: string
+          example: EUR
+        stock_count:
+          type: integer
+          minimum: 1
+          example: 12
     ProductSummary:
       type: object
       required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
 )
 
@@ -38,6 +40,20 @@ func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, list)
+}
+
+func (h *Handler) Product(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	detail, err := h.service.Product(r.Context(), slug)
+	if errors.Is(err, ErrProductNotFound) {
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "product not found")
+		return
+	}
+	if err != nil {
+		h.internalError(w, "get product", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, detail)
 }
 
 func (h *Handler) Filters(w http.ResponseWriter, r *http.Request) {

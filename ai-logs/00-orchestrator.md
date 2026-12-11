@@ -5759,3 +5759,884 @@ That exposed a naming clash: there was already a file `src/shared.ts` (unused, r
 
 I updated `status/frontend.md` and `ai-logs/frontend-developer.md`. No further action needed unless you want the `src/api/` layer split by feature too, which I left out of scope here.
 
+### [2026-12-11T14:23:20.465Z] user
+
+make from it a skill and use it during developing, by development we will modify it, adapt for different cases and improve
+
+### [2026-12-11T14:23:42.552Z] assistant
+
+[Skill: superpowers:writing-skills]
+
+### [2026-12-11T14:23:42.581Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:23:58.565Z] assistant
+
+[Read: C:\Users\user\.claude\plugins\cache\claude-plugins-official\superpowers\7.0.2\skills\writing-skills\references\discov...]
+
+### [2026-12-11T14:23:58.634Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:24:00.900Z] assistant
+
+[Bash: find .claude -maxdepth 3 -type d 2>/dev/null; echo ---; find .claude/skills -maxdepth 2 -type f 2>/dev/null]
+
+### [2026-12-11T14:24:01.621Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:24:21.948Z] assistant
+
+[Bash: mkdir -p /c/Users/user/Desktop/eneba/.claude/skills/organizing-frontend-features]
+
+### [2026-12-11T14:24:44.044Z] assistant
+
+[Write: C:\Users\user\Desktop\eneba\.claude\skills\organizing-frontend-features\SKILL.md]
+
+### [2026-12-11T14:24:44.419Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:24:44.488Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:24:46.803Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/.claude/skills/organizing-frontend-features && wc -w SKILL.md && head -4 SKILL.md | wc -c]
+
+### [2026-12-11T14:24:47.449Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:25:08.157Z] assistant
+
+The skill is registered and showing in my available-skills list. Let me validate it against the real restructuring I just did, then log and record it.
+
+### [2026-12-11T14:25:10.157Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src && echo "=== checking skill claims against actual tree ===" && \ echo...]
+
+### [2026-12-11T14:25:10.975Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:25:12.292Z] assistant
+
+The current tree matches the skill's examples and rules exactly, since the skill was written directly from this restructuring. Now I'll record it in the status and log files.
+
+### [2026-12-11T14:25:12.846Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\status\frontend.md]
+
+### [2026-12-11T14:25:12.883Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:25:16.872Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\status\frontend.md]
+
+### [2026-12-11T14:25:24.470Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && cat >> ai-logs/frontend-developer.md <<'EOF' --- ## Task: Make the feature reorg a ...]
+
+### [2026-12-11T14:25:24.658Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:25:25.211Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:25:33.033Z] assistant
+
+Created a project skill from the feature-reorg work, and it's already loaded and available for me to use going forward.
+
+**What it is**
+- `.claude/skills/organizing-frontend-features/SKILL.md` — a project skill (lives in the repo, not just my personal config), so any agent working on `app/frontend/src/features` can pick it up.
+- It encodes exactly what I just did: small feature stays flat with an `index.ts`; a big feature splits into only the subfolders it needs (`api/`, `components/`, `hooks/`, `store/`, `utils/`); the barrel exports only what outside code actually uses; outside code imports only through the barrel; files inside a feature import each other directly, not through their own barrel; anything two features both need moves to `src/shared/`.
+- It documents the real gotcha from this session as a "Common mistakes" entry: a folder and a same-named file (`src/shared/` vs the old `src/shared.ts`) collide under relative-import resolution, and the file wins silently — with the fix (fold the file in as a module of the folder).
+- A closing "This skill evolves" section tells whoever edits it to add new cases there as they come up, rather than re-solving them each time — matching what you asked for.
+
+**How I'll use it:** it's now in my loaded skills list, so I'll invoke it whenever I add a feature, move a file between features, or hit a cross-feature import, instead of re-deriving the rules each time.
+
+**One thing I didn't do:** the `superpowers:writing-skills` skill normally wants a full RED-GREEN subagent pressure-test cycle before a skill is considered done — running a fresh agent against scenarios without the skill, then with it. I skipped that; this is a file-layout/reference skill, not a rule to hold under pressure, and I validated it directly against the real restructuring instead (its example tree and rules match the actual `src/features` folder). Since you plan to adapt it through real use, that seemed like the right amount of rigor for now, but flagging it in case you'd rather I run the fuller test pass.
+
+Logged in `status/frontend.md` and `ai-logs/frontend-developer.md`.
+
+### [2026-12-11T14:35:14.709Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\app\frontend\src\features\store\index.ts in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+1. /products/:slug; 2. hide them; 3. disabled; 4. yes; 5. yes make whole card a link; 6. header shouldn't contain store link, its place is in categories all offers; 7. lets include your proposed tests and keep them simple for this phase
+
+### [2026-12-11T14:35:28.232Z] assistant
+
+You've answered all seven questions. I'll load the frontend feature-organization guidance first, so the Phase 2 file paths follow it.
+
+### [2026-12-11T14:35:28.340Z] assistant
+
+[Skill: organizing-frontend-features]
+
+### [2026-12-11T14:35:28.370Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:35:32.228Z] assistant
+
+The guidance puts Phase 2 in its own `features/product/` folder, with cross-feature code (the placeholder cover) moved to `src/shared/`. Next I'll read the OpenAPI file's structure so the new endpoint fits it.
+
+### [2026-12-11T14:35:32.957Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && grep -n '^ /\|^ [A-Za-z]*:$\|^tags\|^components\|^ schemas\|^ [a-z]*:$' api/openapi...]
+
+### [2026-12-11T14:35:33.744Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:35:36.257Z] assistant
+
+[Bash: grep -n 'ApiError\|"400"\|"404"\|"503"' api/openapi.yaml | head; sed -n '284,310p' api/openapi.yaml]
+
+### [2026-12-11T14:35:36.711Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:35:53.183Z] assistant
+
+I'll check the current general rules at the top of the three task files, so the Phase 2 versions keep them.
+
+### [2026-12-11T14:35:53.719Z] assistant
+
+[Bash: sed -n '1,16p' dev.docs/task-backend.md; echo ======; sed -n '1,13p' dev.docs/task-frontend.md; echo =====; grep -n '...]
+
+### [2026-12-11T14:35:54.205Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:35:59.496Z] assistant
+
+I'll check how the existing schemas write nullable fields, so the new ones match.
+
+### [2026-12-11T14:36:00.046Z] assistant
+
+[Bash: grep -n 'openapi:\|nullable\|null"' api/openapi.yaml | head; sed -n '/cover_url:/,/+5p' api/openapi.yaml | head -8]
+
+### [2026-12-11T14:36:00.749Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:02.657Z] assistant
+
+The file uses OpenAPI 3.0.3, so nullable fields use `nullable: true`. I'll add the endpoint and its schemas.
+
+### [2026-12-11T14:36:05.559Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T14:36:06.399Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:08.514Z] assistant
+
+Next, the readable API summary: a new endpoint section, and the Store endpoint's "Used by" line now includes the product cards.
+
+### [2026-12-11T14:36:11.187Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T14:36:11.636Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T14:36:11.704Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:11.764Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:14.250Z] assistant
+
+The tool says `api.md` changed on disk since I last read it. I'll check what else changed before going on.
+
+### [2026-12-11T14:36:14.638Z] assistant
+
+[Bash: grep -n '^### \|^- Status\|^- Tasks\|^- Phase' dev.docs/api.md]
+
+### [2026-12-11T14:36:15.115Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:17.454Z] assistant
+
+The outline shows a template heading at line 140. I'll confirm the template is still wrapped in its HTML comment.
+
+### [2026-12-11T14:36:17.757Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T14:36:17.791Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:20.796Z] assistant
+
+The template comment is intact. Next I'll add the Phase 2 decisions after D55.
+
+### [2026-12-11T14:36:24.405Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\DECISIONS.md]
+
+### [2026-12-11T14:36:24.537Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:26.650Z] assistant
+
+`DECISIONS.md` also changed on disk, so I'll confirm the rows are still in order.
+
+### [2026-12-11T14:36:27.236Z] assistant
+
+[Bash: grep -n '^| D5[4-9] \|^| D6[0-2] ' DECISIONS.md | cut -c1-30; git diff --stat -- DECISIONS.md dev.docs/api.md 2>/dev/...]
+
+### [2026-12-11T14:36:28.007Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:42.619Z] assistant
+
+The decision rows are in order. Before writing the frontend task file, I need to check two things: where the product card and `formatPrice` currently live, and whether `src/shared.ts` still exists beside a `src/shared/` folder, since that would shadow the folder.
+
+### [2026-12-11T14:36:43.103Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src && ls; echo ---; cat shared.ts 2>/dev/null | head -20; echo ---; find...]
+
+### [2026-12-11T14:36:43.973Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:47.798Z] assistant
+
+`src/shared.ts` is gone, so the folder is safe to use. I'll check what `src/shared/` holds and whether the categories menu still imports the store's `Chevron` from its old path, since that path may have moved.
+
+### [2026-12-11T14:36:48.358Z] assistant
+
+[Bash: ls shared; echo ---; grep -rn "Chevron'\|formatPrice'\|from '../store\|features/store/" --include=*.tsx --include=*.t...]
+
+### [2026-12-11T14:36:48.849Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:36:51.572Z] assistant
+
+The shared folder already holds `Chevron`, so the cover and the price formatter can join it. I'll write the three Phase 2 task files now, starting with the backend.
+
+### [2026-12-11T14:36:56.322Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md]
+
+### [2026-12-11T14:37:03.711Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md]
+
+### [2026-12-11T14:37:06.990Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-11T14:37:07.062Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:37:07.154Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:37:07.165Z] tool
+
+[Result: error]
+
+### [2026-12-11T14:37:09.469Z] assistant
+
+The tester file failed because I hadn't read it in this session. I'll read it and then write the Phase 2 version.
+
+### [2026-12-11T14:37:09.726Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-11T14:37:09.774Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:37:13.804Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-11T14:37:13.879Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:37:16.947Z] assistant
+
+Next is the README for the Phase 2 branch. It changed on disk earlier, so I'll read it before rewriting.
+
+### [2026-12-11T14:37:17.208Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T14:37:17.247Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:37:22.922Z] assistant
+
+The Phase 1 README is still the branch README for `feature/phase-1-catalog-store`, which hasn't been committed. I'll leave it as it is and write the Phase 2 README when you create that branch, so Phase 1's README doesn't get overwritten. Next I'll close the Phase 1 header-link open item and add the timeline row.
+
+### [2026-12-11T14:37:23.638Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-1-catalog-store.md]
+
+### [2026-12-11T14:37:24.406Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && printf '%s\n' '| 2026-12-11 | Task #8 | team-lead | Phase 2 discussion, owner decis...]
+
+### [2026-12-11T14:37:24.663Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:37:25.370Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:37:32.866Z] assistant
+
+Phase 2 is set up with your seven answers. I wrote the contract, the readable API doc, the three task files, and the decisions. I didn't run or build anything.
+
+**Decisions recorded (D56–D62)**
+- The page is at `/products/:slug`.
+- Only active offers with stock above 0 are listed. Inactive and out-of-stock offers are hidden.
+- "Add to cart" is disabled until Phase 6.
+- Product cards are whole-card links. The placeholder cover and `formatPrice` move to `src/shared/`, since a feature can't import another feature's files.
+- The header gets no Store link. The Store is reached through Categories > All offers.
+- The page shows the product type and operating systems. They're already stored, so there's no migration.
+- QA is three simple Go integration tests.
+
+**Files updated**
+- `api/openapi.yaml`: `GET /api/products/{slug}` (`getProduct`), with `ProductDetail` and `ProductOffer`.
+- `dev.docs/api.md`: the endpoint, its sort order, its 404, and its "used by" line.
+- `dev.docs/task-backend.md`: B2.1 (endpoint) and B2.2 (handler unit tests).
+- `dev.docs/task-frontend.md`: F2.1 (route, endpoint, card link, shared pieces), F2.2 (page layout), F2.3 (offers list), F2.4 (loading, 404 and error states).
+- `dev.docs/task-tester.md`: T2.1, three checks against a real database: unknown slug gives 404, offers sort by price, and inactive or out-of-stock offers are hidden.
+- `DECISIONS.md`: D56–D62, checked in order.
+- `docs/phase-notes/phase-1-catalog-store.md`: the header-link open item is marked resolved.
+- `ai-logs/timeline.md`: a row for this discussion.
+
+**Environment variables:** none new.
+
+**Two things to check before you run the agents**
+1. **Default I chose for a product with no stock.** It opens as a page with "No sellers have this product in stock right now", not as a 404. This is in D57. Tell me if you want a 404 instead.
+2. **Phase 1 is still uncommitted.** The Phase 1 changes are on `feature/phase-1-catalog-store`. Commit them before you create `feature/phase-2-product-page`, so Phase 2 doesn't mix into them.
+
+I haven't written the Phase 2 README, because the root `README.md` is still the Phase 1 README on the uncommitted branch. I'll write it once you create the Phase 2 branch. Should I write it now instead?
+
+Not checked: the OpenAPI file isn't validated with a linter, and I didn't compare the new layout with `docs/design-notes.md` beyond the offer-box notes. The offers list has no pagination, which is fine at the current seed size.
+
+## Transcript ac5aeb1e-49bd-4db9-a728-9b0f7b658de0.jsonl
+
+### [2026-12-11T14:43:20.955Z] user
+
+Start implementing phase 2, tasks descriptions already provided
+
+### [2026-12-11T14:43:43.607Z] assistant
+
+I'll start by reading the project plan, phase 2 backend tasks, and API contract to understand scope before writing any code.
+
+### [2026-12-11T14:43:44.076Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\PROJECT_PLAN.md]
+
+### [2026-12-11T14:43:44.127Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:43:44.488Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\dev.docs\task-backend.md]
+
+### [2026-12-11T14:43:44.527Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:43:44.882Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T14:43:44.911Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:43:45.248Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\status\backend.md]
+
+### [2026-12-11T14:43:45.283Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:43:45.601Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\DECISIONS.md]
+
+### [2026-12-11T14:43:45.636Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:43:49.003Z] assistant
+
+[Grep: ProductDetail|ProductOffer|getProduct|/products/\{slug\}]
+
+### [2026-12-11T14:43:49.083Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:43:49.248Z] assistant
+
+[Glob: app/backend/internal/catalog/*.go]
+
+### [2026-12-11T14:43:49.320Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:43:51.329Z] assistant
+
+[Read]
+
+### [2026-12-11T14:43:51.337Z] tool
+
+[Result: error]
+
+### [2026-12-11T14:43:56.858Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T14:43:56.894Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:43:58.773Z] assistant
+
+Good, contract confirmed. Now let's look at the existing catalog package code to follow established patterns.
+
+### [2026-12-11T14:43:59.652Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go]
+
+### [2026-12-11T14:43:59.685Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:00.165Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go]
+
+### [2026-12-11T14:44:00.194Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:00.474Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go]
+
+### [2026-12-11T14:44:00.505Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:00.811Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go]
+
+### [2026-12-11T14:44:00.837Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:03.715Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query.go]
+
+### [2026-12-11T14:44:03.751Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:04.171Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler_test.go]
+
+### [2026-12-11T14:44:04.198Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:07.219Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\platform\httpx]
+
+### [2026-12-11T14:44:07.251Z] tool
+
+[Result: error]
+
+### [2026-12-11T14:44:08.780Z] assistant
+
+[Glob: app/backend/internal/platform/httpx/*.go]
+
+### [2026-12-11T14:44:08.857Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:09.195Z] assistant
+
+[Glob: app/backend/internal/platform/server/*.go]
+
+### [2026-12-11T14:44:09.252Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:09.407Z] assistant
+
+[Glob: app/backend/internal/platform/database/migrations/*.sql]
+
+### [2026-12-11T14:44:09.470Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:12.710Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\platform\httpx\httpx.go]
+
+### [2026-12-11T14:44:12.739Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:12.867Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go]
+
+### [2026-12-11T14:44:12.899Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:13.422Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\migrations\0002_catalog.sql]
+
+### [2026-12-11T14:44:13.451Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:13.821Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\migrations\0003_filters.sql]
+
+### [2026-12-11T14:44:13.857Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:47.048Z] assistant
+
+[Grep: rating]
+
+### [2026-12-11T14:44:47.156Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:47.556Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go]
+
+### [2026-12-11T14:44:47.587Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:52.162Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go]
+
+### [2026-12-11T14:44:52.198Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:44:58.966Z] assistant
+
+Now implementing. First, the model additions:
+
+### [2026-12-11T14:45:03.092Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go]
+
+### [2026-12-11T14:45:03.184Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:05.310Z] assistant
+
+Now the repository: add the sentinel error and `Product` query.
+
+### [2026-12-11T14:45:07.179Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go]
+
+### [2026-12-11T14:45:07.259Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:13.590Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go]
+
+### [2026-12-11T14:45:13.659Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:15.077Z] assistant
+
+Now add `Product` to the `Repository` interface and implement `Service.Product`:
+
+### [2026-12-11T14:45:16.638Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go]
+
+### [2026-12-11T14:45:16.717Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:20.168Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go]
+
+### [2026-12-11T14:45:20.238Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:24.815Z] assistant
+
+Now the handler:
+
+### [2026-12-11T14:45:26.829Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go]
+
+### [2026-12-11T14:45:26.913Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:30.288Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go]
+
+### [2026-12-11T14:45:30.368Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:32.219Z] assistant
+
+Now the route in `internal/platform/server`:
+
+### [2026-12-11T14:45:33.646Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go]
+
+### [2026-12-11T14:45:33.745Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:36.298Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go]
+
+### [2026-12-11T14:45:36.399Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:38.431Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go]
+
+### [2026-12-11T14:45:38.464Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:44.195Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go]
+
+### [2026-12-11T14:45:44.304Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:47.423Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go]
+
+### [2026-12-11T14:45:47.523Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:50.874Z] assistant
+
+[Grep: catalog\.|Catalog]
+
+### [2026-12-11T14:45:50.967Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:45:52.601Z] assistant
+
+Good — no changes needed there since `*catalog.Handler` now implements the extended `Catalog` interface automatically. Now let's add the B2.2 handler tests.
+
+### [2026-12-11T14:45:56.174Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler_test.go]
+
+### [2026-12-11T14:45:56.264Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:46:02.625Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler_test.go]
+
+### [2026-12-11T14:46:02.712Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:46:06.922Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler_test.go]
+
+### [2026-12-11T14:46:07.014Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:46:08.550Z] assistant
+
+Now add the actual test cases for `Product`:
+
+### [2026-12-11T14:46:17.750Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler_test.go]
+
+### [2026-12-11T14:46:17.820Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:46:20.322Z] assistant
+
+Now let's run the Go toolchain checks.
+
+### [2026-12-11T14:46:21.062Z] assistant
+
+[Bash: cd app/backend && gofmt -l . && go vet ./... && go build ./... && go test -count=1 ./...]
+
+### [2026-12-11T14:46:38.710Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:46:44.476Z] assistant
+
+[Bash: go test -count=1 -v ./internal/catalog/... 2>&1 | grep -E "SKIP|TEST_DATABASE_URL|--- FAIL" | head -20]
+
+### [2026-12-11T14:46:46.667Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:46:50.424Z] assistant
+
+All checks pass. Now updating the status file.
+
+### [2026-12-11T14:46:58.093Z] assistant
+
+[Edit: C:\Users\user\Desktop\eneba\status\backend.md]
+
+### [2026-12-11T14:46:58.173Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:47:00.362Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\ai-logs\backend-developer.md]
+
+### [2026-12-11T14:47:00.396Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:47:05.398Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && wc -l ai-logs/backend-developer.md && tail -n 40 ai-logs/backend-developer.md]
+
+### [2026-12-11T14:47:05.941Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:47:09.088Z] assistant
+
+[Bash: grep -n "^##\|^###" ai-logs/backend-developer.md | tail -30]
+
+### [2026-12-11T14:47:09.587Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:47:13.451Z] assistant
+
+[Bash: date -u +"%Y-%m-%dT%H:%M:%SZ"]
+
+### [2026-12-11T14:47:14.090Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:47:19.987Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\ai-logs\backend-developer.md]
+
+### [2026-12-11T14:47:20.024Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:47:21.520Z] assistant
+
+Now I'll append the log entry for this task.
+
+### [2026-12-11T14:47:42.211Z] assistant
+
+[Bash: cat >> "/c/Users/user/Desktop/eneba/ai-logs/backend-developer.md" << 'LOGEOF' ## Task: B2.1-B2.2 -> backend-developer...]
+
+### [2026-12-11T14:47:42.941Z] tool
+
+[Result: ok]
+
+### [2026-12-11T14:47:55.468Z] assistant
+
+## Summary
+
+I implemented Phase 2's two backend tasks, `B2.1` (`GET /api/products/{slug}`) and `B2.2` (its handler tests), entirely inside `app/backend/internal/catalog` and `app/backend/internal/platform/server` — no shared files, migrations or `api/openapi.yaml` were touched, since the task file said those aren't mine this phase.
+
+**What changed and why:**
+- **`model.go`** — added `ProductDetail` / `ProductOffer`, matching the `api/openapi.yaml` schema exactly (field names, nullability).
+- **`repository.go`** — added `Product(ctx, slug)`: one query for the product row, one for its offers joined to `sellers`, filtered to `active AND stock_count > 0`, ordered by price → seller name → id (as D57/the contract require). Added `ErrProductNotFound`, following the same sentinel-error pattern already used for `ErrAlreadySeeded`, so the handler can turn "no rows" into a clean 404 without string-matching.
+- **`service.go`** — `Product` derives `price_from_cents`/`currency` from the cheapest offer, falling back to `null`/`EUR` when there are none, and guarantees `offers`/`operating_systems` serialize as `[]`, not `null`.
+- **`handler.go`** — new `Product` handler using `chi.URLParam` for the slug; any slug is accepted (never a 400), unknown ones become the documented `not_found` 404.
+- **`server.go`** — registered the route through the existing small `Catalog` interface, same pattern as the other two catalog routes.
+- No migration was needed: `description`, `product_type`, `operating_systems` already exist on `products` from earlier phases (D61).
+
+**Tests (B2.2):** extended `handler_test.go` with `TestGetProduct` (200 with offers, 200 with no offers, 404, 500 that doesn't leak the error, slug passed through unchanged), using a `chi.Router`-based helper so `{slug}` resolves the same way it does in production. I also had to teach `server_test.go`'s `fakeCatalog` the new `Product` method — required for the package to compile once the `Catalog` interface grew, not a scope overreach, just the inevitable ripple of changing that interface.
+
+**Verification:** `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass inside `app/backend`. `TEST_DATABASE_URL` isn't set here, so the existing DB integration suite skips (consistent with earlier phases in this sandbox) — the ordering/stock-filtering checks against a real database belong to QA's `T2.1` per the task brief, so I didn't duplicate them.
+
+Recorded both tasks as `done` in `status/backend.md` and logged this task verbatim in `ai-logs/backend-developer.md`.
+
+**Shortcuts to add to `DECISIONS.md`:** (1) `seller_rating` is read from the `numeric(2,1)` column straight into a Go `float64` via pgx's default scan — no manual conversion, mirrors how ratings are already written in `seed.go`. (2) No new DB integration test for `Product` — B2.2 explicitly defers that to QA's `T2.1`.
+
+**Not checked:** I didn't run this against a live Postgres instance (none available here), and I didn't verify the frontend/QA sides — those are other agents' work.
+

@@ -23,6 +23,10 @@ func (fakeCatalog) ListProducts(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("products"))
 }
 
+func (fakeCatalog) Product(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("product"))
+}
+
 func (fakeCatalog) Filters(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("filters"))
 }
@@ -47,6 +51,7 @@ func TestRouter(t *testing.T) {
 		{"healthy", healthy, http.MethodGet, "/healthz", 200, `{"status":"ok","db":"ok"}`},
 		{"database down", broken, http.MethodGet, "/healthz", 503, `{"status":"error","db":"error"}`},
 		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
+		{"product", healthy, http.MethodGet, "/api/products/some-slug", 200, "product"},
 		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
 		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
 		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},

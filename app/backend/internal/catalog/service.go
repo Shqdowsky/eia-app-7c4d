@@ -4,6 +4,7 @@ import "context"
 
 type Repository interface {
 	Products(ctx context.Context, p Params) ([]Product, int, error)
+	Product(ctx context.Context, slug string) (ProductDetail, error)
 	Filters(ctx context.Context) (FilterOptions, error)
 }
 
@@ -21,6 +22,21 @@ func (s *Service) List(ctx context.Context, p Params) (ProductList, error) {
 		return ProductList{}, err
 	}
 	return ProductList{Items: orEmpty(products), Page: p.Page, PageSize: p.PageSize, Total: total}, nil
+}
+
+func (s *Service) Product(ctx context.Context, slug string) (ProductDetail, error) {
+	detail, err := s.repo.Product(ctx, slug)
+	if err != nil {
+		return ProductDetail{}, err
+	}
+	detail.OperatingSystems = orEmpty(detail.OperatingSystems)
+	detail.Offers = orEmpty(detail.Offers)
+	detail.Currency = currencyEUR
+	if len(detail.Offers) > 0 {
+		detail.PriceFromCents = &detail.Offers[0].PriceCents
+		detail.Currency = detail.Offers[0].Currency
+	}
+	return detail, nil
 }
 
 func (s *Service) Filters(ctx context.Context) (FilterOptions, error) {

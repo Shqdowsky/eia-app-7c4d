@@ -72,7 +72,7 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 ```
 
 - Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
-- Used by: Store page (`/store`)
+- Used by: Store page (`/store`). Each product card links to `/products/:slug` (Phase 2).
 - Tasks: B1.3, B1.4, B1.7, F1.2, F1.4, F1.5, T1.2, T1.3
 
 ### GET /api/filters
@@ -97,6 +97,42 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 - Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
 - Used by: filter sidebar in the Store page
 - Tasks: B1.5, B1.7, F1.2, F1.3, T1.2
+
+### GET /api/products/{slug}
+- Phase: 2
+- Status: planned
+- Auth: public
+- Path: `slug`, the product's slug (as in `/api/products`). Any other value is a 404, never a 400.
+- What it lists: the product and its offers that are **active and in stock**. Inactive offers and offers with `stock_count` 0 are left out, not shown as sold out.
+- Offers are sorted by `price_cents` (cheapest first), then by `seller_name`, then by `id`.
+- A product with no in-stock offer still opens: `offers` is `[]` and `price_from_cents` is `null`. The Store never lists such products, so this is reached only by a direct link.
+- Response 200:
+
+```json
+{
+	"id": 12,
+	"slug": "the-witcher-3-wild-hunt-steam",
+	"name": "The Witcher 3: Wild Hunt",
+	"description": "An open-world RPG set in a dark fantasy world...",
+	"platform": "Steam",
+	"region": "Global",
+	"genre": "RPG",
+	"product_type": "Game",
+	"operating_systems": ["Windows"],
+	"cover_url": null,
+	"release_date": "2015-05-19",
+	"price_from_cents": 599,
+	"currency": "EUR",
+	"offers": [
+		{ "id": 31, "seller_name": "KeyVault", "seller_rating": 4.7, "price_cents": 599, "currency": "EUR", "stock_count": 12 }
+	]
+}
+```
+
+- `platform` and `genre` can be empty strings, and `operating_systems` can be `[]`, as in `/api/products`. Show nothing for an empty value.
+- Errors: 404 `not_found` (`message`: "product not found") for an unknown slug.
+- Used by: product page (`/products/:slug`), reached from a product card
+- Tasks: B2.1, B2.2, F2.1, F2.2, F2.3, F2.4, T2.1
 
 <!--
 Template for each endpoint:

@@ -45,7 +45,7 @@ As reported by the agents; the team-lead did not run anything.
 
 ## Open items
 
-1. **Header "Store" link (F1.1).** Add a direct link to `/store` in the header, next to the categories button. This is a small frontend change. Owner to decide.
+1. **Header "Store" link (F1.1).** Resolved: the owner decided no header link; the Store is reached through Categories > All offers (D60).
 2. **`docs/eneba-categories.md` is untracked.** The menu and its test read it, so commit it with the code.
 3. **`docs/design-notes.md` was edited** by the frontend agent, outside its area, to describe the new sidebar. Owner to confirm the change, or revert it.
 4. **Stale comment in `menu.ts`.** It says `menu.test.ts` compares the tree with the doc. The test is `CategoriesMenu.test.tsx`. Frontend agent to fix the comment.

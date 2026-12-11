@@ -2,11 +2,14 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+var ErrProductNotFound = errors.New("product not found")
 
 type PostgresRepository struct {
 	pool *pgxpool.Pool
@@ -34,6 +37,38 @@ func (r *PostgresRepository) Products(ctx context.Context, p Params) ([]Product,
 		return nil, 0, fmt.Errorf("read products: %w", err)
 	}
 	return products, total, nil
+}
+
+// Product returns the product and its active, in-stock offers, cheapest first.
+func (r *PostgresRepository) Product(ctx context.Context, slug string) (ProductDetail, error) {
+	var out ProductDetail
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, slug, name, description, platform, region, genre, product_type, operating_systems,
+			NULLIF(cover_url, ''), to_char(release_date, 'YYYY-MM-DD')
+		FROM products WHERE slug = $1`, slug,
+	).Scan(&out.ID, &out.Slug, &out.Name, &out.Description, &out.Platform, &out.Region, &out.Genre,
+		&out.ProductType, &out.OperatingSystems, &out.CoverURL, &out.ReleaseDate)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ProductDetail{}, ErrProductNotFound
+	}
+	if err != nil {
+		return ProductDetail{}, fmt.Errorf("query product: %w", err)
+	}
+
+	rows, err := r.pool.Query(ctx, `
+		SELECT o.id, s.name, s.rating, o.price_cents, o.currency, o.stock_count
+		FROM offers o
+		JOIN sellers s ON s.id = o.seller_id
+		WHERE o.product_id = $1 AND o.active AND o.stock_count > 0
+		ORDER BY o.price_cents, s.name, o.id`, out.ID)
+	if err != nil {
+		return ProductDetail{}, fmt.Errorf("query offers: %w", err)
+	}
+	out.Offers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ProductOffer])
+	if err != nil {
+		return ProductDetail{}, fmt.Errorf("read offers: %w", err)
+	}
+	return out, nil
 }
 
 func (r *PostgresRepository) Filters(ctx context.Context) (FilterOptions, error) {

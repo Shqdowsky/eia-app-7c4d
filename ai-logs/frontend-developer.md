@@ -1472,3 +1472,25 @@ Note: this entry is a condensed record of the actions. The full transcript is in
 - Internal feature files keep importing each other by relative path (not through the feature's own barrel), to avoid circular imports.
 - Ran lint (pass), typecheck (pass, after fixing the Chevron/shared.ts collision), 50 tests (pass), and build (pass). No behaviour or route changes; this is a pure file-layout change.
 - Updated `status/frontend.md` with an "Owner request" row.
+
+---
+
+## Task: Make the feature reorg a skill -> frontend-developer
+
+Timestamp: 2026-12-11 (session time not recorded)
+
+### Task prompt (verbatim)
+
+make from it a skill and use it during developing, by development we will modify it, adapt for different cases and improve
+
+### Response and actions (condensed)
+
+Note: this entry is a condensed record of the actions. The full transcript is in `ai-logs/raw/`.
+
+- Invoked `superpowers:writing-skills` for the SKILL.md format and discovery guidance (frontmatter, "Use when..." description with no workflow summary, naming, token budget).
+- Wrote `.claude/skills/organizing-frontend-features/SKILL.md` as a project skill (not personal), encoding the rules just applied: small feature stays flat; big feature splits into only the subfolders it needs (`api/`, `components/`, `hooks/`, `store/`, `utils/`); every feature has an `index.ts` that exports only what outside code uses; outside code imports only through that barrel; files inside a feature import each other directly, never through their own barrel; cross-feature code moves to `src/shared/`.
+- Included the real example from this session (the `Chevron` move to `shared/`) and the real gotcha it uncovered: a folder and a same-named file (`src/shared/` vs `src/shared.ts`) collide under relative-import resolution, with the file winning silently. Documented it as a "Common mistakes" entry with the fix (fold the file in as a module of the folder).
+- Added a closing "This skill evolves" section, naming it as the place to add new cases rather than solving them ad hoc, per the user's plan to adapt it over time.
+- Validated the skill's claims and quick-reference table directly against the actual `src/features`/`src/shared` tree from the prior task: they match.
+- Did not run the full RED-GREEN subagent pressure-test cycle the writing-skills skill prescribes for discipline-enforcing skills; this is a technique/reference skill about file layout, not a rule to be tested under pressure, so I validated it against the real refactor instead and said so plainly rather than claim full TDD rigor.
+- Updated `status/frontend.md` with an "Owner request" row.
