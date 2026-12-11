@@ -18,11 +18,23 @@ JOIN (
 
 const defaultSort = "popularity"
 
+// relevanceSort is not a value a client can pass in sort; it is chosen automatically
+// when q is given and sort is not, same matching and ranking as the old /api/search (D69).
+const relevanceSort = "relevance"
+
 var orderBy = map[string]string{
 	defaultSort:  "p.popularity DESC, p.id",
 	"newest":     "p.release_date DESC, p.id",
 	"price_asc":  "o.price_from_cents, p.id",
 	"price_desc": "o.price_from_cents DESC, p.id",
+}
+
+// likePrefix escapes %, _ and \ so they match literally, then adds the wildcard suffix for "starts with".
+func likePrefix(q string) string {
+	q = strings.ReplaceAll(q, `\`, `\\`)
+	q = strings.ReplaceAll(q, "%", `\%`)
+	q = strings.ReplaceAll(q, "_", `\_`)
+	return q + "%"
 }
 
 type query struct {
@@ -39,6 +51,14 @@ func buildQuery(p Params) (page, count query) {
 	add := func(condition string, arg any) {
 		args = append(args, arg)
 		conditions = append(conditions, fmt.Sprintf(condition, len(args)))
+	}
+
+	// $queryPos is the raw query (for word similarity), $prefixPos its escaped ILIKE prefix pattern (D69).
+	var queryPos, prefixPos int
+	if p.Query != "" {
+		args = append(args, p.Query, likePrefix(p.Query))
+		queryPos, prefixPos = len(args)-1, len(args)
+		conditions = append(conditions, fmt.Sprintf("(p.name ILIKE $%d OR word_similarity($%d, p.name) >= 0.4)", prefixPos, queryPos))
 	}
 
 	if len(p.Platforms) > 0 {
@@ -74,8 +94,12 @@ func buildQuery(p Params) (page, count query) {
 	}
 	count = query{sql: "SELECT count(*)" + from, args: args}
 
-	order, ok := orderBy[p.Sort]
-	if !ok {
+	var order string
+	if p.Sort == relevanceSort && p.Query != "" {
+		order = fmt.Sprintf("(p.name ILIKE $%d) DESC, word_similarity($%d, p.name) DESC, p.popularity DESC, p.id", prefixPos, queryPos)
+	} else if o, ok := orderBy[p.Sort]; ok {
+		order = o
+	} else {
 		order = orderBy[defaultSort]
 	}
 	// Capping the page number keeps the offset from overflowing.

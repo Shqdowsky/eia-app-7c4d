@@ -15,13 +15,14 @@ import (
 )
 
 type fakeRepository struct {
-	products []Product
-	total    int
-	detail   ProductDetail
-	options  FilterOptions
-	err      error
-	got      Params
-	gotSlug  string
+	products  []Product
+	total     int
+	detail    ProductDetail
+	options   FilterOptions
+	err       error
+	got       Params
+	gotSlug   string
+	gotFilter string
 }
 
 func (f *fakeRepository) Products(_ context.Context, p Params) ([]Product, int, error) {
@@ -37,7 +38,8 @@ func (f *fakeRepository) Product(_ context.Context, slug string) (ProductDetail,
 	return f.detail, nil
 }
 
-func (f *fakeRepository) Filters(context.Context) (FilterOptions, error) {
+func (f *fakeRepository) Filters(_ context.Context, query string) (FilterOptions, error) {
+	f.gotFilter = query
 	return f.options, f.err
 }
 
@@ -77,6 +79,11 @@ func TestListProductsParams(t *testing.T) {
 		{"page size is clamped", "page_size=500", Params{Sort: "popularity", Page: 1, PageSize: 60}},
 		{"bytes Postgres rejects are replaced", "genre=%00&genre=%ff",
 			Params{Genres: []string{"�", "�"}, Sort: "popularity", Page: 1, PageSize: 24}},
+		{"q defaults sort to relevance", "q=%20witcher%20",
+			Params{Query: "witcher", Sort: "relevance", Page: 1, PageSize: 24}},
+		{"blank q behaves as absent", "q=%20%20", defaults},
+		{"an explicit sort wins over the q default", "q=witcher&sort=newest",
+			Params{Query: "witcher", Sort: "newest", Page: 1, PageSize: 24}},
 	}
 
 	for _, tt := range tests {
@@ -110,6 +117,7 @@ func TestListProductsInvalid(t *testing.T) {
 		{"page=99999999999999999999", "page"},
 		{"page_size=0", "page_size"},
 		{"page_size=ten", "page_size"},
+		{"q=" + strings.Repeat("a", 101), "q"},
 	}
 
 	for _, tt := range tests {
@@ -124,6 +132,23 @@ func TestListProductsInvalid(t *testing.T) {
 				t.Errorf("body = %s, want invalid_parameter naming %s", body, tt.parameter)
 			}
 		})
+	}
+}
+
+func TestFiltersQuery(t *testing.T) {
+	repo := &fakeRepository{options: FilterOptions{Price: PriceRange{Currency: "EUR"}}}
+	rec := serve(newTestHandler(repo).Filters, "/api/filters?q=%20witcher%20")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	if repo.gotFilter != "witcher" {
+		t.Errorf("q reached the repository as %q, want it trimmed", repo.gotFilter)
+	}
+
+	rec = serve(newTestHandler(&fakeRepository{}).Filters, "/api/filters?q="+strings.Repeat("a", 101))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 for a too-long q", rec.Code)
 	}
 }
 

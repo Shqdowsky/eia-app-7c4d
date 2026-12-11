@@ -71,44 +71,63 @@ func (r *PostgresRepository) Product(ctx context.Context, slug string) (ProductD
 	return out, nil
 }
 
-func (r *PostgresRepository) Filters(ctx context.Context) (FilterOptions, error) {
+// Filters returns the sidebar counts, scoped to q the same way GET /api/products matches it (D69).
+// A blank q counts as not given.
+func (r *PostgresRepository) Filters(ctx context.Context, q string) (FilterOptions, error) {
+	matchSQL, matchArgs := matchClause(q)
+
 	var options FilterOptions
 	var err error
 
-	if options.Platforms, err = r.filterValues(ctx, "p.platform", ""); err != nil {
+	if options.Platforms, err = r.filterValues(ctx, "p.platform", "", matchSQL, matchArgs); err != nil {
 		return FilterOptions{}, err
 	}
-	if options.Regions, err = r.filterValues(ctx, "p.region", ""); err != nil {
+	if options.Regions, err = r.filterValues(ctx, "p.region", "", matchSQL, matchArgs); err != nil {
 		return FilterOptions{}, err
 	}
-	if options.Genres, err = r.filterValues(ctx, "p.genre", ""); err != nil {
+	if options.Genres, err = r.filterValues(ctx, "p.genre", "", matchSQL, matchArgs); err != nil {
 		return FilterOptions{}, err
 	}
-	if options.ProductTypes, err = r.filterValues(ctx, "p.product_type", ""); err != nil {
+	if options.ProductTypes, err = r.filterValues(ctx, "p.product_type", "", matchSQL, matchArgs); err != nil {
 		return FilterOptions{}, err
 	}
 	// unnest turns each product into one row per operating system.
-	options.OperatingSystems, err = r.filterValues(ctx, "os", " CROSS JOIN unnest(p.operating_systems) AS os")
+	options.OperatingSystems, err = r.filterValues(ctx, "os", " CROSS JOIN unnest(p.operating_systems) AS os", matchSQL, matchArgs)
 	if err != nil {
 		return FilterOptions{}, err
 	}
 
-	err = r.pool.QueryRow(ctx,
-		"SELECT coalesce(min(o.price_from_cents), 0), coalesce(max(o.price_from_cents), 0), coalesce(min(o.currency), $1)"+listedProducts,
-		currencyEUR,
-	).Scan(&options.Price.MinCents, &options.Price.MaxCents, &options.Price.Currency)
-	if err != nil {
+	args := append(append([]any{}, matchArgs...), currencyEUR)
+	sql := fmt.Sprintf("SELECT coalesce(min(o.price_from_cents), 0), coalesce(max(o.price_from_cents), 0), coalesce(min(o.currency), $%d)", len(args)) +
+		listedProducts
+	if matchSQL != "" {
+		sql += "\nWHERE " + matchSQL
+	}
+	if err := r.pool.QueryRow(ctx, sql, args...).Scan(&options.Price.MinCents, &options.Price.MaxCents, &options.Price.Currency); err != nil {
 		return FilterOptions{}, fmt.Errorf("query price range: %w", err)
 	}
 	return options, nil
 }
 
+// matchClause returns the D69 name-matching condition and its args ($1 the raw query for word
+// similarity, $2 its escaped ILIKE prefix), or "", nil if q is blank.
+func matchClause(q string) (string, []any) {
+	if q == "" {
+		return "", nil
+	}
+	return "(p.name ILIKE $2 OR word_similarity($1, p.name) >= 0.4)", []any{q, likePrefix(q)}
+}
+
 // filterValues puts column and join into the SQL text, so they must never come from user input.
 // Products without a value (an empty genre or platform) are not counted.
-func (r *PostgresRepository) filterValues(ctx context.Context, column, join string) ([]FilterValue, error) {
+func (r *PostgresRepository) filterValues(ctx context.Context, column, join, matchSQL string, matchArgs []any) ([]FilterValue, error) {
+	where := column + " <> ''"
+	if matchSQL != "" {
+		where += " AND " + matchSQL
+	}
 	rows, err := r.pool.Query(ctx,
 		"SELECT "+column+", count(*)"+listedProducts+join+
-			" WHERE "+column+" <> '' GROUP BY "+column+" ORDER BY "+column)
+			" WHERE "+where+" GROUP BY "+column+" ORDER BY "+column, matchArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("query values of %s: %w", column, err)
 	}

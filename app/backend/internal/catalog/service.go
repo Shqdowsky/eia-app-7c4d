@@ -9,7 +9,7 @@ import (
 type Repository interface {
 	Products(ctx context.Context, p Params) ([]Product, int, error)
 	Product(ctx context.Context, slug string) (ProductDetail, error)
-	Filters(ctx context.Context) (FilterOptions, error)
+	Filters(ctx context.Context, query string) (FilterOptions, error)
 }
 
 type Service struct {
@@ -43,8 +43,8 @@ func (s *Service) Product(ctx context.Context, slug string) (ProductDetail, erro
 	return detail, nil
 }
 
-func (s *Service) Filters(ctx context.Context) (FilterOptions, error) {
-	options, err := s.repo.Filters(ctx)
+func (s *Service) Filters(ctx context.Context, query string) (FilterOptions, error) {
+	options, err := s.repo.Filters(ctx, query)
 	if err != nil {
 		return FilterOptions{}, err
 	}

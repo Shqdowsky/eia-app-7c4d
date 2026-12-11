@@ -33,10 +33,6 @@ func (fakeCatalog) Filters(w http.ResponseWriter, _ *http.Request) {
 
 type fakeSearch struct{}
 
-func (fakeSearch) Search(w http.ResponseWriter, _ *http.Request) {
-	_, _ = w.Write([]byte("search"))
-}
-
 func (fakeSearch) Suggest(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("suggest"))
 }
@@ -63,7 +59,7 @@ func TestRouter(t *testing.T) {
 		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
 		{"product", healthy, http.MethodGet, "/api/products/some-slug", 200, "product"},
 		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
-		{"search", healthy, http.MethodGet, "/api/search?q=a", 200, "search"},
+		{"unknown search list path is a JSON 404", healthy, http.MethodGet, "/api/search", 404, `"code":"not_found"`},
 		{"search suggest", healthy, http.MethodGet, "/api/search/suggest?q=a", 200, "suggest"},
 		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
 		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},

@@ -65,7 +65,7 @@ func TestRepository(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("empty catalog", func(t *testing.T) {
-		got, err := repo.Filters(ctx)
+		got, err := repo.Filters(ctx, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,6 +115,8 @@ func TestRepository(t *testing.T) {
 			{"unknown value", func(p *Params) { p.Genres = []string{"Nope"} }, "", 0},
 			{"second page", func(p *Params) { p.Page, p.PageSize = 2, 1 }, "alpha", 2},
 			{"past the end", func(p *Params) { p.Page = 1 << 62 }, "", 2},
+			{"q matches a name prefix, ranked by relevance", func(p *Params) { p.Query, p.Sort = "alph", "relevance" }, "alpha", 1},
+			{"q matches nothing", func(p *Params) { p.Query, p.Sort = "nonexistent", "relevance" }, "", 0},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
@@ -146,7 +148,7 @@ func TestRepository(t *testing.T) {
 	})
 
 	t.Run("filters", func(t *testing.T) {
-		got, err := repo.Filters(ctx)
+		got, err := repo.Filters(ctx, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,6 +159,26 @@ func TestRepository(t *testing.T) {
 			ProductTypes:     []FilterValue{{"DLC", 1}, {"Game", 1}},
 			OperatingSystems: []FilterValue{{"Mac", 1}, {"Windows", 2}},
 			Price:            PriceRange{MinCents: 500, MaxCents: 1000, Currency: "EUR"},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("filters = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("filters with q scopes the counts to matching products", func(t *testing.T) {
+		got, err := repo.Filters(ctx, "alph")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := FilterOptions{
+			Platforms: []FilterValue{{"Steam", 1}},
+			Regions:   []FilterValue{{"Global", 1}},
+			Genres:    []FilterValue{{"RPG", 1}},
+			ProductTypes: []FilterValue{
+				{"Game", 1},
+			},
+			OperatingSystems: []FilterValue{{"Mac", 1}, {"Windows", 1}},
+			Price:            PriceRange{MinCents: 500, MaxCents: 500, Currency: "EUR"},
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("filters = %+v, want %+v", got, want)

@@ -3,7 +3,6 @@ package search
 import (
 	"context"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -30,32 +29,6 @@ type PostgresRepository struct {
 
 func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{pool: pool}
-}
-
-// Search returns one page of matches and the number of matches on all pages.
-func (r *PostgresRepository) Search(ctx context.Context, p Params) ([]Product, int, error) {
-	prefix := likePrefix(p.Query)
-
-	var total int
-	err := r.pool.QueryRow(ctx, "SELECT count(*)"+listedProducts+"\nWHERE "+matchCondition, p.Query, prefix).Scan(&total)
-	if err != nil {
-		return nil, 0, fmt.Errorf("count search results: %w", err)
-	}
-
-	// The cast keeps a very large page number from overflowing the offset.
-	offset := int64(min(p.Page-1, math.MaxInt32)) * int64(p.PageSize)
-	rows, err := r.pool.Query(ctx, `SELECT p.id, p.slug, p.name, p.platform, p.region, p.genre, NULLIF(p.cover_url, ''),
-		to_char(p.release_date, 'YYYY-MM-DD'), o.price_from_cents, o.currency, o.offers_count`+
-		listedProducts+"\nWHERE "+matchCondition+"\nORDER BY "+rankOrder+"\nLIMIT $3 OFFSET $4",
-		p.Query, prefix, p.PageSize, offset)
-	if err != nil {
-		return nil, 0, fmt.Errorf("query search results: %w", err)
-	}
-	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Product])
-	if err != nil {
-		return nil, 0, fmt.Errorf("read search results: %w", err)
-	}
-	return items, total, nil
 }
 
 func (r *PostgresRepository) Suggest(ctx context.Context, query string) ([]SuggestItem, error) {

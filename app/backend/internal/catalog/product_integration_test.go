@@ -18,10 +18,9 @@ type fakePinger struct{}
 
 func (fakePinger) Ping(context.Context) error { return nil }
 
-// fakeSearch satisfies server.Search; this suite does not exercise /api/search.
+// fakeSearch satisfies server.Suggest; this suite does not exercise /api/search/suggest.
 type fakeSearch struct{}
 
-func (fakeSearch) Search(w http.ResponseWriter, _ *http.Request)  { w.WriteHeader(http.StatusNotFound) }
 func (fakeSearch) Suggest(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }
 
 // Subtests share one schema and must run in order.
