@@ -16,8 +16,8 @@ const GROUPS = [
 
 export default function FilterSidebar() {
 	const [open, setOpen] = useState(false);
-	const { data, isError, refetch } = useGetFiltersQuery();
 	const { params, update, clearFilters, activeFilters } = useStoreParams();
+	const { data, isError, refetch } = useGetFiltersQuery(params.q);
 
 	return (
 		<aside aria-label="Filters">

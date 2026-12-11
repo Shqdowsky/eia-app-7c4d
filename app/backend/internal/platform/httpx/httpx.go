@@ -2,8 +2,12 @@ package httpx
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -29,6 +33,27 @@ func WriteJSON(w http.ResponseWriter, status int, body any) {
 // WriteError sends the error shape from dev.docs/api.md.
 func WriteError(w http.ResponseWriter, status int, code, message string) {
 	WriteJSON(w, status, errorBody{Error: errorDetail{Code: code, Message: message}})
+}
+
+// OrEmpty makes a nil slice encode as [] in JSON instead of null.
+func OrEmpty[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
+
+// QueryInt parses an optional integer query parameter, trimmed; empty counts as not given (nil, no error).
+func QueryInt(q url.Values, name string, lowest int) (*int, error) {
+	text := strings.TrimSpace(q.Get(name))
+	if text == "" {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < lowest {
+		return nil, fmt.Errorf("%s must be a whole number, at least %d", name, lowest)
+	}
+	return &n, nil
 }
 
 func NotFound(w http.ResponseWriter, _ *http.Request) {

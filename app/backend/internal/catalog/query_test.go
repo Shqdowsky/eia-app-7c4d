@@ -49,6 +49,16 @@ func TestBuildQuery(t *testing.T) {
 		{"unknown sort uses the default", with(func(p *Params) { p.Sort = "id; DROP TABLE products" }),
 			"", nil, "p.popularity DESC, p.id", 0},
 		{"third page", with(func(p *Params) { p.Page, p.PageSize = 3, 10 }), "", nil, "p.popularity DESC, p.id", 20},
+		{"text query, sort unaffected", with(func(p *Params) { p.Query = "alpha" }),
+			"(p.name ILIKE $2 OR word_similarity($1, p.name) >= 0.4)", []any{"alpha", "alpha%"}, "p.popularity DESC, p.id", 0},
+		{"text query with relevance sort", with(func(p *Params) { p.Query, p.Sort = "alpha", relevanceSort }),
+			"(p.name ILIKE $2 OR word_similarity($1, p.name) >= 0.4)", []any{"alpha", "alpha%"},
+			"(p.name ILIKE $2) DESC, word_similarity($1, p.name) DESC, p.popularity DESC, p.id", 0},
+		{"text query combined with a filter", with(func(p *Params) { p.Query, p.Platforms = "alpha", []string{"Steam"} }),
+			"(p.name ILIKE $2 OR word_similarity($1, p.name) >= 0.4) AND p.platform = ANY($3)",
+			[]any{"alpha", "alpha%", []string{"Steam"}}, "p.popularity DESC, p.id", 0},
+		{"relevance without a query falls back to the default", with(func(p *Params) { p.Sort = relevanceSort }),
+			"", nil, "p.popularity DESC, p.id", 0},
 	}
 
 	for _, tt := range tests {
@@ -70,5 +80,19 @@ func TestBuildQuery(t *testing.T) {
 				t.Errorf("sql does not order by %q:\n%s", tt.wantOrder, page.sql)
 			}
 		})
+	}
+}
+
+func TestMatchClause(t *testing.T) {
+	if sql, args := matchClause(""); sql != "" || args != nil {
+		t.Errorf("matchClause(\"\") = %q, %v, want \"\", nil", sql, args)
+	}
+	sql, args := matchClause("alpha")
+	wantSQL := "(p.name ILIKE $2 OR word_similarity($1, p.name) >= 0.4)"
+	if sql != wantSQL {
+		t.Errorf("sql = %q, want %q", sql, wantSQL)
+	}
+	if want := []any{"alpha", "alpha%"}; !reflect.DeepEqual(args, want) {
+		t.Errorf("args = %#v, want %#v", args, want)
 	}
 }

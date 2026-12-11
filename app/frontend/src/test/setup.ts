@@ -13,5 +13,6 @@ globalThis.Request = class extends NodeRequest {
 // Testing Library only cleans up by itself when Vitest globals are on.
 afterEach(() => {
 	cleanup();
+	localStorage.clear();
 	vi.unstubAllGlobals();
 });

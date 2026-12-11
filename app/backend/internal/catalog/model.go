@@ -6,6 +6,7 @@ const currencyEUR = "EUR"
 // Params are the already validated query parameters of GET /api/products.
 // A nil price means that the bound was not given.
 type Params struct {
+	Query            string
 	Platforms        []string
 	Regions          []string
 	Genres           []string

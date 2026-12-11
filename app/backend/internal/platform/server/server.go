@@ -23,9 +23,15 @@ type Catalog interface {
 	Filters(w http.ResponseWriter, r *http.Request)
 }
 
+// Suggest is the header search's autocomplete dropdown; the product list search is now
+// GET /api/products' own q parameter (D74), so this interface no longer needs a Search method.
+type Suggest interface {
+	Suggest(w http.ResponseWriter, r *http.Request)
+}
+
 // NewRouter wires the routes.
 // Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
-func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, frontend http.Handler) http.Handler {
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, frontend http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(httpx.Recover(logger))
 	r.Use(httpx.RequestLogger(logger))
@@ -34,6 +40,7 @@ func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, frontend 
 	r.Get("/api/products", catalog.ListProducts)
 	r.Get("/api/products/{slug}", catalog.Product)
 	r.Get("/api/filters", catalog.Filters)
+	r.Get("/api/search/suggest", suggest.Suggest)
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {

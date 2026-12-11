@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { useGetProductsQuery } from '../api/api';
-import { FilterSidebar, Pagination, ProductGrid, SortSelect, useStoreParams } from '../features/store';
+import { ActiveFilters, FilterSidebar, NoMatch, SortSelect, useStoreParams } from '../features/store';
+import { Pagination, ProductGrid } from '../shared';
 
 export default function StorePage() {
-	const { params, update, clearFilters } = useStoreParams();
+	const { params, update, clearFilters, activeFilters } = useStoreParams();
 	const { data, currentData, isFetching, isError, refetch } = useGetProductsQuery(params);
 	const pageCount = data ? Math.ceil(data.total / data.page_size) : 0;
 
@@ -22,24 +23,32 @@ export default function StorePage() {
 		window.scrollTo(0, 0);
 	}
 
+	const noMatch = !!params.q && !isFetching && !isError && data?.total === 0;
+	// Nothing to filter when the text alone matches nothing; with filters set they stay, so they can be removed.
+	const textOnly = noMatch && activeFilters === 0;
+
 	return (
 		<>
 			<h1 className="mb-6 text-2xl font-bold lg:text-4xl">Store</h1>
-			<div className="grid items-start gap-4 lg:grid-cols-[13.75rem_1fr]">
-				<FilterSidebar />
+			<div className={`grid items-start gap-4 ${textOnly ? '' : 'lg:grid-cols-[13.75rem_1fr]'}`}>
+				{!textOnly && <FilterSidebar />}
 				<div className="min-w-0">
-					<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-						<p aria-live="polite" className="text-sm font-semibold">
-							{data && !isError && `${data.total} ${data.total === 1 ? 'product' : 'products'}`}
-						</p>
-						<SortSelect value={params.sort} onChange={(sort) => update({ sort })} />
-					</div>
+					<ActiveFilters />
+					{!textOnly && (
+						<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+							<p aria-live="polite" className="text-sm font-semibold">
+								{data && !isError && `${data.total} ${data.total === 1 ? 'product' : 'products'}`}
+							</p>
+							<SortSelect value={params.sort} hasQuery={!!params.q} onChange={(sort) => update({ sort })} />
+						</div>
+					)}
 					<ProductGrid
 						data={data}
 						isFetching={isFetching}
 						isError={isError}
 						onRetry={refetch}
 						onClear={clearFilters}
+						empty={params.q ? <NoMatch q={params.q} /> : undefined}
 					/>
 					{!isError && <Pagination page={params.page} pageCount={pageCount} onChange={changePage} />}
 				</div>

@@ -735,3 +735,114 @@ Implemented `GET /api/products/{slug}` (B2.1) and its handler tests (B2.2).
 - No new DB integration test for `Product`: B2.2 explicitly leaves ordering/stock-filtering checks to QA's T2.1 against a real database, so only handler-level tests with a fake repository were added here.
 
 Both tasks are recorded as `done` in `status/backend.md`. Nothing here touches `api/openapi.yaml`, `dev.docs/api.md`, or migrations, as instructed.
+
+
+## Task: B3.1-B3.2 -> backend-developer (written by the agent, 2026-12-11T18:45:00Z)
+
+### Prompt (verbatim)
+
+Phase 2 closed, now working on phase 3, grab your tasks and go
+
+### Actions
+
+1. Read `dev.docs/task-backend.md` (B3.1, B3.2), `dev.docs/api.md` (`GET /api/search`, `GET /api/search/suggest`), `DECISIONS.md` (D68-D73) and `status/backend.md`.
+2. Read `api/openapi.yaml` for the `ProductList`/`SearchSuggestions`/`SearchSuggestion` schemas, and the existing `catalog` package (`model.go`, `query.go`, `repository.go`, `service.go`, `handler.go`) and `internal/platform/server/server.go` / `cmd/server/main.go` to match existing patterns, plus the Phase 0 migration that already enables `pg_trgm`.
+3. Created `internal/platform/database/migrations/0004_search.sql`: a GIN trigram index on `products.name` (`gin_trgm_ops`), with a down section.
+4. Created `internal/search/model.go`: `Params`, `Product`, `ProductList`, `SuggestItem`, `Suggestions` — a self-contained set of shapes (domain packages should not depend on each other, so these intentionally mirror, rather than import, `catalog`'s `Product`/`ProductList`).
+5. Created `internal/search/repository.go`: `PostgresRepository.Search` and `.Suggest`. Matching condition is `(name ILIKE <escaped-q>% OR word_similarity(q, name) >= 0.4)` (D69), scoped to products with an active in-stock offer via the same join style as `catalog.listedProducts`; ranking is starts-with, then similarity, then `popularity`, then `id`. `likePrefix` escapes `%`, `_` and `\` before the wildcard suffix.
+6. Created `internal/search/service.go`: `Repository` interface and `Service.Search`/`Service.Suggest`, both making `nil` slices encode as `[]`.
+7. Created `internal/search/handler.go`: `Handler.Search` (parses and validates `q`/`page`/`page_size`, same paging defaults and clamp as `catalog`) and `Handler.Suggest` (trims `q`, returns `{"items":[]}` without calling the service when under 2 runes).
+8. Edited `internal/platform/server/server.go`: added a `Search` interface (`Search`, `Suggest`) and an extra `search Search` parameter to `NewRouter`; registered `GET /api/search` and `GET /api/search/suggest`.
+9. Edited `internal/platform/server/server_test.go`: added `fakeSearch`, updated the three `NewRouter` call sites, and added `search`/`search suggest` router test rows.
+10. Edited `cmd/server/main.go`: wired `search.NewHandler(search.NewService(search.NewRepository(pool)), log)` into `NewRouter`.
+11. Found that the `NewRouter` signature change broke `internal/catalog/product_integration_test.go` (a QA/T2.1 integration test, not one of my named files) — it calls `server.NewRouter` directly. Added a minimal `fakeSearch` there too, since leaving the module non-compiling was not an option; did not touch any other QA test.
+12. Created `internal/search/handler_test.go` (B3.2): `TestSearch` (200 shape with/without matches, trimmed `q`, every 400 case with the repository confirmed uncalled, a 100-character `q` accepted, page-size clamping, 500 not leaking the error) and `TestSuggest` (200 with items and trimmed `q`, under-2-rune `q` — including empty, whitespace-only and missing — returning `{"items":[]}` without calling the repository, 500 not leaking the error).
+13. Ran `gofmt -l .` (found and fixed one misaligned `const` block in `handler.go`), `go vet ./...`, `go build ./...`, `go test -count=1 ./...` inside `app/backend`: all clean/pass across every package, including the fixed `catalog` integration test. `TEST_DATABASE_URL` is unset in this environment, so no new database integration test was added — B3.1/B3.2 explicitly leave typo/scope/ranking checks against a real database to QA's T3.1.
+14. Added rows B3.1 and B3.2 to `status/backend.md`, both `done`, with shortcuts noted for `DECISIONS.md`.
+
+### Response (verbatim)
+
+Implemented Phase 3's backend tasks: the search endpoints (B3.1) and their handler tests (B3.2).
+
+**What was built**
+- `internal/platform/database/migrations/0004_search.sql`: GIN trigram index on `products.name`.
+- New `internal/search` package (`model.go`, `repository.go`, `service.go`, `handler.go`), independent of `catalog` on purpose — it has its own small `Product`/`ProductList` shapes and paging rules rather than importing `catalog`'s, per the plan's "domain packages talk through small interfaces, not each other's internals" rule.
+- Matching: `name ILIKE '<escaped q>%'` (case-insensitive prefix, with `%`, `_`, `\` escaped so they're literal) OR `word_similarity(q, name) >= 0.4`. Ranking: starts-with first, then similarity, then `popularity`, then `id`. Scope: only products with an active, in-stock offer, same rule as the Store.
+- `GET /api/search?q=&page=&page_size=`: same `ProductList` shape and paging defaults/clamp as `/api/products`; 400 `invalid_parameter` for a blank or >100-character `q`, or a bad page.
+- `GET /api/search/suggest?q=`: up to 5 `SearchSuggestion` items; `q` under 2 characters (or missing) returns `{"items":[]}`, never an error, and the handler skips the service/repository call entirely in that case.
+- Both routes registered through a new small `Search` interface in `internal/platform/server`, the same pattern as `Catalog`, and wired into `cmd/server/main.go`.
+
+**Tests**
+- `internal/search/handler_test.go`: the 200 shapes, every 400 case (confirming the repository is never hit), the boundary case of exactly 100 characters, page-size clamping, the under-2-rune suggest cases (empty, whitespace, missing), and 500s that don't leak the underlying error.
+- `internal/platform/server/server_test.go`: a `fakeSearch` and two new router rows for `/api/search` and `/api/search/suggest`.
+- Fixing the module to compile also required touching `internal/catalog/product_integration_test.go` — a QA (T2.1) integration test, not one of my named files. Adding the `Search` parameter to `server.NewRouter` broke its one call site, so I added a minimal `fakeSearch` there too (it doesn't exercise `/api/search`, so nothing in that test's behavior changed).
+- `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass inside `app/backend`. `TEST_DATABASE_URL` isn't set in this sandbox, so no new DB integration test was written — B3.1/B3.2 explicitly leave typo/scope/ranking checks against a real database to QA's T3.1, same split as Phase 2.
+
+**Shortcuts for `DECISIONS.md`**
+- `search` duplicates rather than imports `catalog`'s `Product`/`ProductList` shapes and paging helpers (`number`, the page/page_size defaults and the 60 cap) — intentional, per the plan's package-independence rule and B3.1's own "otherwise keep the same rules in the search package" allowance.
+- The 0.4 similarity threshold and the full ranking order are hardcoded SQL in `internal/search/repository.go`, not configurable.
+- No new database integration test for `search`; QA's T3.1 covers typo tolerance, scope and ranking against real data.
+
+Both tasks are recorded as `done` in `status/backend.md`. `api/openapi.yaml`, `dev.docs/api.md` and earlier migrations were not touched.
+
+
+## Task: B3.3 (owner request) -> backend-developer (written by the agent, 2026-12-11T19:44:56Z)
+
+### Prompt (verbatim)
+
+I do not like that repetitive occurs in backend for example orEmpty function, is it possible to move it and reuse than create from scratch in each file
+
+### Actions
+
+1. Searched the whole backend for the duplicated helpers: found `orEmpty[T any]` defined identically in `internal/catalog/service.go` and `internal/search/service.go` (and used a third time in `internal/catalog/seed.go`), and `number(q url.Values, name string, lowest int) (*int, error)` defined identically in `internal/catalog/handler.go` and `internal/search/handler.go`.
+2. Moved both into `internal/platform/httpx/httpx.go` as exported generics, `OrEmpty[T any]` and `QueryInt`, since neither contains any business rule (`/internal/platform` is exactly where the plan puts shared technical plumbing), and both `catalog` and `search` already import `httpx` for `WriteJSON`/`WriteError`, so this adds no new coupling between domains.
+3. Added `TestOrEmpty` and `TestQueryInt` to `internal/platform/httpx/httpx_test.go`.
+4. Updated every call site: `internal/catalog/service.go` (added the `httpx` import, `orEmpty` -> `httpx.OrEmpty`, removed the local function), `internal/catalog/handler.go` (`number` -> `httpx.QueryInt`, removed the local function and the now-unused `fmt`/`strconv` imports), `internal/catalog/seed.go` (added the `httpx` import, one call site), `internal/search/service.go` and `internal/search/handler.go` (same pattern).
+5. Ran `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` inside `app/backend`: all clean/pass.
+6. Looked for the same win elsewhere before stopping: the `listedProducts` SQL fragment (products with an active, in-stock offer) is also identical text in `catalog/query.go` and `search/repository.go`. Did not move it — it encodes a business rule (D37), which does not belong in `/internal/platform`, and sharing it any other way means one domain package depending on another's internals, which the plan's "domain packages talk through small interfaces, not each other's internals" rule (and my own B3.1 note) were written to avoid. Also left the `defaultPageSize`/`maxPageSize` constants duplicated (trivial, and each package may want its own default later).
+7. Added row B3.3 to `status/backend.md` with the shortcut/decision notes for the team-lead.
+
+### Response (verbatim)
+
+Yes — done. `orEmpty` and the query-parsing helper `number` were defined identically in both `catalog` and `search` (three call sites total for `orEmpty`, two for `number`, byte-for-byte the same code). I moved both into `internal/platform/httpx` as exported generics:
+
+- `httpx.OrEmpty[T any](items []T) []T` — makes a nil slice encode as `[]` instead of `null`.
+- `httpx.QueryInt(q url.Values, name string, lowest int) (*int, error)` — parses an optional integer query parameter, trimmed, with a minimum.
+
+That's the right home for them: `/internal/platform` is specifically for shared technical plumbing with no business rules, and both `catalog` and `search` already depend on `httpx` for `WriteJSON`/`WriteError`, so nothing new started depending on anything else. I updated every call site (`catalog/service.go`, `catalog/handler.go`, `catalog/seed.go`, `search/service.go`, `search/handler.go`), deleted both local copies, and added tests for the two new exported functions. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all still pass.
+
+**One more duplicate I found but did not touch:** the SQL fragment that defines "a product is listed if it has an active offer in stock" is also copied verbatim between `catalog` and `search`. I left that one alone on purpose — it's a business rule (D37), not plumbing, and the only way to share it is for one domain package to depend on the other's internals, which goes against the plan's rule that domain packages only talk through small interfaces, not each other's guts (this was also called out as an intentional trade-off in my B3.1 status note). If you want that shared too, the clean way is to either have the team-lead approve `search` importing an exported constant from `catalog`, or extract both into a `product` or `listing` package that both depend on — happy to do either, just didn't want to make that architectural call unilaterally.
+
+Also left alone: `defaultPageSize`/`maxPageSize` (24/60) are duplicated as two-line consts in both handlers. Said so in `status/backend.md` rather than merging them, since they're trivial and the two endpoints may reasonably want different pagination defaults later.
+
+## 2026-12-11T21:49:37Z — Task #B3.4 (owner request) -> backend-developer
+
+### Prompt (verbatim)
+look, while developing frontend side I identified that Eneba search returns to store page with filtered products by user input in search. We need to make same and here is proposed changes -
+
+<pasted_content id="4613">
+ Text parameter: GET /api/products takes an optional q that works together with all existing filters. It uses the same matching and ranking as /api/search, including the typo tolerance. A blank q would behave as if it were absent.
+- Relevance sort: when q is present, the default order is relevance, and the existing sorts (popularity, newest, price) still apply on top.
+- Filter counts: GET /api/filters accepts the same q, so the sidebar counts match the results. Eneba's sidebar shows counts such as "Game 178" for a search.
+- /api/search/suggest: stays as it is for the dropdown.
+- /api/search: either stays for now or is removed once the Store covers it.
+</pasted_content id="4613">
+
+ so we do not need separate search api endpoint
+
+### Actions taken
+1. Read `catalog/model.go`, `service.go`, `repository.go`, `handler.go`, `query.go`, `query_test.go`, `repository_test.go`, `handler_test.go`, `product_integration_test.go`; `search/model.go`, `repository.go`, `service.go`, `handler.go`, `handler_test.go`; `platform/server/server.go`, `server_test.go`; `cmd/server/main.go`; `dev.docs/api.md` (endpoint sections for `/api/products`, `/api/filters`, `/api/search`, `/api/search/suggest`) to understand current behavior and contracts.
+2. `catalog/model.go`: added `Query string` to `Params`.
+3. `catalog/query.go`: added `relevanceSort = "relevance"` const and a `likePrefix` helper (same escaping as `search`'s); `buildQuery` now appends the D69 match condition (`(p.name ILIKE $prefixPos OR word_similarity($queryPos, p.name) >= 0.4)`) as a WHERE condition when `p.Query != ""`, and picks a relevance `ORDER BY` (starts-with, then similarity, then popularity, then id) when `p.Sort == relevanceSort`, else falls back to the existing `orderBy` map / default exactly as before.
+4. `catalog/repository.go`: `Filters` now takes `query string`; added `matchClause(q string) (string, []any)` (returns `"", nil` for a blank `q`); `filterValues` and the price-range query both accept and apply the match SQL/args when present (placeholder numbering computed dynamically so it works whether or not `q` is given).
+5. `catalog/service.go`: `Repository.Filters` and `Service.Filters` both gained the `query string` parameter, passed straight through.
+6. `catalog/handler.go`: added `maxQueryRunes = 100` and a shared `parseQuery(q url.Values) (string, error)` (trim, reject >100 runes); `ListProducts`'s `parseParams` now sets `Params.Query` and defaults `Sort` to `relevanceSort` only when `q` is non-blank and `sort` was not explicitly given (an explicit `sort` always wins, so the public `sort` enum is unchanged); `Filters` handler now parses and forwards `q` the same way, 400 `invalid_parameter` on a too-long `q`.
+7. Removed the product-list part of `/api/search` entirely, since the owner's own conclusion was "we do not need separate search api endpoint": deleted `search.PostgresRepository.Search`, `search.Service.Search` (+ its `Repository.Search` interface method), `search.Handler.Search` (+ `parseSearchParams`), and the now-dead `search.Params`/`Product`/`ProductList` types from `model.go`. Kept `SuggestItem`/`Suggestions`, `listedProducts`/`matchCondition`/`rankOrder`/`likePrefix`, and `Suggest` (repository/service/handler) untouched — `/api/search/suggest` is explicitly staying per the brief.
+8. `platform/server/server.go`: renamed the `Search` interface to `Suggest` (one method, `Suggest`); `NewRouter`'s parameter renamed `search Search` -> `suggest Suggest`; removed the `r.Get("/api/search", search.Search)` route registration, so that exact path now falls through to the router's existing JSON-404 rule for unknown `/api/*` paths. Kept `/api/search/suggest` registered.
+9. Updated call sites to keep the module compiling: `search/handler_test.go` (dropped `Search` fields/method from `fakeRepository`, deleted `TestSearch`, kept `TestSuggest` unchanged); `platform/server/server_test.go` (`fakeSearch` lost its `Search` method, router test table's `"search"` row replaced with one asserting `/api/search` now 404s); the QA-owned `catalog/product_integration_test.go`'s local `fakeSearch` lost its `Search` method (comment updated to say `server.Suggest`), not touching that file's actual assertions.
+10. Added tests: `catalog/query_test.go` — `TestBuildQuery` cases for a bare text query (order unaffected), text query with `relevanceSort` (full relevance ORDER BY text), text query combined with a filter (placeholder numbering), and `relevanceSort` with no query falling back to the default; new `TestMatchClause` for `matchClause`'s blank/non-blank behavior. `catalog/handler_test.go` — `TestListProductsParams` cases for `q` defaulting sort to relevance, blank `q` behaving as absent, and an explicit `sort` winning over the `q` default; `TestListProductsInvalid` case for a 101-character `q`; new `TestFiltersQuery` covering trimming/pass-through and the 400 on a too-long `q`. `catalog/repository_test.go` — two DB-integration cases added to the existing `products` table (`q` matching a name prefix ranked by relevance; `q` matching nothing) and a new `filters with q scopes the counts to matching products` subtest; `Filters(ctx)` call sites updated to `Filters(ctx, "")`.
+11. Verification: `gofmt -l .` clean; `go vet ./...` clean; `go build ./...` clean; `go test -count=1 ./...` — all packages pass. Ran the new/changed catalog tests individually with `-v` to confirm each sub-case passes. Confirmed with `-run TestRepository -v` that the DB-integration suite still skips cleanly (`TEST_DATABASE_URL` unset in this sandbox), as in every earlier phase here.
+12. Recorded `B3.4` (done) in `status/backend.md` with the full description, test results, and notes for the team-lead/`DECISIONS.md` (D74).
+
+### Response (verbatim)
+[the chat reply sent after this log entry, summarizing the change: q added to GET /api/products and GET /api/filters with D69 matching, relevance becomes the default sort when q is present and no explicit sort was given (existing sorts still selectable), GET /api/search removed while /api/search/suggest stays; all verification green; flagged that dev.docs/api.md and api/openapi.yaml still need updating by the team-lead since I don't own them this round.]

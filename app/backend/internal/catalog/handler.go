@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
@@ -17,6 +17,7 @@ import (
 const (
 	defaultPageSize = 24
 	maxPageSize     = 60
+	maxQueryRunes   = 100
 )
 
 type Handler struct {
@@ -57,7 +58,12 @@ func (h *Handler) Product(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Filters(w http.ResponseWriter, r *http.Request) {
-	options, err := h.service.Filters(r.Context())
+	query, err := parseQuery(r.URL.Query())
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", err.Error())
+		return
+	}
+	options, err := h.service.Filters(r.Context(), query)
 	if err != nil {
 		h.internalError(w, "load filters", err)
 		return
@@ -70,9 +76,25 @@ func (h *Handler) internalError(w http.ResponseWriter, action string, err error)
 	httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
 }
 
+// parseQuery validates q, the free-text search term shared by GET /api/products and
+// GET /api/filters (D69's matching, same as the old GET /api/search). A blank q counts as not given.
+func parseQuery(q url.Values) (string, error) {
+	query := strings.TrimSpace(q.Get("q"))
+	if utf8.RuneCountInString(query) > maxQueryRunes {
+		return "", fmt.Errorf("q must be at most %d characters", maxQueryRunes)
+	}
+	return query, nil
+}
+
 // parseParams validates the query string. An empty value counts as not given.
 func parseParams(q url.Values) (Params, error) {
+	query, err := parseQuery(q)
+	if err != nil {
+		return Params{}, err
+	}
+
 	p := Params{
+		Query:            query,
 		Platforms:        values(q, "platform"),
 		Regions:          values(q, "region"),
 		Genres:           values(q, "genre"),
@@ -89,27 +111,29 @@ func parseParams(q url.Values) (Params, error) {
 			return Params{}, errors.New("sort must be popularity, newest, price_asc or price_desc")
 		}
 		p.Sort = sort
+	} else if query != "" {
+		// Relevance is the default order for a text search; an explicit sort still wins.
+		p.Sort = relevanceSort
 	}
 
-	var err error
-	if p.PriceMin, err = number(q, "price_min", 0); err != nil {
+	if p.PriceMin, err = httpx.QueryInt(q, "price_min", 0); err != nil {
 		return Params{}, err
 	}
-	if p.PriceMax, err = number(q, "price_max", 0); err != nil {
+	if p.PriceMax, err = httpx.QueryInt(q, "price_max", 0); err != nil {
 		return Params{}, err
 	}
 	if p.PriceMin != nil && p.PriceMax != nil && *p.PriceMin > *p.PriceMax {
 		return Params{}, errors.New("price_min must not be greater than price_max")
 	}
 
-	page, err := number(q, "page", 1)
+	page, err := httpx.QueryInt(q, "page", 1)
 	if err != nil {
 		return Params{}, err
 	}
 	if page != nil {
 		p.Page = *page
 	}
-	pageSize, err := number(q, "page_size", 1)
+	pageSize, err := httpx.QueryInt(q, "page_size", 1)
 	if err != nil {
 		return Params{}, err
 	}
@@ -129,17 +153,4 @@ func values(q url.Values, name string) []string {
 		}
 	}
 	return result
-}
-
-// number returns nil if the parameter is not given.
-func number(q url.Values, name string, lowest int) (*int, error) {
-	text := strings.TrimSpace(q.Get(name))
-	if text == "" {
-		return nil, nil
-	}
-	n, err := strconv.Atoi(text)
-	if err != nil || n < lowest {
-		return nil, fmt.Errorf("%s must be a whole number, at least %d", name, lowest)
-	}
-	return &n, nil
 }

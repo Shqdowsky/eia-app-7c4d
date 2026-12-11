@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
-import type { ProductSummary } from '../../../api/catalog';
-import { formatPrice, ProductCover } from '../../../shared';
+import type { ProductSummary } from '../api/catalog';
+import { formatPrice } from './formatPrice';
+import ProductCover from './ProductCover';
 
 export default function ProductCard({ product }: { product: ProductSummary }) {
 	const { slug, name, platform, region, genre, cover_url, price_from_cents, currency, offers_count } = product;

@@ -1,4 +1,5 @@
-import type { ProductList } from '../../../api/catalog';
+import type { ReactNode } from 'react';
+import type { ProductList } from '../api/catalog';
 import ProductCard from './ProductCard';
 
 const GRID = 'grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4 lg:grid-cols-4';
@@ -8,12 +9,14 @@ interface Props {
 	isFetching: boolean;
 	isError: boolean;
 	onRetry: () => void;
-	onClear: () => void;
+	onClear?: () => void;
+	// Replaces the store's "No products match these filters" block (rendered as given).
+	empty?: ReactNode;
 }
 
 const buttonClass = 'mt-4 h-7 cursor-pointer bg-accent px-6 text-sm font-extrabold text-on-accent';
 
-export default function ProductGrid({ data, isFetching, isError, onRetry, onClear }: Props) {
+export default function ProductGrid({ data, isFetching, isError, onRetry, onClear, empty }: Props) {
 	if (isError && !isFetching) {
 		return (
 			<div role="alert" className="bg-card p-6">
@@ -26,6 +29,7 @@ export default function ProductGrid({ data, isFetching, isError, onRetry, onClea
 	}
 
 	if (data && data.items.length === 0 && data.total === 0 && !isFetching) {
+		if (empty) return <>{empty}</>;
 		return (
 			<div className="bg-card p-6">
 				<p>No products match these filters</p>
