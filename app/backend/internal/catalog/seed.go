@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
 )
 
 // seedSource is fixed so that every run produces the same data.
@@ -91,7 +93,7 @@ func insert(ctx context.Context, tx pgx.Tx, sellers []seedSeller, products []see
 				product_type, operating_systems)
 			VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8, $9, $10) RETURNING id`,
 			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity,
-			p.productType, orEmpty(p.operatingSystems)).
+			p.productType, httpx.OrEmpty(p.operatingSystems)).
 			QueryRow(func(row pgx.Row) error { return row.Scan(&productIDs[i]) })
 	}
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {

@@ -2,11 +2,9 @@ package catalog
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -92,24 +90,24 @@ func parseParams(q url.Values) (Params, error) {
 	}
 
 	var err error
-	if p.PriceMin, err = number(q, "price_min", 0); err != nil {
+	if p.PriceMin, err = httpx.QueryInt(q, "price_min", 0); err != nil {
 		return Params{}, err
 	}
-	if p.PriceMax, err = number(q, "price_max", 0); err != nil {
+	if p.PriceMax, err = httpx.QueryInt(q, "price_max", 0); err != nil {
 		return Params{}, err
 	}
 	if p.PriceMin != nil && p.PriceMax != nil && *p.PriceMin > *p.PriceMax {
 		return Params{}, errors.New("price_min must not be greater than price_max")
 	}
 
-	page, err := number(q, "page", 1)
+	page, err := httpx.QueryInt(q, "page", 1)
 	if err != nil {
 		return Params{}, err
 	}
 	if page != nil {
 		p.Page = *page
 	}
-	pageSize, err := number(q, "page_size", 1)
+	pageSize, err := httpx.QueryInt(q, "page_size", 1)
 	if err != nil {
 		return Params{}, err
 	}
@@ -129,17 +127,4 @@ func values(q url.Values, name string) []string {
 		}
 	}
 	return result
-}
-
-// number returns nil if the parameter is not given.
-func number(q url.Values, name string, lowest int) (*int, error) {
-	text := strings.TrimSpace(q.Get(name))
-	if text == "" {
-		return nil, nil
-	}
-	n, err := strconv.Atoi(text)
-	if err != nil || n < lowest {
-		return nil, fmt.Errorf("%s must be a whole number, at least %d", name, lowest)
-	}
-	return &n, nil
 }

@@ -31,14 +31,24 @@ func (fakeCatalog) Filters(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("filters"))
 }
 
+type fakeSearch struct{}
+
+func (fakeSearch) Search(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("search"))
+}
+
+func (fakeSearch) Suggest(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("suggest"))
+}
+
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 func TestRouter(t *testing.T) {
 	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("frontend"))
 	})
-	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)
-	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, frontend)
+	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, frontend)
 
 	tests := []struct {
 		name       string
@@ -53,6 +63,8 @@ func TestRouter(t *testing.T) {
 		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
 		{"product", healthy, http.MethodGet, "/api/products/some-slug", 200, "product"},
 		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
+		{"search", healthy, http.MethodGet, "/api/search?q=a", 200, "search"},
+		{"search suggest", healthy, http.MethodGet, "/api/search/suggest?q=a", 200, "suggest"},
 		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
 		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
 		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
@@ -79,7 +91,7 @@ func TestRouterPanicReturnsJSON500(t *testing.T) {
 	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("boom")
 	})
-	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, frontend)
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))

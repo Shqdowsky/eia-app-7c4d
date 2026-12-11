@@ -1,6 +1,10 @@
 package catalog
 
-import "context"
+import (
+	"context"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
 
 type Repository interface {
 	Products(ctx context.Context, p Params) ([]Product, int, error)
@@ -21,7 +25,7 @@ func (s *Service) List(ctx context.Context, p Params) (ProductList, error) {
 	if err != nil {
 		return ProductList{}, err
 	}
-	return ProductList{Items: orEmpty(products), Page: p.Page, PageSize: p.PageSize, Total: total}, nil
+	return ProductList{Items: httpx.OrEmpty(products), Page: p.Page, PageSize: p.PageSize, Total: total}, nil
 }
 
 func (s *Service) Product(ctx context.Context, slug string) (ProductDetail, error) {
@@ -29,8 +33,8 @@ func (s *Service) Product(ctx context.Context, slug string) (ProductDetail, erro
 	if err != nil {
 		return ProductDetail{}, err
 	}
-	detail.OperatingSystems = orEmpty(detail.OperatingSystems)
-	detail.Offers = orEmpty(detail.Offers)
+	detail.OperatingSystems = httpx.OrEmpty(detail.OperatingSystems)
+	detail.Offers = httpx.OrEmpty(detail.Offers)
 	detail.Currency = currencyEUR
 	if len(detail.Offers) > 0 {
 		detail.PriceFromCents = &detail.Offers[0].PriceCents
@@ -44,19 +48,11 @@ func (s *Service) Filters(ctx context.Context) (FilterOptions, error) {
 	if err != nil {
 		return FilterOptions{}, err
 	}
-	options.Platforms = orEmpty(options.Platforms)
-	options.Regions = orEmpty(options.Regions)
-	options.Genres = orEmpty(options.Genres)
-	options.Countries = orEmpty(countryCounts(options.Regions))
-	options.ProductTypes = orEmpty(options.ProductTypes)
-	options.OperatingSystems = orEmpty(options.OperatingSystems)
+	options.Platforms = httpx.OrEmpty(options.Platforms)
+	options.Regions = httpx.OrEmpty(options.Regions)
+	options.Genres = httpx.OrEmpty(options.Genres)
+	options.Countries = httpx.OrEmpty(countryCounts(options.Regions))
+	options.ProductTypes = httpx.OrEmpty(options.ProductTypes)
+	options.OperatingSystems = httpx.OrEmpty(options.OperatingSystems)
 	return options, nil
-}
-
-// orEmpty makes a nil slice encode as [] in JSON instead of null.
-func orEmpty[T any](items []T) []T {
-	if items == nil {
-		return []T{}
-	}
-	return items
 }

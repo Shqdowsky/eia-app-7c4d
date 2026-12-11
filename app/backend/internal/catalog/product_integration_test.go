@@ -18,6 +18,12 @@ type fakePinger struct{}
 
 func (fakePinger) Ping(context.Context) error { return nil }
 
+// fakeSearch satisfies server.Search; this suite does not exercise /api/search.
+type fakeSearch struct{}
+
+func (fakeSearch) Search(w http.ResponseWriter, _ *http.Request)  { w.WriteHeader(http.StatusNotFound) }
+func (fakeSearch) Suggest(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }
+
 // Subtests share one schema and must run in order.
 func TestProductDetailAPI(t *testing.T) {
 	pool := testPool(t)
@@ -41,7 +47,7 @@ func TestProductDetailAPI(t *testing.T) {
 	}
 
 	handler := NewHandler(NewService(NewRepository(pool)), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, http.NotFoundHandler())
+	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, http.NotFoundHandler())
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
