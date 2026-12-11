@@ -34,17 +34,18 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 
 ### GET /api/products
 - Phase: 1
-- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+- Status: verified (T1.2 not run; `q` checked by T3.1 on 2026-12-12; the rest built, B1.6)
 - Auth: public
 - What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
 - Query (all optional):
+  - `q` (Phase 3): free text. Trimmed; blank counts as not given; longer than 100 characters is 400 `invalid_parameter`. A product matches when its name starts with `q` (case-insensitive), or when `q` is similar to one of its words (trigram word similarity of at least 0.4), so `wtcher` finds "The Witcher 3: Wild Hunt". `%`, `_` and `\` in `q` are literal. The same matching applies to `GET /api/filters`.
   - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
   - `product_type`, `os`: same rules. Product types: `Game`, `DLC`, `Software`, `Game points`, `eGift Cards`, `Gaming eCards`, `Subscription`, `Direct Top-up`. Operating systems: `Windows`, `Mac`, `Linux`. A product can have several operating systems or none (console games, cards, top-ups), and matches if it has any of the chosen ones.
   - `country`: products that activate in that country: `Global` everywhere, plus `Europe` in European countries or `United States` in the US. Values come from `/api/filters`. Several countries are OR.
   - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
   - An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given.
 - `genre` is `""` for products that are not a game or DLC, and `platform` is `""` for products tied to no platform (software, eGift cards, top-ups).
-  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+  - `sort`: `popularity` (default, highest first; with `q` and no `sort` the default is `relevance`: name starts with `q`, then similarity, then popularity, then id; `relevance` cannot be sent explicitly), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
   - `page` (default 1), `page_size` (default 24, values above 60 become 60).
 - Response 200:
 
@@ -95,8 +96,10 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 
 - Products with an empty `genre` or `platform` are not counted in those lists. A country's count is the number of products that activate there.
 - Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+- Phase 3: takes the same optional `q` as `/api/products`. With `q`, counts and the price range cover only the matching products.
+- Errors: 400 `invalid_parameter` when `q` is longer than 100 characters.
 - Used by: filter sidebar in the Store page
-- Tasks: B1.5, B1.7, F1.2, F1.3, T1.2
+- Tasks: B1.5, B1.7, B3.4, F1.2, F1.3, F3.2, F3.4, T1.2, T3.1
 
 ### GET /api/products/{slug}
 - Phase: 2
@@ -134,25 +137,13 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 - Used by: product page (`/products/:slug`), reached from a product card
 - Tasks: B2.1, B2.2, F2.1, F2.2, F2.3, F2.4, T2.1
 
-### GET /api/search
-- Phase: 3
-- Status: planned
-- Auth: public
-- Query: `q` (required): trimmed; blank or longer than 100 characters gives 400 `invalid_parameter`. `page` (default 1), `page_size` (default 24, max 60).
-- Matching: a product matches when its name starts with `q` (case-insensitive), or when `q` is similar to one of its words (trigram word similarity of at least 0.4). So `wtcher` finds "The Witcher 3: Wild Hunt" and `witch` finds it too. Characters `%` and `_` in `q` are literal.
-- Ranking: name starts with `q` first, then similarity (highest first), then `popularity` (highest first), then `id`.
-- Scope: products with at least one active, in-stock offer, as in the Store (D37). Non-game products are included.
-- Response 200: the same shape as `GET /api/products` (`items`, `page`, `page_size`, `total`). The header search opens `/search?q=` and shows these results.
-- Errors: 400 `invalid_parameter` for a blank or too-long `q`, or a bad `page` or `page_size`.
-- Used by: search results page (`/search`)
-- Tasks: B3.1, B3.2, F3.3, T3.1
-
 ### GET /api/search/suggest
 - Phase: 3
-- Status: planned
+- Status: verified (T3.1 passed against the dev Postgres, 2026-12-12)
 - Auth: public
 - Query: `q` (optional). Trimmed; fewer than 2 characters, or missing, returns an empty list (no error).
-- Matching and ranking: the same as `GET /api/search`.
+- Matching and ranking: the same as `GET /api/products?q=` (relevance order).
+- Note: `GET /api/search` (a full result list) was removed in Phase 3 (D74). Search results live on the Store page: `/store?q=<text>`.
 - Response 200:
 
 ```json

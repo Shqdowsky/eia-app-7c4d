@@ -35,3 +35,39 @@ Create and run tests for phase 2, keep them simple and for not to long running s
 - Results: 4 of 4 subtests pass against a real database; full backend suite passes.
 - Bugs: none found.
 - Acceptance criteria (T2.1 "Done when: the three checks pass against a real database"): met.
+
+---
+
+## 2026-12-12 — T3.1 -> qa-tester
+
+### Task prompt (verbatim)
+
+run tests for phase 3
+
+(Task file: `dev.docs/task-tester.md`, task T3.1. Covers B3.1 and B3.2's database side. Playwright omitted for this phase.)
+
+### Response and actions
+
+1. Read `dev.docs/task-tester.md` (T3.1), `status/backend.md` (B3.1 to B3.4), `status/frontend.md` (F3.x), `dev.docs/api.md` (search endpoints), and the `search` package (`handler.go`, `service.go`, `repository.go`, `model.go`), the router signature in `internal/platform/server/server.go`, and migration `0004_search.sql`.
+2. Noticed that `product_integration_test.go` changed on disk (the QA file now has a `fakeSearch` stub for the new `Suggest` router parameter, written by the backend side). Treated it as the current state and did not edit it.
+3. Added a T3.1 row in `status/tester.md` (in progress).
+4. Created `app/backend/internal/catalog/search_integration_test.go`: `TestSearchAPI`, six subtests through the real router (`server.NewRouter` with the real catalog and search handlers), on the shared `testPool` helper, with a fixture of 8 products. Covers: typo `wtcher` ranks The Witcher 3 first; partial `witch` finds it; `zzqx` gives `items` `[]` and `total` 0; products without an available offer are not listed for `q=witcher`, `q=` and `/api/search/suggest?q=witcher`; suggest `wtcher` returns at most 5 with the match; suggest `w` returns `items` `[]`.
+5. Ran `gofmt` and `go vet` on `internal/catalog`: clean.
+6. Ran the phase 3 tests with `TEST_DATABASE_URL` loaded from `.env` into the process only (value not printed). **Blocked:** `TestSearchAPI` and `TestProductDetailAPI` both fail in `testPool` with `Migrate: apply migrations: partial migration error (type:sql,version:4): ERROR: operator class "gin_trgm_ops" does not exist for access method "gin"`. Cause: the shared helper sets `search_path` to `catalog_test` only, and `pg_trgm` is installed in `public`, so migration 0004 cannot see the operator class. This is a test-harness problem, not a product bug.
+7. Verified the diagnosis in a scratch copy of `app/backend` (outside the repo): with `q.Set("search_path", "catalog_test,public")` in `repository_test.go`, all 6 `TestSearchAPI` subtests and all 4 `TestProductDetailAPI` subtests pass. The repo was not changed, because `repository_test.go` is a shared backend file not named by T3.1; the change needs the owner's permission.
+8. Set the T3.1 status row to blocked, with the fix and the owner (backend-developer) in the notes. Bugs found in the product: none.
+
+### Final report
+
+- Tested: T3.1 search checks (typo, partial word, no match, offer scope, suggest limits), six subtests. Also re-ran T2.1 (four subtests).
+- Results: 10 of 10 subtests pass in the scratch copy with the one-line harness fix. In the repo, 0 of 10 run, because the migration fails first.
+- Bugs: none in the product. One test-harness problem in `testPool` (`repository_test.go`, owner backend-developer): `search_path` needs `public` so that `pg_trgm` operator classes resolve.
+- Acceptance criteria (T3.1 "Done when: the five checks pass against a real database"): not met yet, pending the one-line fix.
+
+### Follow-up (2026-12-12): owner allowed the fix
+
+- Owner replied "allow to apply". Applied the one-line change in `app/backend/internal/catalog/repository_test.go`: `search_path` is now `catalog_test,public`, with a one-line comment.
+- Ran `gofmt -l .` (clean), `go vet ./...` (clean), and `go test -count=1 -p 1 ./...` with `TEST_DATABASE_URL` loaded into the process only: every package passes.
+- `TestSearchAPI`: 6 of 6 subtests pass. `TestProductDetailAPI`: 4 of 4 subtests pass.
+- T3.1 status set to done in `status/tester.md`. Bugs found in the product: none.
+- Acceptance criteria (T3.1 "Done when: the five checks pass against a real database"): met.

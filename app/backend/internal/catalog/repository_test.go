@@ -44,7 +44,8 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal("TEST_DATABASE_URL is not a URL")
 	}
 	q := u.Query()
-	q.Set("search_path", "catalog_test")
+	// public holds the pg_trgm operator classes that migration 0004 needs.
+	q.Set("search_path", "catalog_test,public")
 	u.RawQuery = q.Encode()
 
 	pool, err := database.Connect(ctx, u.String())

@@ -31,11 +31,11 @@ Order: T3.1 needs B3.1. Playwright is omitted for this phase (owner decision). C
 
 ### T3.1 Search integration tests
 - Covers: B3.1 (and B3.2's database side)
-- What: five checks in `app/backend/internal/search/search_integration_test.go`, run against a real database from `TEST_DATABASE_URL` (skip with a clear message if it is unset). Insert a small fixture inside the test (about six products with offers, including "The Witcher 3: Wild Hunt" and one unrelated name such as "Minecraft"), not the full seed. Reuse the database setup helpers from the backend's existing database tests. Call the real router with `httptest`:
-  1. **Typo:** `GET /api/search?q=wtcher` returns "The Witcher 3: Wild Hunt" as the first item.
-  2. **Partial word:** `GET /api/search?q=witch` returns "The Witcher 3: Wild Hunt".
-  3. **No match:** `GET /api/search?q=zzqx` returns `items` `[]` and `total` 0.
-  4. **Offer scope:** a product whose only offers are inactive or have stock 0 is not returned by either endpoint.
+- What: five checks in `app/backend/internal/catalog/search_integration_test.go` (one file, all five through the real router; the search code moved into the Store in D74 and D75), run against a real database from `TEST_DATABASE_URL` (skip with a clear message if it is unset). Insert a small fixture inside the test (about six products with offers, including "The Witcher 3: Wild Hunt" and one unrelated name such as "Minecraft"), not the full seed. Reuse the database setup helpers from the backend's existing database tests. Call the real router with `httptest`:
+  1. **Typo:** `GET /api/products?q=wtcher` returns "The Witcher 3: Wild Hunt" as the first item.
+  2. **Partial word:** `GET /api/products?q=witch` returns "The Witcher 3: Wild Hunt".
+  3. **No match:** `GET /api/products?q=zzqx` returns `items` `[]` and `total` 0.
+  4. **Offer scope:** a product whose only offers are inactive or have stock 0 is not returned by `GET /api/products?q=` or by `GET /api/search/suggest`.
   5. **Suggest limits:** `GET /api/search/suggest?q=wtcher` returns at most 5 items with the typo match among them. `GET /api/search/suggest?q=w` returns `items` `[]`.
 - Done when: the five checks pass against a real database.
 </content>

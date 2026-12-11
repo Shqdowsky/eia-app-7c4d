@@ -16,7 +16,9 @@ General rules for every task:
 
 ## Phase 3: Search
 
-Contract: `dev.docs/api.md` (`GET /api/search`, `GET /api/search/suggest`) and `api/openapi.yaml`. Decisions D68–D73 apply.
+Contract: `dev.docs/api.md` and `api/openapi.yaml`. Decisions D68–D79 apply.
+
+Changed during the phase (owner decision, D74): search lives on the Store page. The `/search` route and `GET /api/search` were removed; the header search, recent searches and Enter go to `/store?q=<text>`. F3.3 below describes the first version and is kept as history.
 
 Order: F3.1 and F3.2 can start with mocked `fetch` now. F3.3 needs F3.1 (for the search path) and the shared move below.
 

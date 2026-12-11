@@ -12198,3 +12198,625 @@ I scanned Eneba's page and built the same layout:
 
 I updated the status file and the AI log.
 
+### [2026-12-11T22:27:16.786Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\app\frontend\src\features\search\useRecentSearches.ts in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+The frontend and backend for phase 3 are done. Some changes were made in the API and the search logic flow to suit the original Eneba look, so consume what was done and update the appropriate files
+
+### [2026-12-11T22:27:23.341Z] assistant
+
+[Bash: git status --short | head -50; echo ---; grep -n '^| B3\|^| F3\|^| Owner' status/backend.md status/frontend.md | tail...]
+
+### [2026-12-11T22:27:24.185Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:27:27.214Z] assistant
+
+The frontend moved search onto the Store page, and it says the API contract changed (commit `5999fca`). I need the backend's rows, the git history, and the exact API change.
+
+### [2026-12-11T22:27:28.206Z] assistant
+
+[Bash: git log --oneline -6; git branch --show-current 2>/dev/null; echo ---; grep -n '^| B3' status/backend.md | cut -c1-15...]
+
+### [2026-12-11T22:27:28.692Z] tool
+
+[Result: error]
+
+### [2026-12-11T22:27:30.696Z] assistant
+
+The hook blocks `git branch`, so I'll use only `git log`.
+
+### [2026-12-11T22:27:31.434Z] assistant
+
+[Bash: git log --oneline -6; git status --short | head -5; echo ---; grep -n '^| B3' status/backend.md | cut -c1-1500; echo ...]
+
+### [2026-12-11T22:27:32.485Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:27:44.286Z] assistant
+
+The changes are bigger than the summary suggests: `/api/search` was removed and its matching merged into `/api/products` and `/api/filters`. Before I edit the docs, I'll confirm the actual routes, the branch, and the tester status.
+
+### [2026-12-11T22:27:45.565Z] assistant
+
+[Bash: git log --oneline --decorate -2; echo ---; grep -rn 'HandleFunc\|Get(\|Route(\|"/api' app/backend/internal/platform/s...]
+
+### [2026-12-11T22:27:46.541Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:27:49.325Z] assistant
+
+The branch is `feature/phase-3-search`, and `/api/search` is gone from the router. Next I'll read the backend's `q` handling and the OpenAPI parts that need changing.
+
+### [2026-12-11T22:27:49.903Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend/internal/catalog && sed -n '78,100p' handler.go; echo ---; grep -n 'releva...]
+
+### [2026-12-11T22:27:50.438Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:27:55.737Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T22:27:55.799Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:27:56.037Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T22:27:56.067Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:27:56.361Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T22:27:56.399Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:01.085Z] assistant
+
+The OpenAPI file still has the old `/api/search` block, which the backend no longer serves. I'll remove it, then add the `q` parameter to the Store and filters endpoints.
+
+### [2026-12-11T22:28:01.574Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && sed -n '210p;253p;254p' api/openapi.yaml && sed -i '210,253d' api/openapi.yaml && g...]
+
+### [2026-12-11T22:28:02.515Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:04.481Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T22:28:04.512Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:04.761Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T22:28:04.797Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:07.637Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T22:28:08.495Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T22:28:08.562Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:08.652Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:14.435Z] assistant
+
+I'll also add the 400 response for `q` to the filters endpoint, so the contract matches the backend. Then I'll move to the readable API doc.
+
+### [2026-12-11T22:28:15.090Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-11T22:28:15.619Z] assistant
+
+[Bash: grep -n '^### GET /api/search\|^### GET /api/example\|^- Query (all optional)\|^ - `sort`: `popularity`\|^- Used by: ...]
+
+### [2026-12-11T22:28:15.881Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:16.389Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:18.595Z] assistant
+
+[Bash: sed -i '137,149d' dev.docs/api.md && grep -n '^### GET /api/search' dev.docs/api.md && sed -n '137,140p' dev.docs/api...]
+
+### [2026-12-11T22:28:20.433Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:23.584Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T22:28:24.232Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T22:28:25.206Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T22:28:26.486Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T22:28:26.524Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:26.600Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:26.649Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:26.713Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:34.390Z] assistant
+
+The readable API doc now matches the backend. Next I'll record the Phase 3 changes as decisions. D70 and D71 are superseded, so I'll mark them.
+
+### [2026-12-11T22:28:39.244Z] assistant
+
+[Bash: S=/c/Users/user/AppData/Local/Temp/claude/s/040911440431/scratchpad && cat > $S/d74.txt <<'EOF' | D74 | 3 | Owner dec...]
+
+### [2026-12-11T22:28:40.052Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:47.824Z] assistant
+
+Next I'll bring the QA task and the two Phase 3 task files in line with the change, so the agents aren't left following the removed endpoint.
+
+### [2026-12-11T22:28:48.539Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-11T22:28:49.050Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-11T22:28:49.572Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-11T22:28:50.018Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-11T22:28:50.446Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-11T22:28:51.761Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md]
+
+### [2026-12-11T22:28:52.616Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md]
+
+### [2026-12-11T22:28:52.672Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:52.736Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:52.790Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:52.862Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:52.914Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:53.003Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:53.084Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:28:57.009Z] assistant
+
+The docs now match what was built. Next is the Phase 3 README, since the branch is `feature/phase-3-search`. I'll read the current file in full first.
+
+### [2026-12-11T22:28:57.132Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T22:28:57.174Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:29:04.714Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T22:29:05.555Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:29:08.550Z] assistant
+
+[Bash: printf '%s\n' '| 2026-12-11 | Task #15 | backend-developer | Phase 3 backend: B3.1–B3.2, then owner requests B3.3 (sh...]
+
+### [2026-12-11T22:29:09.588Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:29:16.443Z] assistant
+
+Phase 3 changed after the original plan: search now lives on the Store page, and the separate search list was removed. I've updated the docs to match what was built. I didn't run or build anything.
+
+**What changed in the code**
+- `GET /api/search` (the full result list) and the `/search` page are gone. `GET /api/search/suggest` stays for the header dropdown.
+- `q` is now a parameter of `GET /api/products` and `GET /api/filters`. With `q` and no `sort`, results come back in relevance order. Sidebar counts and the price range follow the text.
+- The header search, recent searches and Enter all go to `/store?q=<text>`.
+- The Eneba-style search and the no-match message follow the owner's requests.
+
+**Files updated**
+- `api/openapi.yaml`: removed `/api/search`, added `q` to products and filters, and added a 400 to filters.
+- `dev.docs/api.md`: the same changes, and the suggest endpoint is marked built.
+- `DECISIONS.md`: D74–D79 added. D70 and D71 are marked superseded by D74. D79 re-points the QA test.
+- `dev.docs/task-tester.md`: T3.1 now targets `/api/products?q=` and `/api/search/suggest`.
+- `dev.docs/task-backend.md` and `task-frontend.md`: a note at the top of each Phase 3 section explains the change. The original task text is kept as history.
+- `README.md`: rewritten for `feature/phase-3-search`.
+- `ai-logs/timeline.md`: rows #15–#17.
+
+**Still open**
+- **T3.1 has not been run.** No QA row exists in `status/tester.md`. It has to run against the new endpoints before Phase 3 can close.
+- **Copied Eneba wording** in the no-match message (D77), on top of the info rows in D65. You accepted these as demo risks; they're recorded for review before a wider release.
+- **Duplicated in-stock join** in `catalog` and `search` (D78). Change both together. The backend flagged this and left it for me to decide.
+- **Duplicated country-to-region map** in the frontend (D66), carried from Phase 2.
+- **CI is still missing** (D51), carried from Phase 0.
+
+I couldn't check the branch with `git branch`, because the hook blocks it. I used `git log`, which shows `feature/phase-3-search` at HEAD.
+
+Should I write the Phase 3 handoff note once T3.1 is reported, or do you want to run the QA agent now?
+
+### [2026-12-11T22:30:30.959Z] user
+
+run tests for phase 3
+
+### [2026-12-11T22:30:34.737Z] assistant
+
+The change to `product_integration_test.go` is consistent with phase 3 (a `fakeSearch` stub so the router takes the new `Suggest` route), so I'll treat it as the current state. Next I'll read the phase 3 tester tasks, the backend and frontend status, and the search contract.
+
+### [2026-12-11T22:30:35.430Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && cat dev.docs/task-tester.md; echo ====; grep -n "^| B3\|^| F3" status/backend.md st...]
+
+### [2026-12-11T22:30:35.939Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:30:40.228Z] assistant
+
+Phase 3 has one task, T3.1 (five checks, all through the real router). Before writing it I need the search package's constructors, the matching SQL, and how the router takes the `Suggest` handler now.
+
+### [2026-12-11T22:30:40.956Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba/app/backend && ls internal/search && cat internal/search/handler.go | head -60 && echo...]
+
+### [2026-12-11T22:30:41.480Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:31:04.272Z] assistant
+
+The search route is `GET /api/search/suggest` only, with `q` on `/api/products`. Everything I need is in place. I'll add the T3.1 status row first, then write the test. The fixture includes "The Witcher 2" with only an inactive and a sold-out offer, so it tests offer scope against a name that does match.
+
+### [2026-12-11T22:31:04.873Z] assistant
+
+[Edit: C:/Users/user/Desktop/eneba/status/tester.md]
+
+### [2026-12-11T22:31:04.964Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:31:13.652Z] assistant
+
+[Write: C:/Users/user/Desktop/eneba/app/backend/internal/catalog/search_integration_test.go]
+
+### [2026-12-11T22:31:13.761Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:31:15.323Z] assistant
+
+The file is written. I'll check formatting and vet, then run the phase 3 tests against the database, with the same `.env` loading as before.
+
+### [2026-12-11T22:31:16.307Z] assistant
+
+[PowerShell: $line = Get-Content C:/Users/user/Desktop/eneba/.env | Where-Object { $_ -match '^TEST_DATABASE_URL=.' } | Select-Obj...]
+
+### [2026-12-11T22:31:21.489Z] tool
+
+[Result: error]
+
+### [2026-12-11T22:31:31.453Z] assistant
+
+The migration fails before any test logic runs. Migration `0004` creates a GIN index with `gin_trgm_ops`, and the shared `testPool` helper sets `search_path` to `catalog_test` only. The `pg_trgm` extension lives in `public`, so that operator class is not visible. This is a test-harness problem in `repository_test.go`, which is not my file to edit. It also breaks T2.1, which passed before migration 0004 existed. I'll confirm the diagnosis in a scratch copy of the backend, so the repo stays untouched.
+
+### [2026-12-11T22:31:33.002Z] assistant
+
+[PowerShell: $scratch = 'C:\Users\user\AppData\Local\Temp\claude\s\227244665984\scratchpad\backend-copy' if (Test-Path $scratch) {...]
+
+### [2026-12-11T22:31:38.470Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:31:41.641Z] assistant
+
+With the one-line `search_path` fix applied in the scratch copy, all 10 subtests pass (4 for T2.1, 6 for T3.1). I did not apply the fix to the repo, because `repository_test.go` is a shared backend file that this task does not name. I'll mark T3.1 as blocked in the status file and log the run.
+
+### [2026-12-11T22:31:43.555Z] assistant
+
+[Edit: C:/Users/user/Desktop/eneba/status/tester.md]
+
+### [2026-12-11T22:31:43.641Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:31:45.814Z] assistant
+
+My replacement text ended with a stray `| T2.1 | done |` fragment, which may have broken the table. I'll check the rows.
+
+### [2026-12-11T22:31:46.189Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && grep -n "^| T" status/tester.md | cut -c1-120]
+
+### [2026-12-11T22:31:46.692Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:31:48.011Z] assistant
+
+[Edit: C:/Users/user/Desktop/eneba/status/tester.md]
+
+### [2026-12-11T22:31:48.076Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:31:49.458Z] assistant
+
+The table is fixed. Now the required log entry for this task.
+
+### [2026-12-11T22:31:54.673Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && cat >> ai-logs/qa-tester.md <<'EOF' --- ## 2026-12-12 — T3.1 -> qa-tester ### Task ...]
+
+### [2026-12-11T22:31:57.482Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:31:59.475Z] assistant
+
+T3.1 is written but blocked by a one-line fix in a shared test helper. I need your decision before touching that file.
+
+The fix is in `app/backend/internal/catalog/repository_test.go`. I would change the `search_path` line in `testPool` from `catalog_test` to `catalog_test,public`. This is a test-only change, and I checked it in a scratch copy: with it, all 10 subtests (6 for T3.1, 4 for T2.1) pass against your database.
+
+Should I apply that one-line change to `repository_test.go` in the repo and re-run the phase 3 tests? Or would you rather have the backend-developer apply it?
+
+### [2026-12-11T22:50:43.103Z] user
+
+allow to apply
+
+### [2026-12-11T22:50:45.486Z] assistant
+
+[Edit: C:/Users/user/Desktop/eneba/app/backend/internal/catalog/repository_test.go]
+
+### [2026-12-11T22:50:46.626Z] assistant
+
+[PowerShell: $line = Get-Content C:/Users/user/Desktop/eneba/.env | Where-Object { $_ -match '^TEST_DATABASE_URL=.' } | Select-Obj...]
+
+### [2026-12-11T22:50:47.536Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:51:23.364Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:51:25.592Z] assistant
+
+All backend packages pass against the database, including the 6 T3.1 and 4 T2.1 subtests. I'll update the status row and the log.
+
+### [2026-12-11T22:51:27.910Z] assistant
+
+[Edit: C:/Users/user/Desktop/eneba/status/tester.md]
+
+### [2026-12-11T22:51:29.324Z] assistant
+
+[Bash: cd C:/Users/user/Desktop/eneba && cat >> ai-logs/qa-tester.md <<'EOF' ### Follow-up (2026-12-12): owner allowed the f...]
+
+### [2026-12-11T22:51:29.808Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:51:30.455Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:51:34.074Z] assistant
+
+Phase 3 is tested and T3.1 passes against the dev Postgres: all 6 search subtests pass, and the 4 phase 2 subtests still pass.
+
+**What I tested (T3.1)**
+- **Typo:** `wtcher` returns "The Witcher 3: Wild Hunt" first.
+- **Partial word:** `witch` returns "The Witcher 3: Wild Hunt".
+- **No match:** `zzqx` returns `items: []` and `total: 0`.
+- **Offer scope:** "The Witcher 2", which has only an inactive and a sold-out offer, is absent from `/api/products?q=witcher`, `/api/products?q=` and `/api/search/suggest?q=witcher`.
+- **Suggest limits:** `wtcher` returns at most 5 suggestions, including the Witcher 3. `q=w` returns `items: []`.
+
+**Test-harness fix (applied with your permission)**
+- In `app/backend/internal/catalog/repository_test.go`, the shared `testPool` helper set `search_path` to `catalog_test` only. Migration `0004_search.sql` then failed, because `pg_trgm` lives in `public`. This blocked T3.1 and also broke the phase 2 test.
+- I changed the line to `catalog_test,public` and added a one-line comment. It is test-only. Production is unaffected, since the app uses the default search path.
+
+**Results**
+- `TestSearchAPI`: 6 of 6 subtests pass.
+- `TestProductDetailAPI` (T2.1): 4 of 4 subtests pass.
+- Full backend suite (`go test -count=1 -p 1 ./...`): every package passes.
+- `gofmt` and `go vet` are clean.
+
+**Bugs found:** none in the product. The only problem was the test helper, now fixed.
+
+**Not covered:** Playwright is omitted for phase 3 (owner decision). CI is still missing (D51), so these tests have not run in CI.
+
+**Files touched**
+- New: `app/backend/internal/catalog/search_integration_test.go`.
+- Changed: `app/backend/internal/catalog/repository_test.go` (the one-line fix).
+- Status: `status/tester.md` (T3.1 done) and `ai-logs/qa-tester.md` (log entries).
+
+### [2026-12-11T22:52:10.392Z] user
+
+done testing
+
+### [2026-12-11T22:52:14.192Z] assistant
+
+[Bash: grep -n '^| T3' status/tester.md | cut -c1-1500; echo ---; git log --oneline -2]
+
+### [2026-12-11T22:52:15.095Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:52:19.370Z] assistant
+
+T3.1 passed 6 of 6, with no product bugs. The tester made one test-only fix, with your permission. I'll record the results in the docs, close Phase 3, and write the handoff note.
+
+### [2026-12-11T22:52:20.142Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T22:52:20.785Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-11T22:52:22.978Z] assistant
+
+[Bash: S=/c/Users/user/AppData/Local/Temp/claude/s/040911440431/scratchpad && cat > $S/d80.txt <<'EOF' | D80 | 3 | Test harn...]
+
+### [2026-12-11T22:52:23.778Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T22:52:24.442Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T22:52:25.015Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T22:52:25.853Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-11T22:52:26.448Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:52:26.507Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:52:27.290Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:52:28.102Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:52:28.941Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:52:29.780Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:52:30.626Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:52:32.695Z] assistant
+
+Now the Phase 3 handoff note, written the same way as the Phase 2 one.
+
+### [2026-12-11T22:52:39.742Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-3-search.md]
+
+### [2026-12-11T22:52:39.897Z] tool
+
+[Result: ok]
+
+### [2026-12-11T22:52:44.643Z] assistant
+
+Phase 3 is closed on my side. QA passed 6 of 6, with no product bugs.
+
+**Test results**
+- T3.1 passed 6 of 6 subtests against the dev Postgres. T2.1 still passes 4 of 4.
+- The tester made one test-only fix in `repository_test.go`, with your permission. It sets `search_path` so the trigram migration finds `pg_trgm`. This is recorded as D80.
+
+**Updated**
+- `dev.docs/api.md`: `GET /api/products` and `GET /api/filters` are marked verified for their `q` parameter. `GET /api/search/suggest` is verified.
+- `docs/phase-notes/phase-3-search.md`: the handoff note, with the acceptance table, test results, changes from the plan, open items, a commit message and a PR draft.
+- `README.md`: Phase 3 is marked ready to merge.
+- `ai-logs/timeline.md`: rows #18 (QA) and #19 (close).
+
+**Open, not blocking the merge**
+- Copied Eneba wording: the no-match message (D77) and the info rows (D65). You accepted these for the demo.
+- The in-stock join is still written twice, in `catalog` and `search` (D78). Change both together.
+- The country-to-region map is duplicated in the frontend (D66).
+- CI is still missing (D51).
+- Playwright was not run, by your choice (D73).
+- A live check after the deploy: search for `wtcher` on the live site.
+
+You commit the work yourself. The commit message in the handoff note ends with the `Co-Authored-By` line. I haven't run git commands that change anything.
+
