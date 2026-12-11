@@ -1,34 +1,35 @@
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { expect, test } from 'vitest';
 import { product } from '../../../test/mockApi';
 import ProductCard from './ProductCard';
 
-test('shows the name, badges, price and offer count, with no link', () => {
-	render(<ProductCard product={product()} />);
+function renderCard(overrides = {}) {
+	return render(
+		<MemoryRouter>
+			<ProductCard product={product(overrides)} />
+		</MemoryRouter>,
+	);
+}
+
+test('is one link to the product page, named after the product', () => {
+	renderCard();
+	const links = screen.getAllByRole('link');
+	expect(links).toHaveLength(1);
+	expect(links[0]).toHaveAttribute('href', '/products/star-farm');
+	expect(links[0]).toHaveAccessibleName('Star Farm');
+});
+
+test('shows the name, badges, price, offer count and cover placeholder', () => {
+	renderCard();
 	expect(screen.getByRole('heading', { name: 'Star Farm' })).toBeInTheDocument();
-	for (const text of ['Steam', 'Global', 'RPG', '€5.99', '4 offers']) {
+	for (const text of ['Steam', 'Global', 'RPG', '€5.99', '4 offers', 'SF']) {
 		expect(screen.getByText(text)).toBeInTheDocument();
 	}
-	expect(screen.queryByRole('link')).not.toBeInTheDocument();
-});
-
-test('draws initials when there is no cover, and uses the cover when there is one', () => {
-	const { container, rerender } = render(<ProductCard product={product()} />);
-	expect(screen.getByText('SF')).toBeInTheDocument();
-	expect(container.querySelector('img')).toBeNull();
-
-	rerender(<ProductCard product={product({ cover_url: '/cover.png' })} />);
-	expect(container.querySelector('img')).toHaveAttribute('src', '/cover.png');
-	expect(screen.queryByText('SF')).not.toBeInTheDocument();
-});
-
-test('takes one initial per word, also with accents and apostrophes', () => {
-	render(<ProductCard product={product({ name: "Pokémon: Assassin's Arceus" })} />);
-	expect(screen.getByText('PAA')).toBeInTheDocument();
 });
 
 test('renders no empty badge', () => {
-	const { container } = render(<ProductCard product={product({ platform: '', genre: '', offers_count: 1 })} />);
+	const { container } = renderCard({ platform: '', genre: '', offers_count: 1 });
 	const empty = [...container.querySelectorAll('p')].filter((element) => !element.textContent);
 	expect(empty).toHaveLength(0);
 	expect(screen.getByText('1 offer')).toBeInTheDocument();

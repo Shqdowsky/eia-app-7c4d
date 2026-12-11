@@ -12,3 +12,10 @@ One line per task. Label tasks `Task #N -> agent` so they match the logs.
 | 2026-12-10 | Task #5 | backend-developer | Phase 1 backend, B1.1–B1.6, plus owner request B1.7 (`country`, `product_type`, `os` filters, 30 non-game products) | done |
 | 2026-12-11 | Task #6 | frontend-developer | Phase 1 frontend, F1.1–F1.5, plus owner requests (country dropdown, Eneba-style sidebar, categories menu) | done (header "Store" link missing, see handoff note) |
 | 2026-12-11 | Task #7 | team-lead | Phase 1 review, `DECISIONS.md` D47–D55, README, tester note (QA skipped, D51), handoff note | done |
+| 2026-12-11 | Task #8 | team-lead | Phase 2 discussion, owner decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D56–D62 | done |
+| 2026-12-11 | Task #9 | backend-developer | Phase 2 backend, B2.1–B2.2 (`GET /api/products/{slug}`, handler tests) | done (T2.1 not run) |
+| 2026-12-11 | Task #10 | frontend-developer | Phase 2 frontend, F2.1–F2.4, plus owner layout requests (recommended offers, Buy now, hero, info rows) | done (info-row copy open, D65) |
+| 2026-12-11 | Task #11 | team-lead | Phase 2 review, `api.md` status, `DECISIONS.md` D63–D67, README | done |
+| 2026-12-11 | Task #12 | team-lead | Phase 3 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D68–D73 | done |
+| 2026-12-11 | Task #13 | qa-tester | Phase 2 QA, T2.1 product detail integration tests (4 of 4 subtests pass against the dev Postgres, no bugs) | done |
+| 2026-12-11 | Task #14 | team-lead | Phase 2 close: `api.md` verified, handoff note, README, timeline | done (D65 copy open) |

@@ -19,6 +19,7 @@ const shutdownTimeout = 10 * time.Second
 
 type Catalog interface {
 	ListProducts(w http.ResponseWriter, r *http.Request)
+	Product(w http.ResponseWriter, r *http.Request)
 	Filters(w http.ResponseWriter, r *http.Request)
 }
 
@@ -31,6 +32,7 @@ func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, frontend 
 
 	r.Get("/healthz", health.Handler(db))
 	r.Get("/api/products", catalog.ListProducts)
+	r.Get("/api/products/{slug}", catalog.Product)
 	r.Get("/api/filters", catalog.Filters)
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {

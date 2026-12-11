@@ -72,7 +72,7 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 ```
 
 - Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
-- Used by: Store page (`/store`)
+- Used by: Store page (`/store`). Each product card links to `/products/:slug` (Phase 2).
 - Tasks: B1.3, B1.4, B1.7, F1.2, F1.4, F1.5, T1.2, T1.3
 
 ### GET /api/filters
@@ -97,6 +97,75 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 - Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
 - Used by: filter sidebar in the Store page
 - Tasks: B1.5, B1.7, F1.2, F1.3, T1.2
+
+### GET /api/products/{slug}
+- Phase: 2
+- Status: verified (T2.1 passed against the dev Postgres, 2026-12-11; frontend F2.1–F2.4 done)
+- Auth: public
+- Path: `slug`, the product's slug (as in `/api/products`). Any other value is a 404, never a 400.
+- What it lists: the product and its offers that are **active and in stock**. Inactive offers and offers with `stock_count` 0 are left out, not shown as sold out.
+- Offers are sorted by `price_cents` (cheapest first), then by `seller_name`, then by `id`.
+- A product with no in-stock offer still opens: `offers` is `[]` and `price_from_cents` is `null`. The Store never lists such products, so this is reached only by a direct link.
+- Response 200:
+
+```json
+{
+	"id": 12,
+	"slug": "the-witcher-3-wild-hunt-steam",
+	"name": "The Witcher 3: Wild Hunt",
+	"description": "An open-world RPG set in a dark fantasy world...",
+	"platform": "Steam",
+	"region": "Global",
+	"genre": "RPG",
+	"product_type": "Game",
+	"operating_systems": ["Windows"],
+	"cover_url": null,
+	"release_date": "2015-05-19",
+	"price_from_cents": 599,
+	"currency": "EUR",
+	"offers": [
+		{ "id": 31, "seller_name": "KeyVault", "seller_rating": 4.7, "price_cents": 599, "currency": "EUR", "stock_count": 12 }
+	]
+}
+```
+
+- `platform` and `genre` can be empty strings, and `operating_systems` can be `[]`, as in `/api/products`. Show nothing for an empty value.
+- Errors: 404 `not_found` (`message`: "product not found") for an unknown slug.
+- Used by: product page (`/products/:slug`), reached from a product card
+- Tasks: B2.1, B2.2, F2.1, F2.2, F2.3, F2.4, T2.1
+
+### GET /api/search
+- Phase: 3
+- Status: planned
+- Auth: public
+- Query: `q` (required): trimmed; blank or longer than 100 characters gives 400 `invalid_parameter`. `page` (default 1), `page_size` (default 24, max 60).
+- Matching: a product matches when its name starts with `q` (case-insensitive), or when `q` is similar to one of its words (trigram word similarity of at least 0.4). So `wtcher` finds "The Witcher 3: Wild Hunt" and `witch` finds it too. Characters `%` and `_` in `q` are literal.
+- Ranking: name starts with `q` first, then similarity (highest first), then `popularity` (highest first), then `id`.
+- Scope: products with at least one active, in-stock offer, as in the Store (D37). Non-game products are included.
+- Response 200: the same shape as `GET /api/products` (`items`, `page`, `page_size`, `total`). The header search opens `/search?q=` and shows these results.
+- Errors: 400 `invalid_parameter` for a blank or too-long `q`, or a bad `page` or `page_size`.
+- Used by: search results page (`/search`)
+- Tasks: B3.1, B3.2, F3.3, T3.1
+
+### GET /api/search/suggest
+- Phase: 3
+- Status: planned
+- Auth: public
+- Query: `q` (optional). Trimmed; fewer than 2 characters, or missing, returns an empty list (no error).
+- Matching and ranking: the same as `GET /api/search`.
+- Response 200:
+
+```json
+{
+	"items": [
+		{ "id": 12, "slug": "the-witcher-3-wild-hunt-steam", "name": "The Witcher 3: Wild Hunt", "platform": "Steam", "price_from_cents": 599, "currency": "EUR" }
+	]
+}
+```
+
+- At most 5 items. `platform` is `""` for products tied to no platform.
+- Used by: header search suggestions (debounced while typing)
+- Tasks: B3.1, B3.2, F3.1, F3.2, T3.1
 
 <!--
 Template for each endpoint:

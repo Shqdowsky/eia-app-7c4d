@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { FilterOptions, ProductList, ProductSummary } from '../api/catalog';
+import type { FilterOptions, ProductDetail, ProductList, ProductOffer, ProductSummary } from '../api/catalog';
 
 export function product(overrides: Partial<ProductSummary> = {}): ProductSummary {
 	return {
@@ -14,6 +14,38 @@ export function product(overrides: Partial<ProductSummary> = {}): ProductSummary
 		price_from_cents: 599,
 		currency: 'EUR',
 		offers_count: 4,
+		...overrides,
+	};
+}
+
+export function offer(overrides: Partial<ProductOffer> = {}): ProductOffer {
+	return {
+		id: 1,
+		seller_name: 'KeyVault',
+		seller_rating: 4.7,
+		price_cents: 599,
+		currency: 'EUR',
+		stock_count: 12,
+		...overrides,
+	};
+}
+
+export function productDetail(overrides: Partial<ProductDetail> = {}): ProductDetail {
+	return {
+		id: 1,
+		slug: 'star-farm',
+		name: 'Star Farm',
+		description: 'A farming adventure in a small, sunlit valley.',
+		platform: 'Steam',
+		region: 'Global',
+		genre: 'RPG',
+		product_type: 'Game',
+		operating_systems: ['Windows'],
+		cover_url: null,
+		release_date: '2020-01-01',
+		price_from_cents: 599,
+		currency: 'EUR',
+		offers: [offer()],
 		...overrides,
 	};
 }
@@ -40,13 +72,23 @@ export const page = (items: ProductSummary[], total = items.length): ProductList
 const json = (body: unknown, status = 200) =>
 	new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-// Stubs fetch and returns the product request URLs, in order.
-export function mockApi(products: (url: URL) => ProductList | number = () => page([product()])) {
+const notFound = { error: { code: 'not_found', message: 'product not found' } };
+
+// Stubs fetch and returns the product-list request URLs, in order.
+export function mockApi(
+	products: (url: URL) => ProductList | number = () => page([product()]),
+	detail: (slug: string) => ProductDetail | number = () => productDetail(),
+) {
 	const requests: URL[] = [];
 	vi.stubGlobal('fetch', async (request: Request) => {
 		const url = new URL(request.url);
 		if (url.pathname === '/api/filters') return json(filters);
 		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
+		const slug = url.pathname.match(/^\/api\/products\/(.+)$/)?.[1];
+		if (slug !== undefined) {
+			const result = detail(decodeURIComponent(slug));
+			return typeof result === 'number' ? json(notFound, result) : json(result);
+		}
 		requests.push(url);
 		const result = products(url);
 		return typeof result === 'number' ? json({}, result) : json(result);

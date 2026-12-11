@@ -10,19 +10,31 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 )
 
 type fakeRepository struct {
 	products []Product
 	total    int
+	detail   ProductDetail
 	options  FilterOptions
 	err      error
 	got      Params
+	gotSlug  string
 }
 
 func (f *fakeRepository) Products(_ context.Context, p Params) ([]Product, int, error) {
 	f.got = p
 	return f.products, f.total, f.err
+}
+
+func (f *fakeRepository) Product(_ context.Context, slug string) (ProductDetail, error) {
+	f.gotSlug = slug
+	if f.err != nil {
+		return ProductDetail{}, f.err
+	}
+	return f.detail, nil
 }
 
 func (f *fakeRepository) Filters(context.Context) (FilterOptions, error) {
@@ -36,6 +48,15 @@ func newTestHandler(repo Repository) *Handler {
 func serve(handler http.HandlerFunc, target string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	handler(rec, httptest.NewRequest(http.MethodGet, target, nil))
+	return rec
+}
+
+// serveProduct goes through a router so {slug} is available via chi.URLParam, as in production.
+func serveProduct(handler http.HandlerFunc, target string) *httptest.ResponseRecorder {
+	r := chi.NewRouter()
+	r.Get("/api/products/{slug}", handler)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
 	return rec
 }
 
@@ -104,6 +125,68 @@ func TestListProductsInvalid(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetProduct(t *testing.T) {
+	t.Run("200 with offers", func(t *testing.T) {
+		repo := &fakeRepository{detail: ProductDetail{
+			ID: 12, Slug: "a-steam", Name: "A", Description: "d", Platform: "Steam", Region: "Global", Genre: "RPG",
+			ProductType: "Game", OperatingSystems: []string{"Windows"}, ReleaseDate: "2015-05-19",
+			Offers: []ProductOffer{
+				{ID: 31, SellerName: "KeyVault", SellerRating: 4.7, PriceCents: 599, Currency: "EUR", StockCount: 12},
+			},
+		}}
+		rec := serveProduct(newTestHandler(repo).Product, "/api/products/a-steam")
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+		}
+		if repo.gotSlug != "a-steam" {
+			t.Errorf("slug reached the service as %q, want a-steam", repo.gotSlug)
+		}
+		want := `{"id":12,"slug":"a-steam","name":"A","description":"d","platform":"Steam","region":"Global","genre":"RPG","product_type":"Game","operating_systems":["Windows"],"cover_url":null,"release_date":"2015-05-19","price_from_cents":599,"currency":"EUR","offers":[{"id":31,"seller_name":"KeyVault","seller_rating":4.7,"price_cents":599,"currency":"EUR","stock_count":12}]}`
+		if got := strings.TrimSpace(rec.Body.String()); got != want {
+			t.Errorf("body = %s\nwant %s", got, want)
+		}
+	})
+
+	t.Run("200 with no offers", func(t *testing.T) {
+		repo := &fakeRepository{detail: ProductDetail{ID: 1, Slug: "empty", Name: "Empty"}}
+		rec := serveProduct(newTestHandler(repo).Product, "/api/products/empty")
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+		}
+		want := `{"id":1,"slug":"empty","name":"Empty","description":"","platform":"","region":"","genre":"","product_type":"","operating_systems":[],"cover_url":null,"release_date":"","price_from_cents":null,"currency":"EUR","offers":[]}`
+		if got := strings.TrimSpace(rec.Body.String()); got != want {
+			t.Errorf("body = %s\nwant %s", got, want)
+		}
+	})
+
+	t.Run("404 for an unknown slug", func(t *testing.T) {
+		repo := &fakeRepository{err: ErrProductNotFound}
+		rec := serveProduct(newTestHandler(repo).Product, "/api/products/nope")
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", rec.Code)
+		}
+		want := `{"error":{"code":"not_found","message":"product not found"}}`
+		if got := strings.TrimSpace(rec.Body.String()); got != want {
+			t.Errorf("body = %s\nwant %s", got, want)
+		}
+	})
+
+	t.Run("500 on repository error", func(t *testing.T) {
+		repo := &fakeRepository{err: errors.New("secret detail")}
+		rec := serveProduct(newTestHandler(repo).Product, "/api/products/a")
+
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500", rec.Code)
+		}
+		if strings.Contains(rec.Body.String(), "secret") {
+			t.Errorf("body leaked the internal error: %s", rec.Body)
+		}
+	})
 }
 
 func TestResponses(t *testing.T) {

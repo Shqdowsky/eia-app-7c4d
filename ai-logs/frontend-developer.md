@@ -1472,3 +1472,121 @@ Note: this entry is a condensed record of the actions. The full transcript is in
 - Internal feature files keep importing each other by relative path (not through the feature's own barrel), to avoid circular imports.
 - Ran lint (pass), typecheck (pass, after fixing the Chevron/shared.ts collision), 50 tests (pass), and build (pass). No behaviour or route changes; this is a pure file-layout change.
 - Updated `status/frontend.md` with an "Owner request" row.
+
+---
+
+## Task: Make the feature reorg a skill -> frontend-developer
+
+Timestamp: 2026-12-11 (session time not recorded)
+
+### Task prompt (verbatim)
+
+make from it a skill and use it during developing, by development we will modify it, adapt for different cases and improve
+
+### Response and actions (condensed)
+
+Note: this entry is a condensed record of the actions. The full transcript is in `ai-logs/raw/`.
+
+- Invoked `superpowers:writing-skills` for the SKILL.md format and discovery guidance (frontmatter, "Use when..." description with no workflow summary, naming, token budget).
+- Wrote `.claude/skills/organizing-frontend-features/SKILL.md` as a project skill (not personal), encoding the rules just applied: small feature stays flat; big feature splits into only the subfolders it needs (`api/`, `components/`, `hooks/`, `store/`, `utils/`); every feature has an `index.ts` that exports only what outside code uses; outside code imports only through that barrel; files inside a feature import each other directly, never through their own barrel; cross-feature code moves to `src/shared/`.
+- Included the real example from this session (the `Chevron` move to `shared/`) and the real gotcha it uncovered: a folder and a same-named file (`src/shared/` vs `src/shared.ts`) collide under relative-import resolution, with the file winning silently. Documented it as a "Common mistakes" entry with the fix (fold the file in as a module of the folder).
+- Added a closing "This skill evolves" section, naming it as the place to add new cases rather than solving them ad hoc, per the user's plan to adapt it over time.
+- Validated the skill's claims and quick-reference table directly against the actual `src/features`/`src/shared` tree from the prior task: they match.
+- Did not run the full RED-GREEN subagent pressure-test cycle the writing-skills skill prescribes for discipline-enforcing skills; this is a technique/reference skill about file layout, not a rule to be tested under pressure, so I validated it against the real refactor instead and said so plainly rather than claim full TDD rigor.
+- Updated `status/frontend.md` with an "Owner request" row.
+
+---
+
+## Task: Phase 2 — Product page -> frontend-developer
+
+Timestamp: 2026-12-11 (session time not recorded)
+
+### Task prompt (verbatim)
+
+Go on to implement your tasks for phase 2, backend part is already done, you can check last comits in feature/phase-2-product-page
+
+### Response and actions (condensed)
+
+Note: this entry is a condensed record of the actions. The full transcript is in `ai-logs/raw/`.
+
+- Read `dev.docs/task-frontend.md` (F2.1-F2.4), `dev.docs/api.md`, the `api/openapi.yaml` diff and `DECISIONS.md` D56-D62 from the backend commit `7d2e00a`.
+- F2.1: added `ProductOffer`/`ProductDetail` to `src/api/catalog.ts`, `getProduct(slug)` and an `isNotFound` helper to `src/api/api.ts`; added route `/products/:slug` -> `ProductPage`; made `ProductCard` a single whole-card `Link` with `aria-label={name}` so its accessible name is just the product name, not the whole card's text; moved the placeholder-cover logic to `src/shared/ProductCover.tsx` and `formatPrice` to `src/shared/formatPrice.ts`, exported from `shared/index.ts`, following the `organizing-frontend-features` skill; updated every old import, including tests.
+- F2.2: `features/product/ProductDetails.tsx` — cover, heading, platform/region/genre badges (skips empty ones), product type with operating systems (omitted when empty), description, "From €x.xx" (hidden when `price_from_cents` is null).
+- F2.3: `features/product/OfferList.tsx` — seller, rating, price, stock, a disabled "Add to cart" button per row (D58), keeps the API's order, an empty-state message.
+- F2.4: `ProductPage` states — loading placeholder, "Product not found" + link to `/store` for a 404, "Product could not be loaded." + "Try again" for any other error, success otherwise.
+- Extended `src/test/mockApi.ts` with `offer()`/`productDetail()` factories and a `/api/products/:slug` branch (404 or 200).
+- Wrote tests for every new/changed piece: `api/api.test.ts` (getProduct's request URL), `shared/ProductCover.test.tsx`, `features/store/components/ProductCard.test.tsx` (rewritten for the link), `features/product/ProductDetails.test.tsx`, `features/product/OfferList.test.tsx`, `pages/ProductPage.test.tsx` (loading, success, not-found, error+retry).
+- Ran lint, typecheck, the full test suite (63 passing) and the build; all green.
+- The real backend wasn't reachable in this environment (no `.env.example`/Postgres, a gap already flagged at F0.4), so checked in a real browser against the Vite dev server instead: used Playwright's route interception to serve realistic `/api/products` and `/api/products/:slug` responses, confirmed the layout and order at 1440 and 390 px, clicked a store card through to the product page, and separately confirmed the real (unrouted) connection failure renders the generic error state while a routed 404 renders "Product not found" — proof `isNotFound` tells the two apart on a genuine network error, not just a mocked one.
+- Updated `status/frontend.md` with rows for F2.1-F2.4.
+
+---
+
+## Task: Product page offers redesign (owner request) -> frontend-developer
+
+Timestamp: 2026-12-11
+
+### Prompt (part 1, truncated by the harness mid-sentence)
+"honestly, looks bad, use playwright to analyze how looks official Eneba product page and implement almost same layout. What I want to see, firstly omit div "YJkwuG", where path to product is shown, we don't need it in this implementation, secondly div "YHd7Sm" should"
+
+I replied asking for the rest of the cut-off sentence rather than guessing, after first using Playwright against the live eneba.com product page to confirm what the two class names actually were (`YJkwuG` = breadcrumb row, `YHd7Sm` = the "Featured offer" price/trust card), and cleaned up stray research files (`homelinks.md`, `product-snapshot.yml`, `eneba-product*.png`) that Playwright's default save paths put in the repo root instead of the scratchpad.
+
+### Prompt (part 2, the full instruction)
+"Here is full prompt - honestly, it looks bad. Use Playwright to analyze how the official Eneba product page looks and implement almost the same layout. What I want to see: firstly, omit the div "YJkwuG", where the path to the product is shown, as we don't need it in this implementation. Secondly, the div "YHd7Sm" should only display the best price from the offers, the buy button and add to cart. Omit "Safe Checkout Guaranteed" and "Looking for good deals". The other offers should be as the original Eneba page has them, like 2 proposed offers, which are selected as the 2 offers whose sellers have the best rating, and the other offers. Omit reviews, but keep the product description as it is."
+
+### What was done
+- Confirmed via grep that this app has no breadcrumb and no reviews section anywhere, so those two parts of the request needed no code change (nothing to omit).
+- Added `src/features/product/BestOffer.tsx`: computes the true lowest `price_cents` across the offers (not just the first array element, to not depend on the API's sort order), and renders only that price plus a disabled "Buy now" and a disabled "Add to cart" button. No trust badges, no newsletter/subscribe content.
+- Rewrote `src/features/product/OfferList.tsx`: sorts a copy of the offers by seller rating (desc, tie-broken by price then id) to pick the top two as "Recommended offers"; the remainder render under "Other offers" in the original (API/price-ascending) order, filtered out of the untouched source array rather than the rating-sorted one. The "Other offers" heading is omitted when there are 2 or fewer offers. Changed each row's action button from "Add to cart" to "Buy now", since the summary card above now owns "Add to cart".
+- `features/product/index.ts` exports `BestOffer`.
+- `ProductPage.tsx` renders `<BestOffer offers={data.offers} /><OfferList offers={data.offers} />` inside the aside; dropped the aside's own `bg-surface p-4`, since `BestOffer`/`OfferList` now carry their own card/row backgrounds and the old wrapper was flattening the two together into one undifferentiated panel (part of why it "looked bad").
+- Updated `OfferList.test.tsx` (button text now "Buy now"; replaced the old "does not re-sort" test, which no longer describes the new grouped behaviour, with tests for the recommended/other split and the omitted "Other offers" heading when there are 2 or fewer offers) and added `BestOffer.test.tsx` (lowest price regardless of array order; both buttons disabled; renders nothing for an empty offer list).
+- `ProductDetails.tsx` (description, badges, cover, etc.) was left untouched, as asked.
+
+### Verification
+- `npm run lint`: clean.
+- `npx tsc --noEmit`: clean.
+- `npm test -- --run`: 15 files, 66 tests, all pass.
+- `npm run build`: succeeds.
+- Real-browser check (Vite dev server + Playwright route interception, no live backend available in this environment): a 5-offer fixture with deliberately scrambled price/rating order confirmed the best-price card always shows the true minimum (€5.99 out of €5.99/€9.99/€8.99/€7.99/€6.99), "Recommended offers" showed exactly the two highest-rated sellers in rating order, "Other offers" kept the remaining three in the original array order, checked at 1280px and at 390px (mobile, no horizontal overflow). A second fixture with `offers: []` confirmed the best-price card disappears entirely and only the existing "No sellers have this product in stock right now." message remains (D57 unchanged).
+- Playwright calls to accept eneba.com's cookie banner and to close/kill the local dev server and browser were blocked by the auto-mode classifier as destructive/consent actions; the dev server and browser session may still be running and need the user's own cleanup.
+
+Updated `status/frontend.md` with a new "Owner request" row (lint/typecheck/66 tests/build, the Phase-6-disabled-buttons shortcut for `DECISIONS.md`).
+
+---
+
+## Task: Product page layout rework - region check, info rows, offers moved to the bottom (owner request) -> frontend-developer
+
+Timestamp: 2026-12-11
+
+### Prompt
+"Keep the position of the blocks as on the official Eneba product page. Add "Check region restrictions", which will show a tick if the selected country fits the product region and a cross if not. For this, add a country selection on the product page (default country: Lithuania). If the product region is global, do not show the country drop-down selector and always display a tick. Then add the platform: Digital key. This is a digital edition of the product (CD-KEY). Instant delivery and instant refunds: unlike in other marketplaces, get an instant refund for unviewed keys, under the Vendor's refund terms. The product details should be next to its title as one block at the top. Move the Recommended offer and the other offers to the bottom, and for the block with the price and pay button add the label "+28 offers from €12.44", which will refer the user to the other offers at the bottom."
+
+### What was done
+- Investigated whether a country -> region mapping exists anywhere accessible to the frontend before building the tick/cross check. It does not: `/api/filters` returns `countries` and `regions` as two independent flat lists (openapi.yaml `FilterOptions`), with no per-country region. The actual rule lives only in backend-internal `app/backend/internal/catalog/countries.go` (`countryRegions` map) and is described only in prose in the `country` query-param doc on `GET /api/products` ("Global everywhere, plus Europe in European countries or United States in the US"). Rather than block the whole task on a contract change, built `src/features/product/countryFitsRegion.ts`: a small, explicitly-commented, real-world European-country list (stable geography, not app-specific business data) plus a special case for "United States", and flagged the duplication as a question for the team-lead in `status/frontend.md` rather than silently hiding it.
+- `src/features/product/RegionCheck.tsx`: new component. Fetches `/api/filters` via the already-existing `useGetFiltersQuery` hook (reusing "our existing filters" per the brief) for the selectable country list. Defaults to "Lithuania" if present in that list, else falls back to the first country returned, so it never selects a country absent from its own `<select>`. For `region === 'Global'` it skips the hook's data entirely and always renders a tick with no selector. Renders nothing while the filters query is loading, to avoid a flash of an incorrect cross.
+- `src/features/product/ProductDetails.tsx`: inserted `<RegionCheck region={region} />` plus two static info rows ("Digital key" / "This is a digital edition of the product (CD-KEY). Instant delivery" and "Instant refunds" / the exact given sentence) between the product-type/OS line and the description. Left the cover, title, badges, description and price untouched, since the brief said to keep "the product details ... next to its title as one block at the top" and only asked to move the offers list.
+- `src/features/product/BestOffer.tsx`: added a "+N offers from €X" link, where N is every offer except the cheapest one already shown in the card and €X is the lowest price among exactly those remaining offers (computed by object-identity filtering on the already-robust "true minimum" `best`, not by assuming array order). Hidden when there's only one offer. Links to `#offers`.
+- `src/pages/ProductPage.tsx`: split the old single `<aside>` into the top two-column hero (`ProductDetails` + a slimmer aside holding only `BestOffer`) and a new `<section id="offers" aria-label="All offers">` below it holding `OfferList`, which is the anchor target for `BestOffer`'s new link.
+- `src/test/render.tsx`: added `renderWithStore`, a small helper that wraps a component in just the Redux `Provider` (no router), since `RegionCheck`'s new RTK Query hook needs a store but `ProductDetails`/`RegionCheck` tests don't need routing.
+- Updated `ProductDetails.test.tsx` to use `renderWithStore` + `mockApi()` (now needed since `ProductDetails` fetches filters indirectly via `RegionCheck`), and added tests for the new info rows and both region branches. Added `RegionCheck.test.tsx` (4 tests: Global always ticks with no selector; defaults to Lithuania and ticks when it fits; shows a cross after picking a country outside the region; falls back to the first offered country when Lithuania isn't in the list). Updated `BestOffer.test.tsx` for the new link (text, href, and that it's absent for a single offer).
+
+### Verification
+- `npm run lint`: clean.
+- `npx tsc --noEmit`: clean.
+- `npm test -- --run`: 16 files, 74 tests, all pass (8 net new).
+- `npm run build`: succeeds.
+- Real-browser check (Vite dev server + Playwright route interception for `/api/filters` and `/api/products/:slug`, since there's still no live backend in this environment): at 1280px, a Europe-region product showed a tick with "Lithuania" preselected, a visible cross after switching the selector to "Brazil", the "Digital key"/"Instant refunds" text exactly as given, and a "+4 offers from €6.99" link in the price card pointing at `#offers`, with "Recommended offers"/"Other offers" now below the hero area as a full-width section. A Global-region, single-offer product showed a tick with no selector and correctly hid the "+N offers" link. Checked the Europe-region layout again at 390px: no horizontal overflow, blocks stack in the same order.
+- Playwright browser session and local dev server this task reused were closed/left as started by the previous task; this task's own browser session was closed cleanly at the end.
+
+Updated `status/frontend.md` with a new "Owner request" row, including the country/region mapping question for the team-lead.
+
+---
+
+## Task: Product hero as one three-column row (owner request) -> frontend-developer
+
+Timestamp: 2026-12-11
+
+Prompt: "Look, moove combined product name + description, Digital key, Instant refunds and Global Can be activated in Lithuania on the same row with product image and field with (best pric,e buy now, add to cart). Look again how it is displayed on official Eneba page and make the same imlementation from data what we have"
+
+Condensed record: `ProductDetails` now returns a fragment (cover cell + info cell); `ProductPage` grid is `lg:grid-cols-[12.5rem_1fr_21.875rem]`; cover is portrait (2:3); description moved above the region/digital key/refund rows; "From €x" line and its test removed. lint, typecheck, 73 tests, build pass; browser-checked at 1280 and 390 px.

@@ -690,3 +690,48 @@ The country, product type and operating system filters work in both endpoints. `
 - Which games run on Mac or Linux is generated, not real.
 
 **Not done:** the Store sidebar does not show these filters yet. The team-lead needs to add frontend and tester tasks for them.
+
+
+## Task: B2.1-B2.2 -> backend-developer (written by the agent, 2026-12-11T14:47:14Z)
+
+### Prompt (verbatim)
+
+Start implementing phase 2, tasks descriptions already provided
+
+### Actions
+
+1. Read `PROJECT_PLAN.md` (sections 2, 3, 4, 7, 8-phase 2), `dev.docs/task-backend.md` (B2.1, B2.2), `dev.docs/api.md` (`GET /api/products/{slug}`), `status/backend.md` and `DECISIONS.md` (D56-D62).
+2. Read `api/openapi.yaml` for the `ProductDetail`/`ProductOffer` schemas, and the existing `internal/catalog` package (`model.go`, `handler.go`, `service.go`, `repository.go`, `query.go`, `handler_test.go`, `repository_test.go`, `seed.go`) and `internal/platform/server/server.go` to match existing patterns.
+3. Checked migrations `0002_catalog.sql` and `0003_filters.sql`: `description`, `product_type` and `operating_systems` already exist on `products`, so no new migration was needed (per D61).
+4. Edited `internal/catalog/model.go`: added `ProductDetail` and `ProductOffer` structs.
+5. Edited `internal/catalog/repository.go`: added `ErrProductNotFound` sentinel and `PostgresRepository.Product(ctx, slug)` (one query for the product row, one query for its offers joined to `sellers`, filtered to `active AND stock_count > 0`, ordered by `price_cents, seller name, id`).
+6. Edited `internal/catalog/service.go`: added `Product` to the `Repository` interface and `Service.Product`, which sets `price_from_cents`/`currency` from the first offer (or `null`/`EUR` when there are none) and makes `offers`/`operating_systems` encode as `[]` instead of `null`.
+7. Edited `internal/catalog/handler.go`: added `Handler.Product` using `chi.URLParam(r, "slug")`, returning 404 `not_found` ("product not found") on `ErrProductNotFound`.
+8. Edited `internal/platform/server/server.go`: added `Product` to the `Catalog` interface and registered `GET /api/products/{slug}`.
+9. Edited `internal/platform/server/server_test.go`: added `Product` to `fakeCatalog` (needed for the interface to keep compiling) and one router test row.
+10. Edited `internal/catalog/handler_test.go` (B2.2): extended `fakeRepository` with `Product`/`gotSlug`, added a `serveProduct` helper that runs the handler through a tiny `chi.Router` so `{slug}` is available via `chi.URLParam` as in production, and added `TestGetProduct` covering: 200 with offers (full JSON shape), 200 with no offers (`price_from_cents: null`, `offers: []`, `operating_systems: []`), 404 `not_found`, 500 not leaking the underlying error, and the slug reaching the fake repository unchanged.
+11. Ran `gofmt -l .`, `go vet ./...`, `go build ./...` and `go test -count=1 ./...` inside `app/backend`: all clean/pass. `TEST_DATABASE_URL` is unset in this environment, so the existing `TestRepository` DB suite skips (as in earlier phases run here); no new DB test was added for `Product`, per B2.2's instruction that QA covers ordering/stock filtering in T2.1.
+12. Added rows B2.1 and B2.2 to `status/backend.md`, both `done`, with shortcuts noted for `DECISIONS.md`.
+
+### Response (verbatim)
+
+Implemented `GET /api/products/{slug}` (B2.1) and its handler tests (B2.2).
+
+**What was built**
+- `internal/catalog/model.go`: `ProductDetail` and `ProductOffer` structs matching `api/openapi.yaml`.
+- `internal/catalog/repository.go`: `Product(ctx, slug)` — one query for the product, one for its offers joined to `sellers` (only `active` and `stock_count > 0`), ordered by price, then seller name, then id. Returns `ErrProductNotFound` (a sentinel error, same pattern as the existing `ErrAlreadySeeded`) when the slug does not exist.
+- `internal/catalog/service.go`: `Product` sets `price_from_cents` and `currency` from the cheapest offer, or `null`/`EUR` when the product has none; `offers` and `operating_systems` are never `null` in the JSON.
+- `internal/catalog/handler.go`: `Product` handler reads the slug via `chi.URLParam` and turns `ErrProductNotFound` into the documented 404 shape.
+- `internal/platform/server/server.go`: registered `GET /api/products/{slug}` next to the existing catalog routes, through the same small `Catalog` interface `NewRouter` already uses.
+- No migration was needed — `description`, `product_type` and `operating_systems` were already added in earlier phases (D61).
+
+**Tests**
+- `internal/catalog/handler_test.go`: `TestGetProduct` covers the 200 shape with and without offers, the 404 case, a 500 that doesn't leak the internal error, and that the slug reaches the service unchanged. Added `serveProduct`, a small helper that runs the handler through a real `chi.Router` so `chi.URLParam` works the same way it does in production.
+- `internal/platform/server/server_test.go`: updated `fakeCatalog` and the router test table for the new interface method and route (required to keep the package compiling; not one of my named tasks, but it's inside `internal/platform/server`, which B2.1 names as the route's home).
+- `gofmt -l .`, `go vet ./...`, `go build ./...` and `go test -count=1 ./...` all pass inside `app/backend`. `TEST_DATABASE_URL` isn't set in this sandbox, so the existing database integration suite (`TestRepository`) skips, same as other backend work done in this environment — QA's T2.1 is expected to run those checks against a real database.
+
+**Shortcuts for `DECISIONS.md`**
+- `seller_rating` (JSON) is read straight from the `numeric(2,1)` `sellers.rating` column into a Go `float64` via pgx's default scan — no new conversion code, same direction pgx already handles when the seed writes ratings.
+- No new DB integration test for `Product`: B2.2 explicitly leaves ordering/stock-filtering checks to QA's T2.1 against a real database, so only handler-level tests with a fake repository were added here.
+
+Both tasks are recorded as `done` in `status/backend.md`. Nothing here touches `api/openapi.yaml`, `dev.docs/api.md`, or migrations, as instructed.
