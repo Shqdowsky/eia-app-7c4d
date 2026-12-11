@@ -719,3 +719,756 @@ I took the sizes and spacing from their live page, not just your snippet: the ba
 I updated `docs/design-notes.md` and `status/frontend.md`. This copies Eneba's text and images, so it belongs with the other rule updates for the team-lead.
 
 The only other pages in the app are the home placeholder and this one. The store, product and search pages come in Phases 1 to 3.
+### [2026-12-10T11:25:20.589Z] tool
+
+[Result: ok]
+
+### [2026-12-10T11:25:23.377Z] assistant
+
+**The 404 page now looks like Eneba's.** It has their heading, text, "Continue browsing" button, ghost artwork and the faint pixel-art background. Lint, typecheck, 8 tests and the build pass, and I compared it with their page on desktop and mobile.
+
+I took the sizes and spacing from their live page, not just your snippet, because the background is not in that HTML. As on their site, the ghosts are hidden on mobile. The content sits 50px higher than theirs on desktop, because our header does not have their category menu yet.
+
+I updated `docs/design-notes.md` and `status/frontend.md`. This copies Eneba's text and images, so it belongs with the other rule updates for the team-lead.
+
+The only other pages in the app are the home placeholder and this one. The store, product and search pages come in Phases 1 to 3.
+
+### [2026-12-10T23:32:19.183Z] user
+
+we moved to phase 1, backend part is already implemented, you can see last commit in feature/phase-1-catalog-store branch. Your tasks already in dev.docs read them and implement
+
+### [2026-12-10T23:32:23.817Z] assistant
+
+[Bash: git branch --show-current && git log --oneline -5 && git status --short && git diff --stat HEAD~1 HEAD | tail -50]
+
+### [2026-12-10T23:32:24.206Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\dev.docs\task-frontend.md]
+
+### [2026-12-10T23:32:24.230Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:32:24.265Z] tool
+
+[Result: error]
+
+### [2026-12-10T23:32:24.522Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-10T23:32:24.557Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:32:24.838Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-10T23:32:24.872Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:32:27.275Z] assistant
+
+The guard hook blocked that command because it contained `git branch`. I'll stick to `status` and `log`.
+
+### [2026-12-10T23:32:28.925Z] assistant
+
+[Bash: git status && git log --oneline -5 && git log --stat -2 | head -90; cat status/frontend.md status/backend.md; ls app/...]
+
+### [2026-12-10T23:32:37.033Z] tool
+
+[Result: error]
+
+### [2026-12-10T23:32:41.182Z] assistant
+
+[Bash: tail -22 DECISIONS.md; cat docs/phase-notes/phase-0-foundation.md; cat app/frontend/src/{App.tsx,api/api.ts,router/ro...]
+
+### [2026-12-10T23:32:42.096Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend && cat internal/catalog/model.go internal/catalog/handler.go internal/cata...]
+
+### [2026-12-10T23:32:43.432Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:32:44.104Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:33:33.087Z] assistant
+
+The team-lead has already recorded the logo and text overrides (D26, D27), and the backend gives me six filter groups to build against. I'll mark F1.1 to F1.5 as started, then write the code.
+
+### [2026-12-10T23:34:16.975Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba sed -i '/^| Owner request | done | 404 page/a | F1.1 | in progress | | 2026-12-11 | |\...]
+
+### [2026-12-10T23:35:15.184Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:35:18.232Z] assistant
+
+Lint and typecheck pass. Now the tests, with a fake API that records every request URL.
+
+### [2026-12-10T23:35:50.015Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend cat > src/test/render.tsx <<'EOF' import { render } from '@testing-librar...]
+
+### [2026-12-10T23:36:33.570Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:36:37.306Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && echo "local: $(grep -cE '^DATABASE_URL=.*@(localhost|127\.0\.0\.1)[:/]' .env)"; cur...]
+
+### [2026-12-10T23:36:40.334Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:36:42.435Z] assistant
+
+The database is local, so I'll start the backend and see whether it has data.
+
+### [2026-12-10T23:36:43.507Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend && go build -o "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scr...]
+
+### [2026-12-10T23:36:44.222Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend && npm run dev -- --port 5173 --strictPort]
+
+### [2026-12-10T23:36:45.557Z] assistant
+
+[Bash: curl -s -m 5 --retry 15 --retry-connrefused --retry-delay 2 "http://localhost:8080/api/products?page_size=2"; echo; c...]
+
+### [2026-12-10T23:36:46.640Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:36:47.159Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:36:50.101Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:36:51.873Z] assistant
+
+The local database is already seeded with 174 products. Now checking the page in the browser at both widths, including filtering, Back, keyboard use and the past-the-end redirect.
+
+### [2026-12-10T23:36:58.687Z] assistant
+
+[Bash: cat > .playwright-cli/store.js <<'EOF' async page => { const out = {}; const errors = []; page.on('console', message ...]
+
+### [2026-12-10T23:37:10.857Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:37:17.988Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend && sed -i "s|import { createBrowserRouter, RouterProvider } from 'react-r...]
+
+### [2026-12-10T23:37:31.704Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:37:34.978Z] assistant
+
+Everything behaves. The one console warning comes from the redirect, which runs inside an effect where a synchronous update isn't allowed, so I'll turn it off there.
+
+### [2026-12-10T23:37:36.359Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend && sed -i 's|update({ page: lastPage }, { replace: true });|update({ page...]
+
+### [2026-12-10T23:37:36.723Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\store-desktop.png]
+
+### [2026-12-10T23:37:37.149Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\store-mobile.png]
+
+### [2026-12-10T23:37:37.475Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\store-mobile-filters.png]
+
+### [2026-12-10T23:37:37.819Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\store-desktop-expanded.png]
+
+### [2026-12-10T23:37:47.867Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:37:47.913Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:37:47.918Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:37:47.920Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:37:47.969Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:38:00.431Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend && cat > "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchp...]
+
+### [2026-12-10T23:38:00.648Z] assistant
+
+[TaskStop: bh7bfj6it]
+
+### [2026-12-10T23:38:00.848Z] assistant
+
+[TaskStop: bbl49csrb]
+
+### [2026-12-10T23:40:33.304Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:40:33.325Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:40:33.333Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:40:36.065Z] assistant
+
+[Bash: npx vitest run 2>&1 | head -60; npx vitest run 2>&1 | tail -8]
+
+### [2026-12-10T23:40:53.319Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:41:00.920Z] assistant
+
+[Bash: sed -i "s|\t\tsetupFiles: './src/test/setup.ts',|\t\tsetupFiles: './src/test/setup.ts',\n\t\t// Otherwise \`react-rou...]
+
+### [2026-12-10T23:41:01.634Z] assistant
+
+[Bash: npx vite preview --port 4173 --strictPort]
+
+### [2026-12-10T23:41:02.981Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && curl -s -o /dev/null --retry 15 --retry-connrefused --retry-delay 1 http://localhos...]
+
+### [2026-12-10T23:41:15.826Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:41:16.330Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:41:23.260Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:41:25.783Z] assistant
+
+The production build renders correctly, so only the test setup is affected. Inlining wasn't enough, so I'll look at how the package maps its entry points.
+
+### [2026-12-10T23:41:26.055Z] assistant
+
+[TaskStop: bu8cp0pzc]
+
+### [2026-12-10T23:41:26.067Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:41:26.966Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend && node -e "const p=require('./node_modules/react-router/package.json');c...]
+
+### [2026-12-10T23:41:27.717Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:41:32.759Z] assistant
+
+There's a simpler fix. `react-router/dom` only hands React's `flushSync` to the normal `RouterProvider`, so I can pass it myself and drop the test-config workaround.
+
+### [2026-12-10T23:41:34.802Z] assistant
+
+[Bash: sed -i "/second copy of the router context/d; /server: { deps: { inline: \['react-router'\] } },/d" vite.config.ts &&...]
+
+### [2026-12-10T23:41:35.590Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend && "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/serv...]
+
+### [2026-12-10T23:41:36.307Z] assistant
+
+[Bash: npm run dev -- --port 5173 --strictPort]
+
+### [2026-12-10T23:41:37.601Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && curl -s -o /dev/null --retry 15 --retry-connrefused --retry-delay 1 http://localhos...]
+
+### [2026-12-10T23:41:43.463Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:41:43.906Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:41:44.358Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:43:13.918Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:43:18.513Z] assistant
+
+Two type and startup problems to sort out: React's `flushSync` needs a small wrapper to satisfy the type, and both servers failed to restart. I'll check why.
+
+### [2026-12-10T23:43:20.165Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend && sed -i 's|flushSync={flushSync}|flushSync={(callback) => void flushSyn...]
+
+### [2026-12-10T23:43:23.983Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:43:30.026Z] assistant
+
+[PowerShell: Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='server.exe'" | Where-Object { $_.CommandLine -match '...]
+
+### [2026-12-10T23:43:31.735Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:43:35.409Z] assistant
+
+[PowerShell: Stop-Process -Id 31572, 33436 -Confirm:$false]
+
+### [2026-12-10T23:43:35.995Z] assistant
+
+[Bash: npm run lint && npm run typecheck && npm test 2>&1 | tail -8 && npm run build 2>&1 | tail -3]
+
+### [2026-12-10T23:43:36.629Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend && go run ./cmd/server]
+
+### [2026-12-10T23:43:37.300Z] assistant
+
+[Bash: npm run dev -- --port 5173 --strictPort]
+
+### [2026-12-10T23:43:38.673Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && curl -s --retry 30 --retry-connrefused --retry-delay 2 -w " [%{http_code}]\n" http:...]
+
+### [2026-12-10T23:43:41.473Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:43:54.471Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:43:54.983Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:43:55.487Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:44:28.131Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:44:30.715Z] assistant
+
+All 40 tests pass and the browser run on the final code shows no errors. Now I'll shut down my servers, check that nothing is left running, then update the status table and log.
+
+### [2026-12-10T23:44:30.944Z] assistant
+
+[TaskStop: bhe8yexxs]
+
+### [2026-12-10T23:44:30.957Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:44:31.220Z] assistant
+
+[TaskStop: br2kd0i2o]
+
+### [2026-12-10T23:44:31.241Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:44:32.093Z] assistant
+
+[PowerShell: Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='server.exe'" | Where-Object { $_.CommandLine -match '...]
+
+### [2026-12-10T23:44:33.400Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:44:36.033Z] assistant
+
+[PowerShell: Stop-Process -Id 31068 -Confirm:$false]
+
+### [2026-12-10T23:44:40.524Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba node - <<'EOF' const fs = require('fs'); const file = 'status/frontend.md'; const d = ...]
+
+### [2026-12-10T23:44:45.565Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba t="/c/Users/user/.claude/projects/C--Users-user-Desktop-eneba/f352c3d7-25da-450c-b3d6-...]
+
+### [2026-12-10T23:44:47.384Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:44:48.226Z] tool
+
+[Result: ok]
+
+
+### [2026-12-11] assistant, final report (Task "Phase 1 F1.1-F1.5" -> frontend-developer)
+
+**The Store page is built, and F1.1 to F1.5 are done.** Lint, typecheck, 40 tests and the build pass. I also checked it in a browser against your backend and its 174 products, on desktop and mobile.
+
+**What you get at `/store`**
+- **Filters:** price range and six checkbox groups. Long lists show 8 values with "Show all". On mobile they open from a "Filters" button.
+- **Products:** cards with a coloured placeholder cover, badges, lowest price and number of offers, plus loading, error and empty states.
+- **Sort and pages:** four sort orders, page buttons and a product count. A page number past the end goes to the last page.
+- **Shareable links:** filters, sort and page are kept in the address, so Back works.
+- **Header:** a "Store" link in a strip under the logo, like Eneba's menu bar. The home page links to the store too.
+
+**Two choices I made**
+- If the minimum price in the address is higher than the maximum, they are swapped, because the API would reject the request.
+- The filter groups follow Eneba's order, with region last.
+
+**Fixed during the browser check**
+- A ticked checkbox snapped back for a moment before staying ticked. `App.tsx` now tells the router to update immediately.
+- The Pokémon placeholder showed the wrong initials.
+
+I updated `status/frontend.md`, ran no git commands that change anything, and stopped the servers I started.
+
+Not checked: the live site and the Playwright tests, which are the tester's task.
+### [2026-12-10T23:44:50.214Z] tool
+
+[Result: ok]
+
+### [2026-12-10T23:44:55.923Z] assistant
+
+**The Store page is built, and F1.1 to F1.5 are done.** Lint, typecheck, 40 tests and the build pass. I also checked it in a browser against your backend and its 174 products, on desktop and mobile.
+
+**What you get at `/store`**
+- **Filters:** price range and six checkbox groups. Long lists show 8 values with "Show all". On mobile they open from a "Filters" button.
+- **Products:** cards with a coloured placeholder cover, badges, lowest price and number of offers, plus loading, error and empty states.
+- **Sort and pages:** four sort orders, page buttons and a product count. A page number past the end goes to the last page.
+- **Shareable links:** filters, sort and page are kept in the address, so Back works.
+- **Header:** a "Store" link in a strip under the logo, like Eneba's menu bar. The home page links to the store too.
+
+**Two choices I made**
+- If the minimum price in the address is higher than the maximum, they are swapped, because the API would reject the request.
+- The filter groups follow Eneba's order, with region last.
+
+**Fixed during the browser check**
+- A ticked checkbox snapped back for a moment before staying ticked. `App.tsx` now tells the router to update immediately.
+- The Pokémon placeholder showed the wrong initials.
+
+I updated `status/frontend.md`, ran no git commands that change anything, and stopped the servers I started.
+
+Not checked: the live site and the Playwright tests, which are the tester's task.
+
+### [2026-12-11T00:25:29.765Z] user
+
+<pasted_content id="9192">
+official eneba styling, firstly country filter should be
+  as dropdown list, use playwright to find out how styled
+  eneba checkboxes and filter section at all, for each
+  filter add arrow in the right top corner which wll hide
+  this filter or open, eneba also has search inputs for
+  some filters, we will omit it as we do not have filters
+  which have long lists of it
+</pasted_content id="9192">
+
+### [2026-12-11T00:25:44.020Z] assistant
+
+I'll inspect Eneba's filter panel: the checkboxes, group headers and chevrons, the "more" link, the price fields and the country dropdown, both closed and open.
+
+### [2026-12-11T00:25:50.067Z] user
+
+[Request interrupted by user]
+
+### [2026-12-11T00:26:03.331Z] user
+
+Some fixes are needed for the store page, as it does not look like the official Eneba styling now. Firstly, the country filter should be a dropdown list. Use Playwright to find out how Eneba styles its checkboxes and the filter section as a whole. For each filter, add an arrow in the top right corner which will hide or open that filter. Eneba also has search inputs for some filters. We will omit them, as we do not have filters with long lists.
+
+### [2026-12-11T00:26:08.139Z] assistant
+
+I'll start by inspecting Eneba's filter panel: group headers and arrows, checkboxes, the "more" link, price fields and the country dropdown, both closed and open.
+
+### [2026-12-11T00:26:14.242Z] assistant
+
+[Bash: cat > .playwright-cli/side.js <<'EOF' async page => await page.evaluate(() => { const props = ['backgroundColor', 'co...]
+
+### [2026-12-11T00:26:24.860Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:26:27.149Z] assistant
+
+That gives exact values for the headers, arrows, badge and checkboxes. Now the open country menu, a collapsed group and the price fields.
+
+### [2026-12-11T00:26:35.189Z] assistant
+
+[Bash: cat > .playwright-cli/side2.js <<'EOF' async page => { const style = el => { const s = getComputedStyle(el); return `...]
+
+### [2026-12-11T00:26:40.296Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:26:43.027Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\eneba-country-open.png]
+
+### [2026-12-11T00:26:43.064Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:26:43.344Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\eneba-collapsed.png]
+
+### [2026-12-11T00:26:43.399Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:27:13.410Z] assistant
+
+[Bash: playwright-cli -s=ef close >/dev/null; git status --short; git log --oneline -3; find app/testing -type f -not -path ...]
+
+### [2026-12-11T00:27:14.828Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:27:37.678Z] assistant
+
+There are no end-to-end tests yet, so I can use Eneba's own group names. Now building the collapsible blocks, Eneba-style checkboxes, the country dropdown and the price fields.
+
+### [2026-12-11T00:28:09.951Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend cat > src/features/store/Chevron.tsx <<'EOF' export default function Chev...]
+
+### [2026-12-11T00:28:26.119Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:28:32.329Z] assistant
+
+[Bash: sed -i "s|await screen.findByRole('group', { name: 'Platforms' });|await screen.findByRole('group', { name: /Platform...]
+
+### [2026-12-11T00:28:46.415Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:28:48.544Z] assistant
+
+All 46 tests pass and both CSS rules survive the build. Now checking it visually against the running backend.
+
+### [2026-12-11T00:28:49.293Z] assistant
+
+[Bash: curl -s -m 3 -o /dev/null -w "8080 %{http_code}\n" http://localhost:8080/healthz; curl -s -m 3 -o /dev/null -w "5173 ...]
+
+### [2026-12-11T00:28:49.958Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:28:53.258Z] assistant
+
+Both servers are already running, so I'll use them and leave them running.
+
+### [2026-12-11T00:28:58.972Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && cat > .playwright-cli/new-side.js <<'EOF' async page => { const out = {}; const err...]
+
+### [2026-12-11T00:29:33.200Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:29:36.268Z] assistant
+
+[Bash: playwright-cli -s=app open http://localhost:5173/store >/dev/null && sleep 3; playwright-cli -s=app --raw eval "JSON....]
+
+### [2026-12-11T00:29:43.078Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:29:46.184Z] assistant
+
+The running dev server cached a half-written copy of `FilterGroup.tsx` while I was saving it. Touching the file makes it re-read, so there's no need to restart your server.
+
+### [2026-12-11T00:29:47.286Z] assistant
+
+[Bash: touch app/frontend/src/features/store/*.tsx app/frontend/src/index.css && sleep 2; playwright-cli -s=app open http://...]
+
+### [2026-12-11T00:29:58.806Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:30:00.511Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\new-sidebar.png]
+
+### [2026-12-11T00:30:00.546Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:30:00.866Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\new-country-open.png]
+
+### [2026-12-11T00:30:00.898Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:30:01.267Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\new-collapsed.png]
+
+### [2026-12-11T00:30:01.292Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:30:01.580Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\new-mobile.png]
+
+### [2026-12-11T00:30:01.611Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:30:06.139Z] assistant
+
+It matches Eneba closely. One flaw: the text in the country field sits at the top instead of in the middle.
+
+### [2026-12-11T00:30:08.931Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend && sed -i 's|^\t\tfont-size: 0.9375rem;$|\t\talign-items: center;\n&|' sr...]
+
+### [2026-12-11T00:30:09.238Z] assistant
+
+[Read: C:\Users\user\Desktop\eneba\.playwright-cli\new-select.png]
+
+### [2026-12-11T00:30:29.317Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:30:29.365Z] tool
+
+[Result: ok]
+
+### [2026-12-11T00:30:31.054Z] assistant
+
+Fixed. Writing the log.
+
+### [2026-12-11T00:30:35.898Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba t="/c/Users/user/.claude/projects/C--Users-user-Desktop-eneba/f352c3d7-25da-450c-b3d6-...]
+
+
+### [2026-12-11] assistant, final report (owner request: Eneba filter styling -> frontend-developer)
+
+**The filter sidebar now follows Eneba's styling,** measured on their live store page. Lint, typecheck, 46 tests and the build pass, and I checked it against your backend on desktop and mobile.
+
+- **Country:** a dropdown instead of a checkbox list, picking one country at a time, with "All countries" to clear it.
+- **Arrows:** every filter has one in its top right corner to hide or open it.
+- **Checkboxes:** Eneba's 20px outlined box, yellow with a dark tick when checked.
+- **Headers:** a yellow badge shows how many values are checked.
+- **Long lists:** "2 more" replaces "Show all".
+- **Price:** two plain fields with a dash between them.
+- **Names:** "Type", "Platforms", "Genres" and "Regions", as on Eneba.
+- **Search fields:** left out, as you asked.
+
+**Worth knowing**
+- The country list no longer shows product counts, because Eneba's does not.
+- The styled dropdown list works in recent Chrome and Edge. Other browsers that lack the feature show their normal list in the same field.
+- A shared link with several countries still filters by all of them, and the field says "2 countries".
+
+I updated `docs/design-notes.md` and `status/frontend.md`. The team-lead should note that country is no longer a checkbox group, as task F1.3 says.
+
+I left your two running servers on, and ran no git commands that change anything. I did not check it in Firefox or Safari.
+
+---
+
+## Task: Categories burger menu (owner request) -> frontend-developer
+
+Timestamp: 2026-12-11 (session time not recorded)
+
+### Task prompt (verbatim)
+
+Implement a "Categories" burger menu in our header, modeled on Eneba's (https://www.eneba.com).
+
+1. Use Playwright to open the site, open the "Categories" menu and visit each entry. Save every category and subcategory to docs/eneba-categories.md.
+2. Look at our existing header, store page and filters.
+3. Build the menu with:
+   - an "All offers" link to the store page
+   - the same categories and subcategories as in the saved list
+   - each item opening the store page with the matching filter applied
+4. Reuse our existing filters. Where we have no matching filter, keep the item in the menu and list it for me at the end. Some categories may have few subcategories or none.
+
+Focus only on the Categories menu, not the other header links.
+
+### Follow-up prompt (verbatim)
+
+well try to finish it, but do not create new categories or filters, keep that are already exist, so some labels in categories will be unactive, it is okay
+
+### Response and actions (condensed)
+
+Note: the complete response text of the earlier turns was not kept in full, so this entry is a condensed record of the actions. The full transcript is in `ai-logs/raw/`.
+
+- Opened eneba.com with Playwright, opened the Categories drawer, drilled into all 32 submenus, and wrote `docs/eneba-categories.md` (14 top-level entries and their submenus).
+- Checked the store filters against `/api/filters` and the seed data.
+- Added `app/frontend/src/features/categories/` (`menu.ts`, `CategoriesMenu.tsx`, `CategoriesMenu.test.tsx`) and rendered the button in `Header.tsx`.
+- Matched 84 items to existing filters (`product_type`, `platform`, `genre`, `price_min`/`price_max`, `sort`). 131 items have no filter and are greyed out as "not available yet". No new filters were added.
+- Browser check at 1440 and 390 px: keyboard, Escape, Back, backdrop click, no horizontal scroll.
+- Contrast of greyed text is 4.79:1 on the page colour.
+- Ran lint (exit 0), typecheck, 50 tests and build. All pass.
+- Updated `status/frontend.md` with an "Owner request" row.
+
+---
+
+## Task: Tidy up src/features -> frontend-developer
+
+Timestamp: 2026-12-11 (session time not recorded)
+
+### Task prompt (verbatim)
+
+I'd like to tidy up the src/features folder in our React app. It's gotten messy and it's hard to find things.
+
+Give each feature its own folder. Big ones ( for example store feature ) can be split into api, components, hooks, store and utils (only what's needed), and small ones can stay flat. Each feature should have an index.ts, and outside code should only import through it. Features shouldn't import from each other, so shared stuff goes in shared/. Tests and styles stay next to their components.
+
+### Response and actions (condensed)
+
+Note: this entry is a condensed record of the actions. The full transcript is in `ai-logs/raw/`.
+
+- Read the current `src/features/categories` and `src/features/store` trees and every import into and out of them (`Header.tsx`, `StorePage.tsx`, `api.test.ts`, the cross-feature `Chevron` import from categories into store).
+- Kept `categories/` flat (small feature) and added its `index.ts` exporting `CategoriesMenu`.
+- Split `store/` (big feature) into `components/` (UI), `hooks/` (`useStoreParams`), `utils/` (`formatPrice`), with no `api/` or `store/` subfolder since the feature owns no RTK Query endpoints or Redux slice of its own (those stay in `src/api/`, which was out of scope); added `store/index.ts` exporting `FilterSidebar`, `Pagination`, `ProductGrid`, `SortSelect`, `useStoreParams`, `parseStoreParams`.
+- Moved the only cross-feature dependency, the `Chevron` icon, into a new `src/shared/` and pointed all four of its callers at it, so categories no longer reaches into store.
+- Found a naming collision: `src/shared/` (a folder) and the pre-existing `src/shared.ts` (a file, unused app constants re-export) both resolve to the same relative specifier `'../../shared'`, and the file wins module resolution. Folded `src/shared.ts` into `shared/constants.ts` and re-exported it from `shared/index.ts`, since it had no importers yet and leaving the collision in place would have broken the new barrel silently.
+- Updated the three external consumers (`Header.tsx`, `StorePage.tsx`, `api/api.test.ts`) to import each feature only through its `index.ts`.
+- Internal feature files keep importing each other by relative path (not through the feature's own barrel), to avoid circular imports.
+- Ran lint (pass), typecheck (pass, after fixing the Chevron/shared.ts collision), 50 tests (pass), and build (pass). No behaviour or route changes; this is a pure file-layout change.
+- Updated `status/frontend.md` with an "Owner request" row.

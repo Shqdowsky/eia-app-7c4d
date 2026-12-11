@@ -15,6 +15,8 @@ General rules for every task:
 
 Order: T1.1 can start right away. T1.2 needs B1.3–B1.5. T1.3 needs B1.2 and the frontend tasks.
 
+**Phase 1 status: all QA tasks below are skipped by the owner, who checked the phase by hand (D51).** Do not run them unless the owner asks. They stay here as the plan for later, since CI (T1.1) is still missing.
+
 ### T1.1 CI pipeline (this was T0.2, skipped in Phase 0)
 - Covers: all backend and frontend tasks
 - What: `.github/workflows/ci.yml` with two jobs named exactly `backend` and `frontend` (the owner will use these names as required checks; the `e2e` job is added in T1.3). Triggers: pull requests into `development` and `main`, and pushes to `development`.

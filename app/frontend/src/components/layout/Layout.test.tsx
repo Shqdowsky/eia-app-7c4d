@@ -23,6 +23,12 @@ test('the skip link is the first tab stop and points at main', async () => {
 	expect(skip).toHaveAttribute('href', `#${screen.getByRole('main').id}`);
 });
 
+test('the header has no Store link, and the home page still links to the store', () => {
+	renderRoute();
+	expect(screen.queryByRole('link', { name: 'Store' })).not.toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Browse the store' })).toHaveAttribute('href', '/store');
+});
+
 test('an unknown path shows the 404 page, which links home', async () => {
 	renderRoute('/no/such/page');
 	expect(screen.getByRole('heading', { name: 'Highscore! 404' })).toBeInTheDocument();
