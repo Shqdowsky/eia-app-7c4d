@@ -14,7 +14,9 @@ General rules for every task:
 
 ## Phase 3: Search
 
-Contract: `dev.docs/api.md` (`GET /api/search`, `GET /api/search/suggest`) and `api/openapi.yaml` (`searchProducts`, `searchSuggest`). Decisions D68–D71 apply.
+Contract: `dev.docs/api.md` (`GET /api/products` and `GET /api/filters` with `q`, `GET /api/search/suggest`) and `api/openapi.yaml`. Decisions D68–D69 apply.
+
+Changed during the phase (owner decision, D74–D75): the full search list `GET /api/search` was removed. Its matching now lives in `GET /api/products` and `GET /api/filters` (B3.4). Only the suggest endpoint stays in `internal/search`. B3.1 and B3.2 below describe the first version and are kept as history.
 
 Order: B3.1 first, then B3.2.
 

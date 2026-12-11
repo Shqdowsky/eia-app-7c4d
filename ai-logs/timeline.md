@@ -19,3 +19,8 @@ One line per task. Label tasks `Task #N -> agent` so they match the logs.
 | 2026-12-11 | Task #12 | team-lead | Phase 3 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D68–D73 | done |
 | 2026-12-11 | Task #13 | qa-tester | Phase 2 QA, T2.1 product detail integration tests (4 of 4 subtests pass against the dev Postgres, no bugs) | done |
 | 2026-12-11 | Task #14 | team-lead | Phase 2 close: `api.md` verified, handoff note, README, timeline | done (D65 copy open) |
+| 2026-12-11 | Task #15 | backend-developer | Phase 3 backend: B3.1–B3.2, then owner requests B3.3 (shared helpers) and B3.4 (search merged into products and filters, `/api/search` removed) | done |
+| 2026-12-12 | Task #16 | frontend-developer | Phase 3 frontend: F3.1–F3.4, then owner requests (Eneba-style search, search moved into the Store, chips, no-match message) | done |
+| 2026-12-12 | Task #17 | team-lead | Phase 3 review after owner changes: `api/openapi.yaml`, `dev.docs/api.md`, task notes, `DECISIONS.md` D74–D79 (D70 and D71 superseded), README | done (T3.1 pending) |
+| 2026-12-12 | Task #18 | qa-tester | Phase 3 QA, T3.1 search integration tests (6 of 6 subtests pass against the dev Postgres, no product bugs); test-only harness fix in `repository_test.go` (D80) | done |
+| 2026-12-12 | Task #19 | team-lead | Phase 3 close: `api.md` verified, handoff note, README, D80 | done |

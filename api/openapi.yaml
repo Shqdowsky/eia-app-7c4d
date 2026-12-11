@@ -60,7 +60,20 @@ paths:
         are AND. An unknown filter value matches nothing: the list is empty, not an error.
         Products with equal sort keys are ordered by id. A page past the last one returns
         an empty list with the correct total.
+
+        With `q` and no `sort`, results are ordered by relevance: the name starts with `q`,
+        then similarity, then popularity, then id. An explicit `sort` still wins.
       parameters:
+        - name: q
+          in: query
+          description: |
+            Free text. Trimmed; blank counts as absent; longer than 100 characters is a 400.
+            Matches a product when its name starts with q (case-insensitive), or when q is similar
+            to one of its words (trigram word similarity of at least 0.4), so "wtcher" finds
+            "The Witcher 3: Wild Hunt".
+          schema:
+            type: string
+          example: wtcher
         - name: platform
           in: query
           description: Repeat the parameter for several values.
@@ -172,6 +185,15 @@ paths:
         Values and counts are over all listed products (the same ones /api/products can
         return). Counts do not change with the user's current selection.
         Lists are sorted alphabetically by value.
+        With `q`, the counts and the price range cover only the products that match `q`
+        (same matching as /api/products).
+      parameters:
+        - name: q
+          in: query
+          description: Free text, as in /api/products. Blank counts as absent; longer than 100 characters is a 400.
+          schema:
+            type: string
+          example: wtcher
       responses:
         "200":
           description: Filter options.
@@ -179,6 +201,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FilterOptions"
+        "400":
+          description: `q` is longer than 100 characters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/products/{slug}:
     get:
       operationId: getProduct
@@ -203,50 +231,6 @@ paths:
                 $ref: "#/components/schemas/ProductDetail"
         "404":
           description: No product has this slug.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
-  /api/search:
-    get:
-      operationId: searchProducts
-      tags: [search]
-      summary: Search products by name, with typo tolerance
-      description: |
-        Matches a product when its name starts with `q` (case-insensitive), or when `q` is similar to
-        one of its words (trigram word similarity of at least 0.4, so "wtcher" finds "The Witcher 3").
-        Ranked by: name starts with `q`, then similarity, then popularity, then id.
-        Only products with at least one active offer in stock are searched, as in the Store.
-      parameters:
-        - name: q
-          in: query
-          required: true
-          description: The search text. Trimmed; blank, or longer than 100 characters, is a 400.
-          schema:
-            type: string
-          example: wtcher
-        - name: page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: Values above 60 become 60.
-          schema:
-            type: integer
-            minimum: 1
-            default: 24
-      responses:
-        "200":
-          description: The matching products, in ranked order.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductList"
-        "400":
-          description: Missing or blank `q`, `q` too long, or a bad page number.
           content:
             application/json:
               schema:
