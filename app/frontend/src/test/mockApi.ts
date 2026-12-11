@@ -1,5 +1,12 @@
 import { vi } from 'vitest';
-import type { FilterOptions, ProductDetail, ProductList, ProductOffer, ProductSummary } from '../api/catalog';
+import type {
+	FilterOptions,
+	ProductDetail,
+	ProductList,
+	ProductOffer,
+	ProductSummary,
+	SearchSuggestion,
+} from '../api/catalog';
 
 export function product(overrides: Partial<ProductSummary> = {}): ProductSummary {
 	return {
@@ -91,6 +98,38 @@ export function mockApi(
 		}
 		requests.push(url);
 		const result = products(url);
+		return typeof result === 'number' ? json({}, result) : json(result);
+	});
+	return requests;
+}
+
+export function suggestion(overrides: Partial<SearchSuggestion> = {}): SearchSuggestion {
+	return {
+		id: 12,
+		slug: 'the-witcher-3',
+		name: 'The Witcher 3',
+		platform: 'Steam',
+		price_from_cents: 599,
+		currency: 'EUR',
+		...overrides,
+	};
+}
+
+// Stubs fetch for the search endpoints and returns the request URLs, in order.
+export function mockSearch(
+	suggestions: SearchSuggestion[] = [suggestion()],
+	results: (url: URL) => ProductList | number = () => page([product()]),
+) {
+	const requests: URL[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const url = new URL(request.url);
+		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
+		const detail = url.pathname.match(/^\/api\/products\/(.+)$/);
+		if (detail) return json(productDetail({ slug: decodeURIComponent(detail[1]) }));
+		requests.push(url);
+		if (url.pathname === '/api/search/suggest') return json({ items: suggestions });
+		const result = results(url);
 		return typeof result === 'number' ? json({}, result) : json(result);
 	});
 	return requests;

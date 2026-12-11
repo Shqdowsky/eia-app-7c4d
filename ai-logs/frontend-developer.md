@@ -1590,3 +1590,45 @@ Timestamp: 2026-12-11
 Prompt: "Look, moove combined product name + description, Digital key, Instant refunds and Global Can be activated in Lithuania on the same row with product image and field with (best pric,e buy now, add to cart). Look again how it is displayed on official Eneba page and make the same imlementation from data what we have"
 
 Condensed record: `ProductDetails` now returns a fragment (cover cell + info cell); `ProductPage` grid is `lg:grid-cols-[12.5rem_1fr_21.875rem]`; cover is portrait (2:3); description moved above the region/digital key/refund rows; "From €x" line and its test removed. lint, typecheck, 73 tests, build pass; browser-checked at 1280 and 390 px.
+
+---
+
+## Task: Phase 3 frontend (F3.1-F3.4) -> frontend-developer
+
+Timestamp: 2026-12-11
+
+Prompt: "For now handle the tasks for phase 3, backend already done and commited"
+
+Condensed record: moved ProductCard/ProductGrid/Pagination to `src/shared/` (ProductGrid got an optional `empty` prop); added `searchProducts` and `searchSuggest` endpoints; added `features/search` (SearchBar, SuggestionList, useDebounced); mounted SearchBar in Header; added `/search` route and SearchPage; tests for all. lint, typecheck, 90 tests, build pass. Not checked against the live backend: the one running on :8080 predates the search endpoints.
+
+Follow-up (2026-12-11): after the owner restarted the backend, checked search in the browser (wtcher, zzzzq, mobile field); removed the open-on-focus behaviour of the suggestion list. lint, typecheck, 90 tests, build pass.
+
+---
+
+## Task: Search restyled like Eneba (skill replicating-reference-page) -> frontend-developer
+
+Timestamp: 2026-12-11
+
+Prompt: "now use our developed skill and try to implement it correctly, because it do not look as Eneba search"; owner decisions: "1a, 2b, 3 use store page just use user input as filter option".
+
+Condensed record: scanned Eneba header search, dropdown, mobile and results page; wrote gap table; owner chose the options above; rebuilt SearchBar, SuggestionList (ProductSuggestions, RecentSearches), Icons, useRecentSearches; restyled SearchPage; fixed spacing for our 5px unit; added lessons to the skill. lint, typecheck, 92 tests, build pass.
+
+---
+
+## Task: Search results on the Store page (q on /api/products) -> frontend-developer
+
+Timestamp: 2026-12-12
+
+Prompt: "Backend is done, q is in the contract, go ahead"
+
+Condensed record: added `q` to StoreParams, URL parsing/serialization and `getFilters(q)`; Store page chip, Clear all, Relevance sort, no-match message; header search now navigates to `/store?q=`; removed SearchPage, `/search` route and `searchProducts`; tests added (Store with q, params hook). lint, typecheck, 94 tests, build pass; browser-checked on a second dev server (bypass-lock, port 5199, stopped by PID) because the dev server on 5173 served a stale FilterSidebar module.
+
+---
+
+## Task: Filter chips and not-found state (skill replicating-reference-page) -> frontend-developer
+
+Timestamp: 2026-12-12
+
+Prompt: all filters displayed as user input chips on top; scan Eneba's not-found search page ("Sorry, we could not find any match to: ... View popular products") and implement it.
+
+Condensed record: scanned Eneba no-match page and filter chips; every gap-table row had data, so built directly: ActiveFilters, NoMatch, StorePage layout (sidebar hidden for text-only no match). lint, typecheck, 97 tests, build pass; browser-checked at 1280 and 390 px on a temporary dev server on port 5199 (stopped by PID).

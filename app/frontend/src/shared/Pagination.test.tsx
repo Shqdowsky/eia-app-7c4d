@@ -1,8 +1,8 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { mockApi, page, product } from '../../../test/mockApi';
-import { renderRoute } from '../../../test/render';
+import { mockApi, page, product } from '../test/mockApi';
+import { renderRoute } from '../test/render';
 
 const scrollTo = vi.fn();
 

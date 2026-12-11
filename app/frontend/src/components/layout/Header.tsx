@@ -1,14 +1,16 @@
 import { Link } from 'react-router';
 import logo from '../../assets/eneba-logo.svg';
 import { CategoriesMenu } from '../../features/categories';
+import { SearchBar } from '../../features/search';
 
 export default function Header() {
 	return (
-		<header className="border-b border-line">
-			<div className="mx-auto flex h-(--header-height) max-w-page items-center px-4">
+		<header className="relative border-b border-line">
+			<div className="mx-auto flex h-(--header-height) max-w-page items-center gap-4 px-4">
 				<Link to="/">
 					<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
 				</Link>
+				<SearchBar />
 			</div>
 			<nav aria-label="Main" className="bg-black/25">
 				<div className="mx-auto flex h-10 max-w-page items-center gap-6 px-4">

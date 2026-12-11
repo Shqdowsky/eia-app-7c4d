@@ -1,8 +1,8 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import { mockApi, page, product } from '../../../test/mockApi';
-import { renderRoute } from '../../../test/render';
+import { mockApi, page, product } from '../test/mockApi';
+import { renderRoute } from '../test/render';
 
 test('shows skeletons while loading', () => {
 	vi.stubGlobal('fetch', () => new Promise(() => {}));

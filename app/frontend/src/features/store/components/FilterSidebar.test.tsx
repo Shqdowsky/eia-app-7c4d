@@ -102,10 +102,11 @@ test('a price that is not a number is undone', async () => {
 
 test('Clear all removes every filter, keeps the sort and empties the inputs', async () => {
 	const { search } = await renderSidebar('/store?genre=RPG&price_max=900&sort=newest');
-	await userEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+	const sidebar = within(screen.getByRole('complementary', { name: 'Filters' }));
+	await userEvent.click(sidebar.getByRole('button', { name: 'Clear all' }));
 	expect(search()).toBe('?sort=newest');
 	expect(screen.getByRole('textbox', { name: 'To' })).toHaveValue('');
-	expect(screen.queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument();
+	expect(sidebar.queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument();
 });
 
 test('the Filters button counts active filters and opens the panel', async () => {

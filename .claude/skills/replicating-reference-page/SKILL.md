@@ -46,3 +46,10 @@ The product page took four rounds. The first version was built from the shape of
 ## This skill evolves
 
 Add new cases here as they come up: new gaps in the table, a better scan field, a different reference site. Keep `scripts/scan.js` small; its caps (400 nodes, depth 9) are noted in the file.
+
+## Learned from the search bar (2026-12-11)
+
+- `scan.js` walks `<main>` (or `<body>` if there is none), so a header or an open dropdown is outside it. For those, run a small `run-code` script that dumps the subtree around the element (the input's form, the `[role=listbox]` parent) and read boxes from that.
+- Our Tailwind spacing unit is 5px, not 4px (`h-14` is 70px, `px-5` is 20px... check `--spacing` in `tokens.css`). Convert the reference's pixel boxes with that unit, or use arbitrary values such as `h-[3.5625rem]`, and re-measure our boxes with `getBoundingClientRect` after building.
+- On the live site a loaded page may still show a spinner: wait, then screenshot.
+- Dropdowns are a state to scan too: open them (focus, type) before scanning.

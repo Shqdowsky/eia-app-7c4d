@@ -56,3 +56,25 @@ test('a filter or sort change resets the page and omits defaults', () => {
 	act(() => result.current.clearFilters());
 	expect(result.current.search).toBe('');
 });
+
+test('reads the search text, and relevance becomes the default sort', () => {
+	const { result } = renderParams('/store?q=%20witcher%20');
+	expect(result.current.params).toMatchObject({ q: 'witcher', sort: 'relevance' });
+	expect(result.current.activeFilters).toBe(0);
+});
+
+test('with a search text, an explicit popularity sort stays in the URL', () => {
+	const { result } = renderParams('/store?q=witcher');
+	act(() => result.current.update({ sort: 'popularity' }));
+	expect(result.current.search).toBe('?q=witcher&sort=popularity');
+	act(() => result.current.update({ q: '' }));
+	expect(result.current.search).toBe('');
+});
+
+test('clearing filters keeps the text, clearing all drops it', () => {
+	const { result } = renderParams('/store?q=witcher&genre=RPG&sort=newest');
+	act(() => result.current.clearFilters());
+	expect(result.current.search).toBe('?q=witcher&sort=newest');
+	act(() => result.current.clearAll());
+	expect(result.current.search).toBe('');
+});
