@@ -17,6 +17,8 @@ servers:
 tags:
   - name: platform
     description: Technical endpoints (health)
+  - name: catalog
+    description: Store listing and filter values
 paths:
   /healthz:
     get:
@@ -43,8 +45,242 @@ paths:
               example:
                 status: error
                 db: error
+  /api/products:
+    get:
+      operationId: listProducts
+      tags: [catalog]
+      summary: List store products with filters, sorting and pagination
+      description: |
+        Lists products that have at least one active offer in stock. A product's price
+        (price_from_cents) is the cheapest such offer.
+
+        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+        Products with equal sort keys are ordered by id. A page past the last one returns
+        an empty list with the correct total.
+      parameters:
+        - name: platform
+          in: query
+          description: Repeat the parameter for several values.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Steam, Xbox]
+        - name: region
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: genre
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: country
+          in: query
+          description: >-
+            Products that activate in the country (Global everywhere, plus Europe in European
+            countries or United States in the US). Values come from /api/filters.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Germany]
+        - name: product_type
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Game, DLC]
+        - name: os
+          in: query
+          description: Matches products that run on any of the given systems.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Windows, Mac]
+        - name: price_min
+          in: query
+          description: Minimum price_from_cents, inclusive.
+          schema:
+            type: integer
+            minimum: 0
+        - name: price_max
+          in: query
+          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+          schema:
+            type: integer
+            minimum: 0
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [popularity, newest, price_asc, price_desc]
+            default: popularity
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: Values above 60 are reduced to 60.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 60
+            default: 24
+      responses:
+        "200":
+          description: One page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+        "400":
+          description: A parameter is invalid (code invalid_parameter; the message names it).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/filters:
+    get:
+      operationId: getFilters
+      tags: [catalog]
+      summary: Available filter values for the Store sidebar
+      description: |
+        Values and counts are over all listed products (the same ones /api/products can
+        return). Counts do not change with the user's current selection.
+        Lists are sorted alphabetically by value.
+      responses:
+        "200":
+          description: Filter options.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilterOptions"
 components:
   schemas:
+    ProductSummary:
+      type: object
+      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+          example: the-witcher-3-wild-hunt-steam
+        name:
+          type: string
+        platform:
+          type: string
+          description: Empty for products tied to no platform (software, eGift cards, top-ups).
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          description: Empty for products that are not a game or DLC.
+          example: RPG
+        cover_url:
+          type: string
+          nullable: true
+          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+        release_date:
+          type: string
+          format: date
+        price_from_cents:
+          type: integer
+          description: Cheapest active in-stock offer, in cents.
+        currency:
+          type: string
+          example: EUR
+        offers_count:
+          type: integer
+          description: Number of active in-stock offers.
+    ProductList:
+      type: object
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+          description: Number of products matching the filters, across all pages.
+    FilterValue:
+      type: object
+      required: [value, count]
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+    FilterOptions:
+      type: object
+      required: [platforms, regions, genres, countries, product_types, operating_systems, price]
+      properties:
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        countries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        product_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        operating_systems:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        price:
+          type: object
+          required: [min_cents, max_cents, currency]
+          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+          properties:
+            min_cents:
+              type: integer
+            max_cents:
+              type: integer
+            currency:
+              type: string
+              example: EUR
     Health:
       type: object
       required: [status, db]

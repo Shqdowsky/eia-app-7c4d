@@ -13,6 +13,7 @@ Written by the team-lead after each phase discussion. The frontend-developer rea
 ```
 
 - **Unknown API paths:** `/api/<anything unknown>` returns a JSON 404 in the error shape above, never the HTML page. Other unknown GET paths return the SPA `index.html` (the frontend router shows its own 404 page).
+- **Lists:** paginated lists use `page` (from 1) and `page_size`, and return `{ "items": [...], "page", "page_size", "total" }`. `total` counts all matches, not just this page.
 - **Money:** integer cents plus a currency code (for example `price_cents: 1999`, `currency: "EUR"`).
 - **Timestamps:** RFC 3339, UTC.
 - **Auth (Phase 5):** JWT in an httpOnly cookie named `eia_session`. The frontend never reads it.
@@ -30,6 +31,72 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 - Response 503: `{ "status": "error", "db": "error" }` (the database ping failed)
 - Used by: footer status in the layout ("API: ok"), deploy checks
 - Tasks: B0.3, F0.4, T0.1, T0.3
+
+### GET /api/products
+- Phase: 1
+- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+- Auth: public
+- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+- Query (all optional):
+  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+  - `product_type`, `os`: same rules. Product types: `Game`, `DLC`, `Software`, `Game points`, `eGift Cards`, `Gaming eCards`, `Subscription`, `Direct Top-up`. Operating systems: `Windows`, `Mac`, `Linux`. A product can have several operating systems or none (console games, cards, top-ups), and matches if it has any of the chosen ones.
+  - `country`: products that activate in that country: `Global` everywhere, plus `Europe` in European countries or `United States` in the US. Values come from `/api/filters`. Several countries are OR.
+  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+  - An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given.
+- `genre` is `""` for products that are not a game or DLC, and `platform` is `""` for products tied to no platform (software, eGift cards, top-ups).
+  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+- Response 200:
+
+```json
+{
+	"items": [
+		{
+			"id": 12,
+			"slug": "the-witcher-3-wild-hunt-steam",
+			"name": "The Witcher 3: Wild Hunt",
+			"platform": "Steam",
+			"region": "Global",
+			"genre": "RPG",
+			"cover_url": null,
+			"release_date": "2015-05-19",
+			"price_from_cents": 599,
+			"currency": "EUR",
+			"offers_count": 4
+		}
+	],
+	"page": 1,
+	"page_size": 24,
+	"total": 148
+}
+```
+
+- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+- Used by: Store page (`/store`)
+- Tasks: B1.3, B1.4, B1.7, F1.2, F1.4, F1.5, T1.2, T1.3
+
+### GET /api/filters
+- Phase: 1
+- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+- Auth: public
+- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+
+```json
+{
+	"platforms": [{ "value": "Steam", "count": 41 }],
+	"regions": [{ "value": "Global", "count": 90 }],
+	"genres": [{ "value": "RPG", "count": 22 }],
+	"countries": [{ "value": "Germany", "count": 120 }],
+	"product_types": [{ "value": "Game", "count": 144 }],
+	"operating_systems": [{ "value": "Windows", "count": 90 }],
+	"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+}
+```
+
+- Products with an empty `genre` or `platform` are not counted in those lists. A country's count is the number of products that activate there.
+- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+- Used by: filter sidebar in the Store page
+- Tasks: B1.5, B1.7, F1.2, F1.3, T1.2
 
 <!--
 Template for each endpoint:

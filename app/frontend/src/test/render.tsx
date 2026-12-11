@@ -5,9 +5,13 @@ import { routes } from '../router/routes';
 import { makeStore } from '../store/store';
 
 export function renderRoute(path = '/') {
-	return render(
-		<Provider store={makeStore()}>
-			<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
-		</Provider>,
-	);
+	const router = createMemoryRouter(routes, { initialEntries: [path] });
+	return {
+		router,
+		...render(
+			<Provider store={makeStore()}>
+				<RouterProvider router={router} />
+			</Provider>,
+		),
+	};
 }

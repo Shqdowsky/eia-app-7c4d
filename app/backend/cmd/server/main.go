@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger"
@@ -44,6 +45,7 @@ func run() error {
 		return err
 	}
 
-	router := server.NewRouter(log, pool, web.Handler(cfg.WebDir, log))
+	catalogHandler := catalog.NewHandler(catalog.NewService(catalog.NewRepository(pool)), log)
+	router := server.NewRouter(log, pool, catalogHandler, web.Handler(cfg.WebDir, log))
 	return server.Run(ctx, server.NewHTTPServer(cfg.Addr(), router), log)
 }

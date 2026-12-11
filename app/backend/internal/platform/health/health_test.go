@@ -7,7 +7,25 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
+
+type deadlinePinger struct{ left time.Duration }
+
+func (p *deadlinePinger) Ping(ctx context.Context) error {
+	deadline, _ := ctx.Deadline()
+	p.left = time.Until(deadline)
+	return nil
+}
+
+func TestHandlerPingTimeout(t *testing.T) {
+	pinger := &deadlinePinger{}
+	Handler(pinger).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	if pinger.left < 4*time.Second || pinger.left > 5*time.Second {
+		t.Errorf("ping timeout = %v, want 5s", pinger.left)
+	}
+}
 
 type fakePinger struct{ err error }
 

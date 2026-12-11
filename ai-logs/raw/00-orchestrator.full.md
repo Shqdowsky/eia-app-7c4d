@@ -9184,3 +9184,21829 @@ All three are outside the files I was asked to change, and none affects the app.
 
 I haven't reviewed the code with `/ponytail:ponytail-review`. Is the Phase 1 discussion next?
 
+### [2026-12-10T20:11:03.511Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\README.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+Let's discuss Phase 1
+
+### [2026-12-10T20:11:58.659Z] assistant
+
+# Phase 1 discussion: Catalog and Store
+
+**Goal:** the whole seeded catalog can be browsed and filtered on the live site. Filters, sort and page live in the URL.
+
+I haven't written anything yet. These are my proposals.
+
+## Recommendations
+
+| Topic | Recommendation | Why |
+|---|---|---|
+| Tables | Migration `0002` adds `products`, `sellers` and `offers`, with indexes on `offers(product_id)` and `products(platform, region)` | Phase 1 needs nothing else. License keys come in Phase 6, and the trigram index in Phase 3. |
+| "Price" of a product | The cheapest offer that is active and in stock (`price_from_cents`). The price filter and price sort use it. | A product has 3–5 offers, so the card needs one number. |
+| Products with no available offer | Not listed in the Store | Out-of-stock rendering belongs to Phase 2's product page. |
+| Popularity | A seeded `popularity` integer column on `products` | Phase 4 computes best sellers from sales, so this is a recorded shortcut. |
+| Filter values | Stored as display text (`Steam`, `Global`, `RPG`), and `GET /api/filters` returns what exists with counts | One source of truth in the database. The frontend needs no value lists, and `constants.json` stays unchanged. |
+| Filter logic | Several values of the same filter are OR, different filters are AND. Counts are over the whole catalog, not recalculated per selection. | Keeps the query simple. The plain counts are a recorded shortcut. |
+| Query builder | A pure function builds the SQL and arguments. Sort is a whitelist map, never string-built from user input. | Safe against injection and easy to test with tables. |
+| Pagination | `page` and `page_size`, default 24, maximum 60, with `total` in the response | 150 rows don't need keyset pagination. |
+| Bad input | 400 `invalid_parameter` for an unknown sort, a non-numeric value, `page < 1`, or `price_min > price_max` | A clear error is better than silently ignoring input. |
+| Cover images | `cover_url` stays empty. The frontend draws a placeholder tile from the product name. | Publishers' cover art is copyrighted, and we have no assets. |
+| Product cards | Not clickable in Phase 1 | The product page is Phase 2, and I don't want a dead link. Phase 2 makes them links. |
+| Seed | A deterministic generator in `cmd/seed`, about 150 products, 8–10 sellers and 3–5 offers each. It needs `-reset` to wipe existing catalog data. | Stable data makes tests repeatable, and you can reseed Neon safely. |
+
+## API contract (draft)
+
+`GET /api/products?platform=Steam&platform=Xbox&region=Global&genre=RPG&price_min=1000&price_max=5000&sort=price_asc&page=2&page_size=24`
+
+- `sort` is one of `popularity` (default), `newest`, `price_asc` or `price_desc`.
+- Prices are in cents.
+- The response is `{ items: [{ id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count }], page, page_size, total }`.
+
+`GET /api/filters` returns `{ platforms: [{value, count}], regions: [...], genres: [...], price: { min_cents, max_cents, currency } }`.
+
+I'd write both into `openapi.yaml` and `api.md` once you approve.
+
+## Task split
+
+| Task | What |
+|---|---|
+| B1.1 | Migration `0002` and the `catalog` package types |
+| B1.2 | `cmd/seed`, deterministic and with `-reset` |
+| B1.3 | Query builder and repository (filters, sort, pagination) |
+| B1.4 | `GET /api/products`: handler, service, validation |
+| B1.5 | `GET /api/filters` |
+| B1.6 | Route wiring, plus the carry-over from Phase 0: raise the `/healthz` ping timeout to about 5 s |
+| F1.1 | `/store` route, a "Store" link in the header, and URL-state handling |
+| F1.2 | RTK Query endpoints and types for products and filters |
+| F1.3 | Filter sidebar (collapsible on mobile) with checkbox groups and the price range |
+| F1.4 | Product card, grid, and the loading, error and empty states |
+| F1.5 | Sort control and pagination |
+| T1.1 | CI workflow (the skipped T0.2), with `backend` and `frontend` jobs |
+| T1.2 | Integration tests for the API with fixture data: filters, sort, paging, validation errors, plus the `/healthz` test (the old T0.1) |
+| T1.3 | Playwright: apply a filter, the list changes and the URL updates. Adds the `e2e` job to CI. |
+
+**Order:** B1.1 → B1.3 → B1.4 and B1.5 in parallel. F1.1 and F1.2 can start as soon as the contract is written. B1.2 (seed) can run next to B1.3.
+
+I recommend running QA this time. The catalog has real logic, and the CI gap from Phase 0 is still open.
+
+## `.env` variables
+
+None are new. The seed uses your existing `DATABASE_URL`, so use Neon's direct string for it. The integration tests use your existing `TEST_DATABASE_URL`, which must point to a separate disposable database.
+
+## Risks
+1. **Seeding Neon over the network.** About 150 products and 600 offers should go in one transaction. This is fine, but it needs a batch insert.
+2. **Cold Neon after idle.** The first Store request after a pause can be slow. That's the trade-off from D25.
+3. **Slow filter changes on mobile.** The price inputs apply on Enter or blur, not on every keystroke.
+
+## Questions
+1. **Product names.** Should the 150 products use real, well-known game titles as plain text (generated descriptions and placeholder covers), or invented titles? Real titles also let Phase 3's "wtcher finds The Witcher" test make sense, so I recommend real ones.
+2. **Filter lists.** Do these look right? **Platforms:** Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games. **Regions:** Global, Europe, United States. **Genres:** Action, Adventure, RPG, Shooter, Strategy, Simulation, Sports, Racing, Puzzle, Indie.
+3. **Cards.** Not clickable until Phase 2, as proposed?
+4. **QA.** Is the QA scope above (CI, API integration tests, one Playwright test) okay?
+
+Once you answer, I'll write the contract, `api.md` and the three task files.
+
+### [2026-12-10T20:28:53.957Z] user
+
+1. yes go use real games; 2. yes; 3. yes follow the plan; 4. keep tessts simple
+
+### [2026-12-10T20:29:01.737Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status -sb | head -20; git log --oneline -4
+description: Check current branch and uncommitted changes
+```
+
+### [2026-12-10T20:29:04.367Z] tool
+
+**tool_result**
+
+```
+## development...origin/development
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+c38e474 Final changes in phase 0
+6842cfa Feature/phase 0 foundation
+ba030c5 added readme file
+b1ee222 Phase 0 frontend side, foundation
+```
+
+### [2026-12-10T20:29:50.339Z] assistant
+
+**tool_use: Edit**
+
+```
+file_path: c:\Users\user\Desktop\eneba\api\openapi.yaml
+old_text:
+    description: Technical endpoints (health)
+paths:
+new_text:
+    description: Technical endpoints (health)
+  - name: catalog
+    description: Store listing and filter values
+paths:
+```
+
+### [2026-12-10T20:29:50.347Z] tool
+
+**tool_result (error)**
+
+```
+<tool_use_error>InputValidationError: Edit failed due to the following issues:
+The required parameter `old_string` is missing
+The required parameter `new_string` is missing
+An unexpected parameter `old_text` was provided
+An unexpected parameter `new_text` was provided</tool_use_error>
+```
+
+### [2026-12-10T20:29:52.777Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+    description: Technical endpoints (health)
+paths:
+new_string:
+    description: Technical endpoints (health)
+  - name: catalog
+    description: Store listing and filter values
+paths:
+```
+
+### [2026-12-10T20:30:00.958Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+components:
+  schemas:
+    Health:
+new_string:
+  /api/products:
+    get:
+      operationId: listProducts
+      tags: [catalog]
+      summary: List store products with filters, sorting and pagination
+      description: |
+        Lists products that have at least one active offer in stock. A product's price
+        (price_from_cents) is the cheapest such offer.
+
+        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+        Products with equal sort keys are ordered by id. A page past the last one returns
+        an empty list with the correct total.
+      parameters:
+        - name: platform
+          in: query
+          description: Repeat the parameter for several values.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Steam, Xbox]
+        - name: region
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: genre
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: price_min
+          in: query
+          description: Minimum price_from_cents, inclusive.
+          schema:
+            type: integer
+            minimum: 0
+        - name: price_max
+          in: query
+          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+          schema:
+            type: integer
+            minimum: 0
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [popularity, newest, price_asc, price_desc]
+            default: popularity
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: Values above 60 are reduced to 60.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 60
+            default: 24
+      responses:
+        "200":
+          description: One page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+        "400":
+          description: A parameter is invalid (code invalid_parameter; the message names it).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/filters:
+    get:
+      operationId: getFilters
+      tags: [catalog]
+      summary: Available filter values for the Store sidebar
+      description: |
+        Values and counts are over all listed products (the same ones /api/products can
+        return). Counts do not change with the user's current selection.
+        Lists are sorted alphabetically by value.
+      responses:
+        "200":
+          description: Filter options.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilterOptions"
+components:
+  schemas:
+    ProductSummary:
+      type: object
+      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+          example: the-witcher-3-wild-hunt-steam
+        name:
+          type: string
+        platform:
+          type: string
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          example: RPG
+        cover_url:
+          type: string
+          nullable: true
+          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+        release_date:
+          type: string
+          format: date
+        price_from_cents:
+          type: integer
+          description: Cheapest active in-stock offer, in cents.
+        currency:
+          type: string
+          example: EUR
+        offers_count:
+          type: integer
+          description: Number of active in-stock offers.
+    ProductList:
+      type: object
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+          description: Number of products matching the filters, across all pages.
+    FilterValue:
+      type: object
+      required: [value, count]
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+    FilterOptions:
+      type: object
+      required: [platforms, regions, genres, price]
+      properties:
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        price:
+          type: object
+          required: [min_cents, max_cents, currency]
+          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+          properties:
+            min_cents:
+              type: integer
+            max_cents:
+              type: integer
+            currency:
+              type: string
+              example: EUR
+    Health:
+```
+
+### [2026-12-10T20:30:02.031Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string: - **Money:** integer cents
+new_string:
+- **Lists:** paginated lists use `page` (from 1) and `page_size`, and return `{ "items": [...], "page", "page_size", "total" }`. `total` counts all matches, not just this page.
+- **Money:** integer cents
+```
+
+### [2026-12-10T20:30:07.564Z] assistant
+
+**tool_use: Edit**
+
+````
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string:
+- Tasks: B0.3, F0.4, T0.1, T0.3
+
+new_string:
+- Tasks: B0.3, F0.4, T0.1, T0.3
+
+### GET /api/products
+- Phase: 1
+- Status: planned
+- Auth: public
+- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+- Query (all optional):
+  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+- Response 200:
+
+```json
+{
+	"items": [
+		{
+			"id": 12,
+			"slug": "the-witcher-3-wild-hunt-steam",
+			"name": "The Witcher 3: Wild Hunt",
+			"platform": "Steam",
+			"region": "Global",
+			"genre": "RPG",
+			"cover_url": null,
+			"release_date": "2015-05-19",
+			"price_from_cents": 599,
+			"currency": "EUR",
+			"offers_count": 4
+		}
+	],
+	"page": 1,
+	"page_size": 24,
+	"total": 148
+}
+```
+
+- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+- Used by: Store page (`/store`)
+- Tasks: B1.3, B1.4, F1.2, F1.4, F1.5, T1.2, T1.3
+
+### GET /api/filters
+- Phase: 1
+- Status: planned
+- Auth: public
+- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+
+```json
+{
+	"platforms": [{ "value": "Steam", "count": 41 }],
+	"regions": [{ "value": "Global", "count": 90 }],
+	"genres": [{ "value": "RPG", "count": 22 }],
+	"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+}
+```
+
+- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+- Used by: filter sidebar in the Store page
+- Tasks: B1.5, F1.2, F1.3, T1.2
+
+````
+
+### [2026-12-10T20:30:08.493Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:09.398Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:09.595Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:09.661Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:31.704Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md
+content:
+# Backend tasks (backend-developer)
+
+Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `B<phase>.<number>`, for example `B1.1` is task 1 of phase 1. Each task lists what to build, where, and when it is done.
+
+General rules for every task:
+- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
+- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
+- Indent with tabs. Write tests for new code. Run `go vet ./...`, `go build ./...` and `go test -count=1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
+- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+- Never run git commands that change anything. Never print or log secrets.
+
+## Phase 1: Catalog and Store
+
+The contract is in `dev.docs/api.md` and `api/openapi.yaml`. Follow the layout from the plan: package `internal/catalog` with `handler.go`, `service.go`, `repository.go` and tests. Dependencies point one way (handler, service, repository); the service defines the small repository interface it needs.
+
+Order: B1.1 first. Then B1.2 and B1.3 can run next to each other. B1.4 and B1.5 after B1.3. B1.6 last.
+
+### B1.1 Catalog tables
+- What: migration `0002_catalog.sql` in `internal/platform/database/migrations` (goose, with a down section that drops the tables):
+  - `products`: `id` bigserial primary key, `slug` text unique not null, `name` text not null, `description` text not null, `platform` text not null, `region` text not null, `genre` text not null, `cover_url` text null, `release_date` date not null, `popularity` integer not null default 0, `created_at` timestamptz not null default now().
+  - `sellers`: `id` bigserial primary key, `name` text not null, `rating` numeric(2,1) not null with a check between 0 and 5.
+  - `offers`: `id` bigserial primary key, `product_id` references `products` on delete cascade, `seller_id` references `sellers`, `price_cents` integer not null check above 0, `currency` text not null default `EUR`, `stock_count` integer not null check at least 0, `active` boolean not null default true, unique `(product_id, seller_id)`.
+  - Indexes: `offers(product_id)`, `products(platform, region)`, `products(genre)`.
+  - Do not add the trigram index (Phase 3).
+- Where: `internal/platform/database/migrations`.
+- Done when: the migration test in `internal/platform/database` still applies all migrations twice without error, and a test checks that the three tables exist.
+
+### B1.2 Seed command
+- What: `cmd/seed/main.go` (tiny) calling `catalog.Seed(ctx, pool, reset)` in `internal/catalog/seed.go`, with the data in `internal/catalog/seed_data.go`.
+  - Load config like the server does (`DATABASE_URL`, `.env` in development), run the migrations, then seed. Flag `-reset`.
+  - If products already exist and `-reset` is not given: change nothing, print a clear message, exit with code 1. With `-reset`: in one transaction delete offers, products and sellers, then insert fresh data.
+  - **Products:** about 150, named after real, well-known games (names only; descriptions are short generic generated text, not copied from anywhere). Give each a plausible platform for that title (for example Nintendo exclusives on `Nintendo`), a region, a genre and an approximate real release date. Use exactly these values: platforms `Steam`, `Xbox`, `PlayStation`, `Nintendo`, `EA App`, `Epic Games`; regions `Global`, `Europe`, `United States`; genres `Action`, `Adventure`, `RPG`, `Shooter`, `Strategy`, `Simulation`, `Sports`, `Racing`, `Puzzle`, `Indie`. Spread them so every value has several products. `slug` from the name plus the platform (lowercase, hyphens), unique. `cover_url` stays null. `popularity` 0 to 1000.
+  - **Sellers:** 8 to 10 invented names (not real companies), ratings between 3.8 and 5.0.
+  - **Offers:** 3 to 5 per product from different sellers, currency `EUR`. Pick a base price per product between 4.99 and 69.99 EUR and vary each offer by up to 30 percent. About 5 percent of offers are inactive or have stock 0, but every product keeps at least one active in-stock offer.
+  - **Deterministic:** use `math/rand` with a fixed seed, so every run gives the same data.
+  - Insert in batches (pgx `Batch` or `CopyFrom`) inside the transaction, because the owner seeds a remote Neon database.
+  - Print how many products, sellers and offers were created.
+- Where: `cmd/seed`, `internal/catalog/seed.go`, `internal/catalog/seed_data.go`.
+- Done when: a test (integration, uses a fresh `TEST_DATABASE_URL` database) seeds twice with `-reset`-equivalent behavior and gets identical counts, every value of the lists above appears, no two slugs collide, and every product has an available offer.
+
+### B1.3 Query builder and repository
+- What: in `internal/catalog`:
+  - A pure function that turns the validated parameters into SQL text plus arguments (`$1`, `$2`, ...). Never put user input into the SQL text. Sort comes from a fixed map of allowed `ORDER BY` clauses; every sort ends with `id` as the tiebreaker.
+  - It counts only active offers with `stock_count > 0`. A product's `price_from_cents` is the minimum of those and `offers_count` is how many there are; products with none are not returned. `price_min` and `price_max` apply to `price_from_cents`, inclusive. Repeated `platform`, `region` and `genre` values are OR inside one filter and AND between filters.
+  - A repository method returning one page plus the total number of matches. The total must be correct even when the requested page is past the end.
+  - Table-driven unit tests of the builder (no database): no filters, each filter, multiple values, combined filters, price range, each sort, page and page size offsets.
+- Where: `internal/catalog/query.go`, `repository.go` and tests.
+- Done when: the builder tests pass and one integration test runs a real query against the database.
+
+### B1.4 `GET /api/products`
+- What: handler, service and validation, exactly as in `dev.docs/api.md`:
+  - Defaults: `sort=popularity`, `page=1`, `page_size=24`; values above 60 become 60.
+  - 400 `invalid_parameter` (message names the parameter) for an unknown `sort`, a non-integer or negative `price_min`/`price_max`, `page < 1`, `page_size < 1` or a non-integer value, and `price_min > price_max`.
+  - Ignore empty filter values (`platform=`). Trim spaces.
+  - Responses use `httpx.WriteJSON` and `httpx.WriteError`.
+  - Response fields match the contract (`cover_url` is `null` when empty, `release_date` as `YYYY-MM-DD`).
+- Where: `internal/catalog/handler.go`, `service.go` and tests.
+- Done when: table-driven handler tests (with a fake repository) cover the defaults, each 400 case, page-size clamping and the JSON shape.
+
+### B1.5 `GET /api/filters`
+- What: returns platforms, regions and genres with the number of listed products for each (same "listed" rule as B1.3), sorted alphabetically by value, plus `price` with the minimum and maximum `price_from_cents` and the currency. Empty catalog: empty lists and `0`, `0`, `"EUR"`.
+- Where: `internal/catalog` (handler, service, repository) and tests.
+- Done when: handler tests with a fake repository pass, and one integration test checks counts and price bounds on a small fixture.
+
+### B1.6 Wiring and `/healthz` timeout
+- What:
+  - Register the two routes in `internal/platform/server` (the catalog handler is built in `main.go`).
+  - Raise the `/healthz` database ping timeout from 2 s to 5 s (a suspended Neon database can be slow to wake up) and update its test.
+- Where: `internal/platform/server`, `internal/platform/health`, `cmd/server/main.go`.
+- Done when: starting the server against a seeded database serves both endpoints, `/api/unknown` still returns the JSON 404, and all tests pass.
+
+```
+
+### [2026-12-10T20:30:43.933Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+content:
+# Frontend tasks (frontend-developer)
+
+Written by the team-lead after each phase discussion. The frontend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/frontend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `F<phase>.<number>`, for example `F1.1` is task 1 of phase 1. Each task lists what to build, where, which endpoints it uses, and when it is done.
+
+General rules for every task:
+- Work in `app/frontend/` and only in the shared files a task names (none are planned this phase). npm commands run inside `app/frontend/`.
+- React, TypeScript (strict), Tailwind CSS with the design tokens, React Router, Redux Toolkit with RTK Query for server data. No TanStack Query.
+- Indent with tabs. Few comments: only where the logic is confusing. Write tests for new components. Run lint, typecheck, tests and the build, and report the results in `status/frontend.md`.
+- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+- Never run git commands that change anything.
+- Until the backend endpoints exist, mock `fetch` in tests. When the backend is running, check the page against it (`GET /api/products` and `/api/filters`; the owner seeds the database with `go run ./cmd/seed -reset` inside `app/backend`).
+
+## Phase 1: Catalog and Store
+
+Contract: `dev.docs/api.md` (`GET /api/products`, `GET /api/filters`) and `api/openapi.yaml`. Money is in cents; show it formatted as euros with `Intl.NumberFormat`.
+
+Order: F1.1 and F1.2 first, then F1.3, F1.4 and F1.5.
+
+### F1.1 Store route and URL state
+- What:
+  - Route `/store` and a "Store" link in the header. On the home page, replace "The store is not open yet." with a short line and a link to `/store`.
+  - A hook `useStoreParams` that reads and writes the page state in the URL query string with `useSearchParams`, using the same names as the API: `platform`, `region`, `genre` (repeated), `price_min`, `price_max` (cents), `sort`, `page`. Omit defaults from the URL (`sort=popularity`, `page=1`).
+  - Changing any filter or the sort resets `page` to 1. Use the browser history so Back works.
+  - Invalid values in the URL (unknown sort, `page=abc`, negative price) fall back to the defaults instead of breaking the page.
+- Where: `src/pages/StorePage.tsx`, `src/router/routes.tsx`, `src/components/layout/Header.tsx`, `src/pages/HomePage.tsx`, `src/features/store/useStoreParams.ts`.
+- Done when: tests cover reading and writing the URL state, the page reset and the fallbacks; `/store` renders a heading.
+
+### F1.2 API endpoints and types
+- What: add `getProducts` and `getFilters` to the RTK Query `api`. Write the TypeScript types by hand from `api/openapi.yaml` (`ProductSummary`, `ProductList`, `FilterOptions`, `FilterValue`). `getProducts` sends `platform`, `region` and `genre` as repeated parameters and omits empty ones.
+- Where: `src/api/api.ts` (or a new file in `src/api/`).
+- Done when: tests with a mocked `fetch` check the request URL for a few parameter sets, including repeated values.
+
+### F1.3 Filter sidebar
+- What: a `FilterSidebar` with checkbox groups for platform, region and genre (each option shows its count from `/api/filters`), two price inputs in euros (convert to cents for the URL; apply on Enter or blur, not on every keystroke), and a "Clear all" button. On mobile the sidebar is a collapsible panel opened by a "Filters" button that shows the number of active filters. Everything is keyboard accessible with labels and visible focus.
+- Where: `src/features/store/FilterSidebar.tsx`.
+- Done when: component tests cover checking and unchecking a value, the price inputs, "Clear all", and the collapsible panel; it looks right at 390 px and desktop width.
+
+### F1.4 Product card and grid
+- What:
+  - `ProductCard`: a placeholder cover tile drawn from the name (a color derived from the name plus the title's initials; `cover_url` is empty in this phase, but use it when present), the name, platform / region / genre badges, "From €x.xx" and the number of offers. The card is not clickable (the product page comes in Phase 2).
+  - A responsive grid (2 columns on mobile, 3 to 4 on desktop).
+  - Loading state (skeleton cards), error state with a "Try again" button, and an empty state ("No games match these filters") with a "Clear filters" button. Keep showing the previous results while a new page is loading.
+- Where: `src/features/store/ProductCard.tsx`, `ProductGrid.tsx`.
+- Done when: component tests cover the card content and price formatting, the placeholder when `cover_url` is null, and the three states.
+
+### F1.5 Sort and pagination
+- What:
+  - A sort select with `Popularity`, `Newest`, `Price: low to high` and `Price: high to low`.
+  - Pagination: previous and next buttons plus a window of page numbers, the current page marked, and a "N games" count from `total`. Changing the page updates the URL and scrolls to the top.
+  - If the URL has a page past the last page (empty list but `total` above 0), go to the last page.
+- Where: `src/features/store/SortSelect.tsx`, `Pagination.tsx`, `StorePage.tsx`.
+- Done when: component tests cover sort changes, page buttons (disabled at the ends) and the past-the-end redirect. With the backend running, the whole seeded catalog can be browsed and filtered.
+
+```
+
+### [2026-12-10T20:30:54.134Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+content:
+# Tester tasks (qa-tester)
+
+Written by the team-lead after each phase discussion. The qa-tester reads this file, `dev.docs/api.md` and the other agents' status files, and reports progress in `status/tester.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `T<phase>.<number>`, for example `T1.1` is task 1 of phase 1. Each task lists what to test, which backend (`B`) and frontend (`F`) tasks it covers, and when it is done.
+
+General rules for every task:
+- Work in `app/testing/` and only in the shared files a task names. You may add `*_test.go` files in `app/backend/` and edit CI files when a task says so. Never change application code; report bugs with the task ID and owning agent.
+- **Keep the tests simple.** A few clear tests that check the important behavior, table-driven where it fits, small helpers, no clever abstractions. Do not test things that are already covered by the backend's own unit tests.
+- Indent with tabs. YAML files (CI) use spaces because YAML does not allow tabs. Few comments.
+- Tests must be deterministic: no fixed sleeps, wait on conditions.
+- Never copy cookie, storage or secret values into reports or logs.
+
+## Phase 1: Catalog and Store
+
+Order: T1.1 can start right away. T1.2 needs B1.3–B1.5. T1.3 needs B1.2 and the frontend tasks.
+
+### T1.1 CI pipeline (this was T0.2, skipped in Phase 0)
+- Covers: all backend and frontend tasks
+- What: `.github/workflows/ci.yml` with two jobs named exactly `backend` and `frontend` (the owner will use these names as required checks; the `e2e` job is added in T1.3). Triggers: pull requests into `development` and `main`, and pushes to `development`.
+  - `backend`: set up Go from `app/backend/go.mod`; a Postgres 16 service; `TEST_DATABASE_URL` set to it; `go vet ./...` and `go test -count=1 ./...` in `app/backend`.
+  - `frontend`: Node 22; `npm ci`, lint, typecheck, test and build in `app/frontend`.
+  - Pin actions to a major version tag. Do not print secrets; use only throwaway values for the CI database.
+- Done when: the file is complete and reviewed. You cannot run GitHub Actions; say so and list anything you are unsure about. The first push shows whether it works.
+
+### T1.2 API integration tests
+- Covers: B1.3, B1.4, B1.5, B1.6 (and the old T0.1 health test)
+- What: Go tests in `app/backend/internal/catalog` (and one in `internal/platform/health`) against a real database from `TEST_DATABASE_URL` (skip with a clear message if unset). Insert a small fixture of about 10 products with offers inside the test (do not use the full seed) and call the real router with `httptest`:
+  - `GET /api/products`: no filters; each filter alone; several values of one filter (OR); filters combined (AND); price range is inclusive; each of the four sorts, including the tiebreak by id; page 1, a partial last page, and a page past the end (empty `items`, correct `total`); a product whose only offers are inactive or have stock 0 is not listed, and such offers do not change `price_from_cents` or `offers_count`.
+  - Invalid input returns 400 with `error.code` `invalid_parameter`: unknown `sort`, `page=0`, `price_min` above `price_max`, a non-numeric price.
+  - `GET /api/filters`: counts per value and the price bounds match the fixture.
+  - `/healthz`: 200 `{"status":"ok","db":"ok"}` with a working database, and 503 `{"status":"error","db":"error"}` after the pool is closed.
+- Done when: the tests pass locally and in CI.
+
+### T1.3 Playwright setup and Store test
+- Covers: B1.2, B1.6, F1.1–F1.5
+- What:
+  - `app/testing/` with its own `package.json` (npm), `@playwright/test`, and `playwright.config.ts`: base URL from `BASE_URL` (default `http://localhost:8080`), Chromium only, no web server started by the config, trace on first retry. A short `app/testing/README.md` explains how to run it (seed the database, build the frontend, start the backend, run the tests).
+  - `store.spec.ts`, three tests:
+    1. The Store page shows product cards and the pagination, and the footer shows "API: ok".
+    2. Choose a platform filter: the number of games changes, every visible card shows that platform, and the URL contains `platform=<value>`.
+    3. Reload the page with that URL: the filter is still checked and the same results show.
+  - Add the `e2e` job to `ci.yml` (needs `backend` and `frontend`): start a Postgres service, build the frontend, run `go run ./cmd/seed -reset`, start the server with `WEB_DIR` pointing at the build, install the Playwright browser, run the tests, and upload the Playwright report only when the tests fail.
+- Done when: the three tests pass against a locally running app (seeded database, backend serving the built frontend), and CI runs the same command.
+
+```
+
+### [2026-12-10T20:30:54.239Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-backend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:54.525Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:30:54.601Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:31:03.116Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string:
+To be fixed in the Phase 7 accessibility pass. |
+
+new_string:
+To be fixed in the Phase 7 accessibility pass. |
+| D36 | 1 | `products.popularity` is a seeded integer column | A shortcut. Phase 4 computes best sellers from sales; until then the Store's "popularity" sort needs some number. |
+| D37 | 1 | A product's price is its cheapest active in-stock offer (`price_from_cents`); products with no such offer are not listed in the Store | One number per card, and the price filter and sort use it. Out-of-stock display belongs to the Phase 2 product page. |
+| D38 | 1 | Platform, region and genre are stored as display text (`Steam`, `Global`, `RPG`); `GET /api/filters` returns the values that exist, with counts | One source of truth in the database, so the frontend needs no value lists. |
+| D39 | 1 | Several values of one filter are OR, different filters are AND. Filter counts cover the whole catalog and do not change with the current selection | A shortcut: faceted counts would need one query per filter group. |
+| D40 | 1 | The seed uses real game titles as names only; descriptions, sellers, prices, stock and popularity are generated. `cover_url` stays empty and the frontend draws a placeholder tile. The seed is deterministic and needs `-reset` to replace existing data | Names are plain facts and make the Phase 3 typo test realistic. Publishers' cover art is copyrighted. Fixed data makes tests repeatable. |
+| D41 | 1 | One currency (`EUR`) in the data and the API for now | A shortcut: the schema keeps a `currency` column, so more currencies can be added later. |
+| D42 | 1 | The Store URL carries the API's own parameter names, with prices in cents (`price_min=1000`) | Simplest mapping between URL, state and request. Euros are shown only in the inputs. |
+| D43 | 1 | Product cards are not clickable until Phase 2 | There is no product page yet; no dead links. |
+| D44 | 1 | Offset pagination (`page`, `page_size`, maximum 60) with a separate total count | About 150 products; keyset pagination is not needed. |
+| D45 | 1 | The catalog tables add `unique (product_id, seller_id)` on offers and an index on `products(genre)` | One offer per seller per product, and the genre filter is used on every Store request. |
+| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+
+```
+
+### [2026-12-10T20:31:08.284Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+content:
+# eia-app-7c4d: Phase 1, Catalog and Store
+
+Branch `feature/phase-1-catalog-store`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+
+Phase 1 adds the product catalog and the Store page. Phase 0 (foundation) is already merged.
+
+**Goal:** the whole seeded catalog can be browsed and filtered on the live site, with the filters, sort and page kept in the URL.
+
+## What will be built
+
+- **Catalog data:** tables for products, sellers and offers, and a seed command that creates about 150 products named after real games (generated descriptions, sellers, prices and stock; no cover art).
+- **API:** `GET /api/products` (filters for platform, region, genre and price range; sort by popularity, newest or price; pagination) and `GET /api/filters` (the values that exist, with counts). Details in [dev.docs/api.md](dev.docs/api.md).
+- **Store page** (`/store`): filter sidebar, sort control, product grid with placeholder covers, pagination. Filter state lives in the URL.
+- **Carried over from Phase 0:** CI pipeline, the `/healthz` integration test, and a longer database ping timeout for the Neon free tier.
+
+## Tasks
+
+Task details are in `dev.docs/`. Results are reported in `status/`.
+
+### Backend ([task-backend.md](dev.docs/task-backend.md))
+
+| Task | What | Status |
+|---|---|---|
+| B1.1 | Catalog tables (migration `0002`) | todo |
+| B1.2 | Seed command, about 150 products | todo |
+| B1.3 | Query builder and repository | todo |
+| B1.4 | `GET /api/products` | todo |
+| B1.5 | `GET /api/filters` | todo |
+| B1.6 | Route wiring and a 5 s `/healthz` ping timeout | todo |
+
+### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+
+| Task | What | Status |
+|---|---|---|
+| F1.1 | Store route, header link, URL state | todo |
+| F1.2 | RTK Query endpoints and types | todo |
+| F1.3 | Filter sidebar | todo |
+| F1.4 | Product card and grid with loading, error and empty states | todo |
+| F1.5 | Sort and pagination | todo |
+
+### Tester ([task-tester.md](dev.docs/task-tester.md))
+
+| Task | What | Status |
+|---|---|---|
+| T1.1 | CI pipeline (`backend` and `frontend` jobs) | todo |
+| T1.2 | API integration tests and the `/healthz` test | todo |
+| T1.3 | Playwright setup, three Store tests, `e2e` CI job | todo |
+
+```
+
+### [2026-12-10T20:31:08.399Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\DECISIONS.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:31:09.435Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:31:17.025Z] assistant
+
+I wrote the Phase 1 documents, per your four answers. I haven't run or built anything.
+
+**Written or changed**
+- **`api/openapi.yaml`:** added `GET /api/products` (filters, sort, pagination, the 400 error) and `GET /api/filters`, plus the schemas for them.
+- **`dev.docs/api.md`:**
+  - Both endpoints are marked `planned`, with full parameter rules, example JSON and the task IDs that build and test them.
+  - It also gains a convention line for paginated lists.
+- **Task files** (`task-backend.md`, `task-frontend.md`, `task-tester.md`): I replaced the Phase 0 sections with Phase 1 tasks. The history is in git, the Phase 0 README, and the Phase 0 handoff note (`docs/phase-notes/phase-0-foundation.md`).
+- **`DECISIONS.md`:** D36–D46.
+- **`README.md`:** the Phase 1 version, with the task tables. You asked for one per phase branch.
+
+**Your answers, applied**
+1. **Real game titles** are used as names only (B1.2), with generated descriptions and placeholder covers.
+2. **Filter lists** are exactly the platforms, regions and genres you approved, written into the seed task.
+3. **Cards** are not clickable until Phase 2 (F1.4, D43).
+4. **Tests stay simple.** The tester file says so. It has three tasks: CI, one API integration test file, and three Playwright tests.
+
+**Tasks and order**
+- **Backend:** B1.1–B1.6. B1.2 and B1.3 can run side by side after B1.1.
+- **Frontend:** F1.1–F1.5. F1.1 and F1.2 can start now, with mocked `fetch`.
+- **QA:** T1.1 (CI, the skipped T0.2) can start right away. T1.2 follows B1.3–B1.5, and T1.3 follows B1.2 and the frontend.
+- **Phase 0 leftovers:** the 5 s `/healthz` timeout is in B1.6, the health test is in T1.2, and CI is T1.1.
+
+**For you**
+- **Branch.** You're on `development` with no uncommitted changes except the logs. Create `feature/phase-1-catalog-store` before running the agents so these files go on that branch.
+- **`.env`.** No new variables. The seed uses your existing `DATABASE_URL` (direct Neon string). The tests use `TEST_DATABASE_URL`.
+- **After the backend is done**, seed Neon once yourself:
+  ```
+  cd app/backend
+  go run ./cmd/seed -reset
+  ```
+- **Required checks.** Add `backend` and `frontend` in GitHub after the first CI run.
+
+I haven't read the seed's real-title list. B1.2 asks the agent to pick plausible platforms and approximate release dates, so I'll check a sample when it reports. Tell me when the agents finish and I'll review their status files.
+
+## Transcript d337a211-8056-47f9-9230-7e691f9520ac.jsonl
+
+### [2026-12-10T20:37:07.582Z] user
+
+We finished work on phase 0 and moved to phase 1. Read your tasks in dev.docs and start develop them
+
+### [2026-12-10T20:37:09.562Z] assistant
+
+**tool_use: Skill**
+
+```
+skill: superpowers:using-superpowers
+```
+
+### [2026-12-10T20:37:09.593Z] tool
+
+**tool_result**
+
+```
+Launching skill: superpowers:using-superpowers
+```
+
+### [2026-12-10T20:37:12.368Z] assistant
+
+**tool_use: Glob**
+
+```
+pattern: {PROJECT_PLAN.md,CLAUDE.md,dev.docs/**,status/**,app/backend/**,app/shared/**,ai-logs/*.md,api/*}
+```
+
+### [2026-12-10T20:37:12.560Z] tool
+
+**tool_result**
+
+```
+PROJECT_PLAN.md
+ai-logs\README.md
+ai-logs\backend-developer.md
+ai-logs\frontend-developer.md
+ai-logs\qa-tester.md
+app\backend\cmd\server\main.go
+app\backend\go.mod
+app\backend\go.sum
+app\backend\internal\platform\config\config.go
+app\backend\internal\platform\config\config_test.go
+app\backend\internal\platform\constants\constants.go
+app\backend\internal\platform\constants\constants_test.go
+app\backend\internal\platform\database\database.go
+app\backend\internal\platform\database\database_test.go
+app\backend\internal\platform\database\migrations\0001_init.sql
+app\backend\internal\platform\health\health.go
+app\backend\internal\platform\health\health_test.go
+app\backend\internal\platform\httpx\httpx.go
+app\backend\internal\platform\httpx\httpx_test.go
+app\backend\internal\platform\logger\logger.go
+app\backend\internal\platform\logger\logger_test.go
+app\backend\internal\platform\server\server.go
+app\backend\internal\platform\server\server_test.go
+app\backend\internal\platform\web\web.go
+app\backend\internal\platform\web\web_test.go
+app\shared\README.md
+app\shared\constants.json
+app\shared\styles\tokens.css
+status\backend.md
+status\frontend.md
+status\tester.md
+ai-logs\timeline.md
+api\openapi.yaml
+dev.docs\api.md
+dev.docs\task-backend.md
+dev.docs\task-frontend.md
+dev.docs\task-tester.md
+ai-logs\00-orchestrator.md
+```
+
+### [2026-12-10T20:37:13.944Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\PROJECT_PLAN.md
+```
+
+### [2026-12-10T20:37:13.993Z] tool
+
+**tool_result**
+
+````
+1	# Eneba Marketplace — Project Plan
+2	
+3	Internship assignment: a marketplace web app in Eneba's style. This plan is the working brief for the team-lead agent and its sub-agents (`backend-developer`, `frontend-developer`, `qa-tester`).
+4	
+5	---
+6	
+7	## 1. Goals and principles
+8	
+9	- Deliver every part required by the assignment: **Store, Homepage, Search, Product page, Checkout, Authentication, Eneba styling**.
+10	- **Depth over breadth.** Go deepest on checkout (safe key delivery + live cart sync), search (typo tolerance) and styling. Keep the rest simple but complete.
+11	- **Every phase is a vertical slice:** backend + frontend + tests, deployed and demoable at the end of the phase.
+12	- **Everything must be explainable.** The owner is a developer with a JS/TS/React background who recently learned Go. Prefer simple, idiomatic, readable Go. No clever abstractions. Add short comments where Go differs from what a JS developer would expect.
+13	- **Shortcuts are allowed but must be recorded** in `DECISIONS.md` with a one-to-two line justification.
+14	- **No real money, no scraped assets.** Seed data and images are generated or placeholders. Do not copy Eneba's images, logos or text.
+15	- **Agents never touch git or GitHub.** The owner does all branching, commits, pushes, PRs, merges and tags manually (see §4).
+16	
+17	## 2. Tech stack
+18	
+19	| Layer | Choice |
+20	|---|---|
+21	| Frontend | React + Vite + TypeScript, Tailwind CSS, React Router |
+22	| Frontend state | Redux Toolkit with **RTK Query** for all server data (tag-based invalidation). Plain slices only for client-only UI state. Do not add TanStack Query. |
+23	| Backend | Go, `chi` router, `pgx`, plain SQL (optionally `sqlc`), `goose` migrations, `golang-jwt/jwt/v5`, WebSocket via `coder/websocket` or `gorilla/websocket` |
+24	| Database | PostgreSQL (`pg_trgm` extension for search) |
+25	| Auth | Email + password (bcrypt); **JWT** (HS256) carried in an httpOnly cookie |
+26	| Payments | Fully simulated behind a `PaymentProvider` interface |
+27	| Testing | Go `testing` (table-driven + DB integration tests), Vitest/RTL for components, Playwright for end-to-end |
+28	| Hosting | Single Heroku app (container stack) + Heroku Postgres |
+29	
+30	## 3. Architecture
+31	
+32	**Modular monolith, REST API, one Postgres database, one deployable.**
+33	
+34	- The Go server serves the **REST API under `/api/*`**, the **WebSocket at `/ws`**, and the **built React app** as static files (with fallback to `index.html` for client-side routes).
+35	- Single origin means no CORS, first-party cookies in every browser, and a simple WebSocket handshake.
+36	- Locally, the Vite dev server proxies `/api` and `/ws` to the Go server, so the two sides are developed separately.
+37	- **Homepage blocks** are independent backend modules with their own endpoints and tables. The frontend renders only what they return; each block loads, fails and renders empty on its own. Nothing is hardcoded in the frontend. In the write-up, justify this as "service boundaries inside a monolith; trivially splittable later".
+38	
+39	### Go project layout
+40	
+41	The layout follows the community-standard Go project layout (`cmd`, `internal`, `api`, `web`, `build`, `test`, `docs`, `scripts`).
+42	
+43	Rules:
+44	
+45	- **`/cmd/<app>`:** one directory per executable, named after the executable. `main.go` stays tiny: load config, wire dependencies, start the server. No business logic.
+46	- **`/internal`:** all application code lives here, so the Go compiler enforces that nothing outside the module can import it. Nothing in this project is meant to be reused by other projects, so **there is no `/pkg`** (record this in `DECISIONS.md`).
+47	- **One package per domain** under `/internal` (`catalog`, `search`, `home`, `auth`, `cart`, `orders`, `payment`, `realtime`). Each contains `handler.go` (HTTP), `service.go` (business rules), `repository.go` (SQL) and `*_test.go`. Dependencies point one way: handler → service → repository. Domain packages do not import each other's handlers or repositories; they talk through small interfaces defined where they are used.
+48	- **`/internal/platform`:** shared technical plumbing (config, database connection and migrations, HTTP helpers, logger). No business rules.
+49	- **`/api`:** the OpenAPI spec (`openapi.yaml`) is the API contract and the single source of truth for backend and frontend. Optionally generate TypeScript types from it.
+50	- **`/web`:** the React application (the layout's slot for SPAs).
+51	- **`/test`:** end-to-end tests (Playwright) and test data.
+52	- **`/build/package`:** the Dockerfile. `heroku.yml` must stay in the repository root and point at it.
+53	- **`/docs`:** design notes and per-phase notes. **`/scripts`:** helper scripts (build, seed, log export).
+54	- **Do not create:** `/src`, `/vendor` (the module proxy is enough), `/pkg`.
+55	
+56	### Live cart sync (WebSocket)
+57	
+58	- Pattern: **push a tiny invalidation event, refetch the truth from Postgres.** The socket never carries cart data.
+59	- Event shape: `{ "type": "cart.invalidated" }` (later also `orders.invalidated`).
+60	- Triggers: cart changed in another tab or device, offer price/stock changed, checkout completed.
+61	- Go side: in-process hub (`internal/realtime`) mapping `userID → connections`; services call `hub.Notify(userID, event)` after a successful DB commit. The WebSocket handshake authenticates with the same JWT cookie. Ping every ~25 s (Heroku closes idle connections at 55 s).
+62	- Frontend: one socket opened after login, reconnect with backoff, and on every (re)connect call `api.util.invalidateTags([...])` because events may have been missed.
+63	- Scaling note for the write-up: with more than one instance, use Postgres `LISTEN/NOTIFY` or Redis pub/sub.
+64	
+65	## 4. Repository, branches and git workflow
+66	
+67	Single monorepo:
+68	
+69	```
+70	/
+71	├── api/
+72	│   └── openapi.yaml          # API contract (source of truth)
+73	├── build/
+74	│   └── package/Dockerfile
+75	├── cmd/
+76	│   ├── server/main.go        # small main: config, wiring, start
+77	│   └── seed/main.go          # seed data loader
+78	├── docs/
+79	│   ├── design-notes.md       # Eneba design tokens and component notes
+80	│   └── phase-notes/          # one handoff note per phase (see below)
+81	├── internal/
+82	│   ├── platform/             # config, database (+ embedded migrations), httpx, logger
+83	│   ├── auth/
+84	│   ├── catalog/
+85	│   ├── search/
+86	│   ├── home/
+87	│   ├── cart/
+88	│   ├── orders/
+89	│   ├── payment/
+90	│   └── realtime/             # WebSocket hub
+91	├── scripts/
+92	├── test/
+93	│   └── e2e/                  # Playwright
+94	├── web/                      # React + TS app
+95	├── ai-logs/                  # full agent conversation logs (see §6)
+96	├── .env.example
+97	├── DECISIONS.md
+98	├── PROJECT_PLAN.md
+99	├── README.md
+100	├── go.mod
+101	└── heroku.yml
+102	```
+103	
+104	Branches (managed by the owner):
+105	
+106	```
+107	main           ← final release only
+108	development    ← integration branch, deployed to Heroku
+109	feature/phase-N-<name>   ← one branch per phase
+110	```
+111	
+112	**Who does what with git:**
+113	
+114	- **The owner does everything:** creating and switching branches, commits, pushes, PRs, merges, tags and the Heroku deploy settings.
+115	- **Agents must not run any git command that changes anything** (`add`, `commit`, `push`, `checkout`, `switch`, `branch`, `merge`, `rebase`, `reset`, `stash`, `tag`, and the `gh` CLI). Read-only commands (`git status`, `git diff`, `git log`) are fine. Agents never create branches or PRs.
+116	- Before each phase, the owner switches to that phase's `feature/phase-N-<name>` branch. Agents assume they are already on it and just edit files.
+117	- At the end of each phase the **team-lead writes `docs/phase-notes/phase-N-<name>.md`**: what changed, acceptance criteria status, test results, a suggested commit message (or messages) and a draft PR description. The owner copies from it when committing. The owner writes the actual commit messages, so no commit-message convention is imposed on the agents.
+118	
+119	Flow:
+120	
+121	- Each phase branch starts from the latest `development`.
+122	- When a phase's acceptance criteria and tests pass, the owner opens a PR into `development` and merges it with a merge commit (`--no-ff`), then tags the result `phase-N-<name>`.
+123	- `development` is protected with a required CI check, and auto-deployed to Heroku (wait for CI) from the first phase onward, so deployment problems surface early.
+124	- `main` receives **only the final merge** once all phases are done. Then tag `v1.0` and point Heroku auto-deploy at `main`.
+125	- Agents working in the same phase share one working tree. They stay in their own areas (backend: `cmd/`, `internal/`; frontend: `web/`; QA: `test/`, `*_test.go`). Shared files (`api/openapi.yaml`, migrations) have one owner per phase. If two agents would edit the same file, run them one after another instead of in parallel.
+126	- `.env` is git-ignored; `.env.example` is committed. Secrets (including `JWT_SECRET`) are never printed, logged or committed.
+127	
+128	## 5. Agent roles and phase workflow
+129	
+130	| Agent | Responsibility |
+131	|---|---|
+132	| **team-lead** (orchestrator) | Reads this plan, writes the phase brief and API contract, delegates, reviews, writes the phase handoff note, updates `DECISIONS.md` and `timeline.md` |
+133	| **backend-developer** | Go code, migrations, seed data, API handlers, backend tests |
+134	| **frontend-developer** | React/TS UI, RTK Query endpoints, styling, component tests |
+135	| **qa-tester** | Integration and Playwright tests, bug reports back to the owning agent (does not silently fix) |
+136	
+137	Per-phase loop:
+138	
+139	1. Team-lead writes the phase brief: goal, API contract (added to `api/openapi.yaml`), acceptance criteria.
+140	2. Backend and frontend build against the contract (the frontend may mock the API until the backend is ready).
+141	3. QA writes and runs tests, and reports failures.
+142	4. Fix and re-test until the acceptance criteria are met.
+143	5. Team-lead updates `DECISIONS.md` and `ai-logs/timeline.md`, writes the phase handoff note, and tells the owner the phase is ready for commit, PR and merge.
+144	
+145	## 6. AI usage logging (required deliverable)
+146	
+147	The full conversations (prompts and responses) must be submitted.
+148	
+149	```
+150	ai-logs/
+151	├── README.md                  # how logs were produced; which agent did what
+152	├── 00-planning-claude-chat.md # planning chat (exported manually)
+153	├── 00-orchestrator.md         # main session
+154	├── backend-developer.md
+155	├── frontend-developer.md
+156	├── qa-tester.md
+157	├── timeline.md                # one line per task: time, agent, task, outcome
+158	└── raw/                       # raw session transcripts converted to markdown at the end
+159	```
+160	
+161	- Each agent definition (`.claude/agents/*.md`) must contain the rule: *at the end of every task, append the full task prompt received and the complete response and actions, verbatim and timestamped, to `ai-logs/<agent-name>.md`. Do not summarise.*
+162	- Add a hook (e.g. on subagent stop) that appends to the log automatically, so logging does not depend on the agent remembering.
+163	- Label tasks consistently (`Task #12 → backend-developer`) so the timeline and logs cross-reference.
+164	- Before the owner pushes, check logs for secrets (API keys, DB URLs, JWT secret).
+165	
+166	## 7. Data model (initial)
+167	
+168	- `users` (id, email unique, password_hash, created_at)
+169	- `sellers` (id, name, rating)
+170	- `products` (id, slug unique, name, description, platform, region, genre, cover_url, release_date, created_at)
+171	- `offers` (id, product_id, seller_id, price_cents, currency, stock_count, active)
+172	- `license_keys` (id, offer_id, key_value, status [available | reserved | sold], order_item_id nullable, sold_at)
+173	- `carts` (id, user_id unique) and `cart_items` (id, cart_id, offer_id, quantity)
+174	- `orders` (id, user_id, total_cents, status, payment_ref, created_at)
+175	- `order_items` (id, order_id, offer_id, price_cents, license_key_id)
+176	- `banners` (id, title, subtitle, image_url, link_url, position, active)
+177	- Indexes: GIN trigram index on `products.name`; indexes on `offers(product_id)`, `products(platform, region)`, `license_keys(offer_id, status)`.
+178	- Migrations live in `internal/platform/database/migrations` and are embedded into the binary (`go:embed`).
+179	
+180	## 8. Phases and features
+181	
+182	### Phase 0 — Foundation (`feature/phase-0-foundation`)
+183	
+184	- **Backend:** Go module and the layout from §3/§4; small `cmd/server/main.go`; chi router, env config, Postgres connection, goose migrations (embedded), `/healthz`, JSON and error helpers, structured logging, static file serving with SPA fallback.
+185	- **Frontend:** `web/` with Vite + React + TS + Tailwind, router, RTK Query base API, layout shell (header, footer).
+186	- **Contract:** initial `api/openapi.yaml` (health endpoint), optionally TypeScript types generated from it.
+187	- **Shared:** Eneba design tokens (colors, typography, spacing, component notes) extracted via Playwright from eneba.com into `web/src/styles/tokens.css` and `docs/design-notes.md` (if the site cannot be reached, the owner supplies the information manually). `build/package/Dockerfile`, root `heroku.yml`, `.env.example`.
+188	- **Owner-only (not agents):** create `development`, branch protection, Heroku app + Postgres, auto-deploy from `development`.
+189	- **QA:** CI pipeline (Go tests, frontend lint + build, Playwright smoke test).
+190	- **Done when:** the live URL shows the app shell and the frontend successfully calls the live `/healthz`.
+191	
+192	### Phase 1 — Catalog and Store (`feature/phase-1-catalog-store`)
+193	
+194	- **Backend:** `catalog` package; migrations and `cmd/seed` for products, sellers and offers (~150 generated products, 3–5 offers each); `GET /api/products` with filters (platform, region, price range, genre), sorting (price, popularity, newest) and pagination; `GET /api/filters` for available filter values.
+195	- **Frontend:** Store page with filter sidebar, sort control, product grid, pagination; filter state kept in the URL query string.
+196	- **QA:** table-driven tests for the filter/sort query builder; Playwright: apply a filter → list changes → URL updates.
+197	- **Done when:** the whole seeded catalog can be browsed and filtered on the live site.
+198	
+199	### Phase 2 — Product page with offers (`feature/phase-2-product-page`)
+200	
+201	- **Backend:** `GET /api/products/{slug}` with details and offers sorted by price (seller name, rating, stock).
+202	- **Frontend:** product page with cover, description, platform/region badges, offers comparison list, and "add to cart" buttons (inert until Phase 6).
+203	- **QA:** unknown product → 404, offer ordering, out-of-stock rendering.
+204	- **Done when:** any product opens from the Store and sellers can be compared.
+205	
+206	### Phase 3 — Search (`feature/phase-3-search`)
+207	
+208	- **Backend:** `search` package; `pg_trgm` extension + GIN index; `GET /api/search?q=` ranked (prefix match first, then trigram similarity); `GET /api/search/suggest?q=` for autocomplete.
+209	- **Frontend:** header search bar on every page with debounced suggestions dropdown and keyboard navigation; search results page; Store name search reuses the same endpoint.
+210	- **QA:** typo cases (e.g. "wtcher" finds "The Witcher"), partial names, empty results; Playwright: type → pick suggestion → land on product.
+211	- **Done when:** a typo in the header search still finds the right product.
+212	
+213	### Phase 4 — Homepage blocks (`feature/phase-4-homepage`)
+214	
+215	- **Backend:** `home` package with independent modules and endpoints: `/api/home/banners`, `/api/home/best-sellers` (computed from sales, seeded fake sales plus fallback), `/api/home/deals` (discounted offers), optionally `/api/home/new-releases`.
+216	- **Frontend:** homepage composed of independent blocks, each fetching its own data with its own loading, error and empty states; nothing hardcoded.
+217	- **QA:** endpoint shape tests; Playwright: make one block's endpoint fail and verify the rest of the page still renders.
+218	- **Done when:** the landing page is built entirely from API data.
+219	
+220	### Phase 5 — Authentication with JWT (`feature/phase-5-auth`)
+221	
+222	- **Backend (`auth` package):**
+223	  - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`.
+224	  - Passwords hashed with bcrypt; generic "invalid credentials" error (no user enumeration).
+225	  - On login, issue a **JWT** (HS256, library `golang-jwt/jwt/v5`) with claims `sub` (user id), `iat`, `exp` (24 h). Signed with `JWT_SECRET` from the environment (at least 32 random bytes, never committed).
+226	  - The token is delivered in an **httpOnly, `Secure`, `SameSite=Lax` cookie**. Why a cookie and not an `Authorization` header in JS: the app is single-origin, JavaScript cannot read the token (XSS-resistant), and browsers cannot set custom headers on a WebSocket handshake.
+227	  - Auth middleware: reads the cookie, **pins the signing algorithm to HS256** (rejects `none` and any other algorithm), verifies signature and expiry, puts the user id in the request context. The same validation protects `/ws`.
+228	  - Logout clears the cookie. Known limitation: a stateless JWT cannot be revoked before it expires (record in `DECISIONS.md`; optional extension: short-lived access token plus rotating refresh token stored hashed in the DB).
+229	  - CSRF defence: `SameSite=Lax`, JSON-only state-changing endpoints, and an `Origin` header check on state-changing requests.
+230	  - Rate limiting on register and login.
+231	- **Frontend:** login and register forms with validation and error messages; auth state via RTK Query (`/api/me`); header state (signed in/out); protected routes redirecting to login and returning to the original page. The frontend never touches the token.
+232	- **QA:** duplicate email, wrong password, missing cookie → 401, **expired token → 401, tampered signature → 401, `alg: none` token → 401**; Playwright: register → login → protected-route redirect flow → logout.
+233	- **Done when:** `/checkout` and `/orders` are inaccessible while signed out, and the JWT edge cases above are covered by tests.
+234	
+235	### Phase 6 — Cart, checkout, key delivery, live sync (`feature/phase-6-cart-checkout`) — the deep phase
+236	
+237	- **Backend:**
+238	  - `cart` package: cart endpoints (get, add, update quantity, remove).
+239	  - `payment` package: `PaymentProvider` interface with a simulated implementation (including a "failing test card" case).
+240	  - `orders` package: `POST /api/checkout` runs one transaction that reserves keys with `SELECT … FOR UPDATE SKIP LOCKED`, runs the payment, marks keys sold and writes the order; rolls back and releases keys on payment failure. `GET /api/orders` and `GET /api/orders/{id}` return delivered keys.
+241	  - `realtime` package: WebSocket hub, `/ws` endpoint (JWT-cookie-authenticated, origin-checked, ping/pong), `cart.invalidated` / `orders.invalidated` events emitted after commits.
+242	- **Frontend:** cart drawer/page; checkout page with simulated payment form; success page revealing keys (copy buttons); order history; socket middleware that invalidates RTK Query tags on events and on every reconnect.
+243	- **QA:**
+244	  - Concurrent purchases of the last key never double-sell.
+245	  - Failed payment rolls back and releases keys.
+246	  - Out-of-stock at checkout shows a clean error.
+247	  - Two browser contexts: a change in one updates the other without reload.
+248	  - Reconnect triggers a refetch.
+249	  - Full Playwright journey: search → product → cart → pay → key shown → visible in order history.
+250	- **Done when:** a signed-in user can buy a game end to end, and see the key later in order history.
+251	
+252	### Phase 7 — Styling pass, hardening, delivery (`feature/phase-7-polish-delivery`)
+253	
+254	- **Frontend:** compare every page against eneba.com using Playwright screenshots; fix spacing, typography, hover/focus states and the mobile layout.
+255	- **Backend:** validation sweep, DB index check, structured error responses, rate limits reviewed.
+256	- **QA:** full regression run; basic accessibility checks (keyboard navigation, contrast, labels).
+257	- **Agent deliverables:** README (what it is, architecture diagram, how to run locally, seeded test account, known limitations), complete `DECISIONS.md`, complete `ai-logs/` including `raw/` transcripts, a final secrets check, the phase handoff note.
+258	- **Owner-only delivery checklist:**
+259	  - Production check of the full user journey on the live URL.
+260	  - Merge `development` → `main`, tag `v1.0`, point Heroku auto-deploy at `main`.
+261	  - Make sure README notes that `main` holds the final release and work happened on `development` and phase branches.
+262	  - Send the GitHub link, the public URL and the AI logs.
+263	- **Done when:** all deliverables in §10 are ready and the owner can explain every part of the code.
+264	
+265	## 9. Decisions to record in `DECISIONS.md` (starter list)
+266	
+267	- Go instead of PHP; why REST instead of GraphQL.
+268	- Standard Go project layout; `internal` only, no `pkg`.
+269	- Modular monolith with independent homepage modules instead of real microservices.
+270	- Single origin (Go serves the SPA) to avoid cross-site cookie and CORS problems.
+271	- JWT (HS256) in an httpOnly cookie instead of server-side sessions or localStorage tokens; 24 h expiry, no refresh or revocation (and what the extension would be).
+272	- RTK Query for server state; the socket sends invalidation events only.
+273	- Simulated payments behind an interface.
+274	- Heroku (paid) instead of a free-tier host: no cold starts; the same container also runs on free hosts. Note this against the assignment's "free-tier" wording.
+275	- Seed/generated data and placeholder images instead of real catalog data.
+276	- Git and GitHub handled manually by the owner; agents write handoff notes instead.
+277	- Any scope that was cut and why.
+278	
+279	## 10. Deliverables (no evaluation without these)
+280	
+281	1. GitHub link(s) to the project.
+282	2. Public URL of the deployed app.
+283	3. Full agent chat history (prompts and responses) as markdown files in `ai-logs/` (plus the planning chat).
+284	
+285	## 11. Risks and mitigations
+286	
+287	- **Deployment surprises:** deploy from the first phase; `development` auto-deploys.
+288	- **Go learning curve:** keep code simple; write tests; the owner reviews each phase before committing.
+289	- **JWT mistakes:** pin the algorithm, enforce expiry, keep the secret in env only, and cover tampered/expired/`none` tokens with tests.
+290	- **Heroku WebSocket idle timeout:** ping every ~25 s plus refetch on reconnect.
+291	- **Agent logs incomplete:** logging rule in agent definitions, a hook, and the raw transcript export as backup.
+292	- **Agents touching git:** explicit rule in each agent definition (and optionally a hook that blocks mutating git commands).
+293	- **Eneba site unreachable by Playwright:** the owner provides screenshots and style notes manually.
+294	- **Time pressure:** if scope must be cut, trim in this order: homepage extras (keep banners, best sellers, deals), genre filter, mobile polish, order detail page, then live cart sync (falls back to refetch on focus). Never cut: deployment, the checkout transaction, the logs.
+295
+````
+
+### [2026-12-10T20:37:14.303Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\dev.docs\task-backend.md
+```
+
+### [2026-12-10T20:37:14.330Z] tool
+
+**tool_result**
+
+```
+1	# Backend tasks (backend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `B<phase>.<number>`, for example `B1.1` is task 1 of phase 1. Each task lists what to build, where, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
+9	- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
+10	- Indent with tabs. Write tests for new code. Run `go vet ./...`, `go build ./...` and `go test -count=1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
+11	- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+12	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+13	- Never run git commands that change anything. Never print or log secrets.
+14	
+15	## Phase 1: Catalog and Store
+16	
+17	The contract is in `dev.docs/api.md` and `api/openapi.yaml`. Follow the layout from the plan: package `internal/catalog` with `handler.go`, `service.go`, `repository.go` and tests. Dependencies point one way (handler, service, repository); the service defines the small repository interface it needs.
+18	
+19	Order: B1.1 first. Then B1.2 and B1.3 can run next to each other. B1.4 and B1.5 after B1.3. B1.6 last.
+20	
+21	### B1.1 Catalog tables
+22	- What: migration `0002_catalog.sql` in `internal/platform/database/migrations` (goose, with a down section that drops the tables):
+23	  - `products`: `id` bigserial primary key, `slug` text unique not null, `name` text not null, `description` text not null, `platform` text not null, `region` text not null, `genre` text not null, `cover_url` text null, `release_date` date not null, `popularity` integer not null default 0, `created_at` timestamptz not null default now().
+24	  - `sellers`: `id` bigserial primary key, `name` text not null, `rating` numeric(2,1) not null with a check between 0 and 5.
+25	  - `offers`: `id` bigserial primary key, `product_id` references `products` on delete cascade, `seller_id` references `sellers`, `price_cents` integer not null check above 0, `currency` text not null default `EUR`, `stock_count` integer not null check at least 0, `active` boolean not null default true, unique `(product_id, seller_id)`.
+26	  - Indexes: `offers(product_id)`, `products(platform, region)`, `products(genre)`.
+27	  - Do not add the trigram index (Phase 3).
+28	- Where: `internal/platform/database/migrations`.
+29	- Done when: the migration test in `internal/platform/database` still applies all migrations twice without error, and a test checks that the three tables exist.
+30	
+31	### B1.2 Seed command
+32	- What: `cmd/seed/main.go` (tiny) calling `catalog.Seed(ctx, pool, reset)` in `internal/catalog/seed.go`, with the data in `internal/catalog/seed_data.go`.
+33	  - Load config like the server does (`DATABASE_URL`, `.env` in development), run the migrations, then seed. Flag `-reset`.
+34	  - If products already exist and `-reset` is not given: change nothing, print a clear message, exit with code 1. With `-reset`: in one transaction delete offers, products and sellers, then insert fresh data.
+35	  - **Products:** about 150, named after real, well-known games (names only; descriptions are short generic generated text, not copied from anywhere). Give each a plausible platform for that title (for example Nintendo exclusives on `Nintendo`), a region, a genre and an approximate real release date. Use exactly these values: platforms `Steam`, `Xbox`, `PlayStation`, `Nintendo`, `EA App`, `Epic Games`; regions `Global`, `Europe`, `United States`; genres `Action`, `Adventure`, `RPG`, `Shooter`, `Strategy`, `Simulation`, `Sports`, `Racing`, `Puzzle`, `Indie`. Spread them so every value has several products. `slug` from the name plus the platform (lowercase, hyphens), unique. `cover_url` stays null. `popularity` 0 to 1000.
+36	  - **Sellers:** 8 to 10 invented names (not real companies), ratings between 3.8 and 5.0.
+37	  - **Offers:** 3 to 5 per product from different sellers, currency `EUR`. Pick a base price per product between 4.99 and 69.99 EUR and vary each offer by up to 30 percent. About 5 percent of offers are inactive or have stock 0, but every product keeps at least one active in-stock offer.
+38	  - **Deterministic:** use `math/rand` with a fixed seed, so every run gives the same data.
+39	  - Insert in batches (pgx `Batch` or `CopyFrom`) inside the transaction, because the owner seeds a remote Neon database.
+40	  - Print how many products, sellers and offers were created.
+41	- Where: `cmd/seed`, `internal/catalog/seed.go`, `internal/catalog/seed_data.go`.
+42	- Done when: a test (integration, uses a fresh `TEST_DATABASE_URL` database) seeds twice with `-reset`-equivalent behavior and gets identical counts, every value of the lists above appears, no two slugs collide, and every product has an available offer.
+43	
+44	### B1.3 Query builder and repository
+45	- What: in `internal/catalog`:
+46	  - A pure function that turns the validated parameters into SQL text plus arguments (`$1`, `$2`, ...). Never put user input into the SQL text. Sort comes from a fixed map of allowed `ORDER BY` clauses; every sort ends with `id` as the tiebreaker.
+47	  - It counts only active offers with `stock_count > 0`. A product's `price_from_cents` is the minimum of those and `offers_count` is how many there are; products with none are not returned. `price_min` and `price_max` apply to `price_from_cents`, inclusive. Repeated `platform`, `region` and `genre` values are OR inside one filter and AND between filters.
+48	  - A repository method returning one page plus the total number of matches. The total must be correct even when the requested page is past the end.
+49	  - Table-driven unit tests of the builder (no database): no filters, each filter, multiple values, combined filters, price range, each sort, page and page size offsets.
+50	- Where: `internal/catalog/query.go`, `repository.go` and tests.
+51	- Done when: the builder tests pass and one integration test runs a real query against the database.
+52	
+53	### B1.4 `GET /api/products`
+54	- What: handler, service and validation, exactly as in `dev.docs/api.md`:
+55	  - Defaults: `sort=popularity`, `page=1`, `page_size=24`; values above 60 become 60.
+56	  - 400 `invalid_parameter` (message names the parameter) for an unknown `sort`, a non-integer or negative `price_min`/`price_max`, `page < 1`, `page_size < 1` or a non-integer value, and `price_min > price_max`.
+57	  - Ignore empty filter values (`platform=`). Trim spaces.
+58	  - Responses use `httpx.WriteJSON` and `httpx.WriteError`.
+59	  - Response fields match the contract (`cover_url` is `null` when empty, `release_date` as `YYYY-MM-DD`).
+60	- Where: `internal/catalog/handler.go`, `service.go` and tests.
+61	- Done when: table-driven handler tests (with a fake repository) cover the defaults, each 400 case, page-size clamping and the JSON shape.
+62	
+63	### B1.5 `GET /api/filters`
+64	- What: returns platforms, regions and genres with the number of listed products for each (same "listed" rule as B1.3), sorted alphabetically by value, plus `price` with the minimum and maximum `price_from_cents` and the currency. Empty catalog: empty lists and `0`, `0`, `"EUR"`.
+65	- Where: `internal/catalog` (handler, service, repository) and tests.
+66	- Done when: handler tests with a fake repository pass, and one integration test checks counts and price bounds on a small fixture.
+67	
+68	### B1.6 Wiring and `/healthz` timeout
+69	- What:
+70	  - Register the two routes in `internal/platform/server` (the catalog handler is built in `main.go`).
+71	  - Raise the `/healthz` database ping timeout from 2 s to 5 s (a suspended Neon database can be slow to wake up) and update its test.
+72	- Where: `internal/platform/server`, `internal/platform/health`, `cmd/server/main.go`.
+73	- Done when: starting the server against a seeded database serves both endpoints, `/api/unknown` still returns the JSON 404, and all tests pass.
+74
+```
+
+### [2026-12-10T20:37:14.655Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+```
+
+### [2026-12-10T20:37:14.686Z] tool
+
+**tool_result**
+
+````
+1	# API overview
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this to know which endpoints exist and where to fetch data from. The formal contract is `api/openapi.yaml`; this file is the readable summary and must match it. If they differ, `api/openapi.yaml` wins and the team-lead fixes this file.
+4	
+5	## Conventions
+6	
+7	- **Paths:** domain endpoints live under `/api`. `/healthz` and `/ws` are at the root. In development the Vite dev server proxies `/api`, `/ws` and `/healthz` to the Go server (default `http://localhost:8080`). In production one Go server serves everything on one origin, so there is no CORS.
+8	- **Format:** JSON, UTF-8.
+9	- **Errors:** every error response has this shape. `code` is stable, snake_case and meant for code; `message` is meant for people.
+10	
+11	```json
+12	{ "error": { "code": "not_found", "message": "resource not found" } }
+13	```
+14	
+15	- **Unknown API paths:** `/api/<anything unknown>` returns a JSON 404 in the error shape above, never the HTML page. Other unknown GET paths return the SPA `index.html` (the frontend router shows its own 404 page).
+16	- **Lists:** paginated lists use `page` (from 1) and `page_size`, and return `{ "items": [...], "page", "page_size", "total" }`. `total` counts all matches, not just this page.
+17	- **Money:** integer cents plus a currency code (for example `price_cents: 1999`, `currency: "EUR"`).
+18	- **Timestamps:** RFC 3339, UTC.
+19	- **Auth (Phase 5):** JWT in an httpOnly cookie named `eia_session`. The frontend never reads it.
+20	- **Shared constants:** values both sides must agree on (event names, cookie name) live in `app/shared/constants.json`.
+21	
+22	## Endpoints
+23	
+24	Status values: `planned` (agreed, not built), `built` (backend done), `verified` (tested by QA).
+25	
+26	### GET /healthz
+27	- Phase: 0
+28	- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+29	- Auth: public
+30	- Response 200: `{ "status": "ok", "db": "ok" }`
+31	- Response 503: `{ "status": "error", "db": "error" }` (the database ping failed)
+32	- Used by: footer status in the layout ("API: ok"), deploy checks
+33	- Tasks: B0.3, F0.4, T0.1, T0.3
+34	
+35	### GET /api/products
+36	- Phase: 1
+37	- Status: planned
+38	- Auth: public
+39	- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+40	- Query (all optional):
+41	  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+42	  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+43	  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+44	  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+45	- Response 200:
+46	
+47	```json
+48	{
+49		"items": [
+50			{
+51				"id": 12,
+52				"slug": "the-witcher-3-wild-hunt-steam",
+53				"name": "The Witcher 3: Wild Hunt",
+54				"platform": "Steam",
+55				"region": "Global",
+56				"genre": "RPG",
+57				"cover_url": null,
+58				"release_date": "2015-05-19",
+59				"price_from_cents": 599,
+60				"currency": "EUR",
+61				"offers_count": 4
+62			}
+63		],
+64		"page": 1,
+65		"page_size": 24,
+66		"total": 148
+67	}
+68	```
+69	
+70	- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+71	- Used by: Store page (`/store`)
+72	- Tasks: B1.3, B1.4, F1.2, F1.4, F1.5, T1.2, T1.3
+73	
+74	### GET /api/filters
+75	- Phase: 1
+76	- Status: planned
+77	- Auth: public
+78	- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+79	
+80	```json
+81	{
+82		"platforms": [{ "value": "Steam", "count": 41 }],
+83		"regions": [{ "value": "Global", "count": 90 }],
+84		"genres": [{ "value": "RPG", "count": 22 }],
+85		"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+86	}
+87	```
+88	
+89	- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+90	- Used by: filter sidebar in the Store page
+91	- Tasks: B1.5, F1.2, F1.3, T1.2
+92	
+93	<!--
+94	Template for each endpoint:
+95	
+96	### GET /api/example
+97	- Phase: N
+98	- Status: planned
+99	- Auth: public | signed-in
+100	- Query: `name` (type, required/optional), ...
+101	- Response 200: `{ "field": "type" }`
+102	- Errors: 400, 404, ...
+103	- Used by: page or component that fetches it
+104	- Tasks: B1.2, F1.3
+105	-->
+106
+````
+
+### [2026-12-10T20:37:15.011Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+```
+
+### [2026-12-10T20:37:15.040Z] tool
+
+**tool_result**
+
+```
+1	openapi: 3.0.3
+2	info:
+3	  title: eia-app-7c4d API
+4	  version: 0.1.0
+5	  description: |
+6	    API contract between backend and frontend. This file is the source of truth;
+7	    dev.docs/api.md is the readable summary.
+8	
+9	    Conventions
+10	    - Domain endpoints live under /api. /healthz and /ws are at the root.
+11	    - JSON, UTF-8. Money is an integer number of cents plus a currency code.
+12	    - Timestamps are RFC 3339 in UTC.
+13	    - Every error response uses the ApiError shape.
+14	    - An unknown /api/* path returns a JSON 404 (ApiError), never index.html.
+15	servers:
+16	  - url: /
+17	tags:
+18	  - name: platform
+19	    description: Technical endpoints (health)
+20	  - name: catalog
+21	    description: Store listing and filter values
+22	paths:
+23	  /healthz:
+24	    get:
+25	      operationId: getHealth
+26	      tags: [platform]
+27	      summary: Liveness and database check
+28	      description: Pings the database. Used by the frontend footer and by deploy checks.
+29	      responses:
+30	        "200":
+31	          description: The server and the database are healthy.
+32	          content:
+33	            application/json:
+34	              schema:
+35	                $ref: "#/components/schemas/Health"
+36	              example:
+37	                status: ok
+38	                db: ok
+39	        "503":
+40	          description: The server is running but the database ping failed.
+41	          content:
+42	            application/json:
+43	              schema:
+44	                $ref: "#/components/schemas/Health"
+45	              example:
+46	                status: error
+47	                db: error
+48	  /api/products:
+49	    get:
+50	      operationId: listProducts
+51	      tags: [catalog]
+52	      summary: List store products with filters, sorting and pagination
+53	      description: |
+54	        Lists products that have at least one active offer in stock. A product's price
+55	        (price_from_cents) is the cheapest such offer.
+56	
+57	        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+58	        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+59	        Products with equal sort keys are ordered by id. A page past the last one returns
+60	        an empty list with the correct total.
+61	      parameters:
+62	        - name: platform
+63	          in: query
+64	          description: Repeat the parameter for several values.
+65	          schema:
+66	            type: array
+67	            items:
+68	              type: string
+69	          style: form
+70	          explode: true
+71	          example: [Steam, Xbox]
+72	        - name: region
+73	          in: query
+74	          schema:
+75	            type: array
+76	            items:
+77	              type: string
+78	          style: form
+79	          explode: true
+80	        - name: genre
+81	          in: query
+82	          schema:
+83	            type: array
+84	            items:
+85	              type: string
+86	          style: form
+87	          explode: true
+88	        - name: price_min
+89	          in: query
+90	          description: Minimum price_from_cents, inclusive.
+91	          schema:
+92	            type: integer
+93	            minimum: 0
+94	        - name: price_max
+95	          in: query
+96	          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+97	          schema:
+98	            type: integer
+99	            minimum: 0
+100	        - name: sort
+101	          in: query
+102	          schema:
+103	            type: string
+104	            enum: [popularity, newest, price_asc, price_desc]
+105	            default: popularity
+106	        - name: page
+107	          in: query
+108	          schema:
+109	            type: integer
+110	            minimum: 1
+111	            default: 1
+112	        - name: page_size
+113	          in: query
+114	          description: Values above 60 are reduced to 60.
+115	          schema:
+116	            type: integer
+117	            minimum: 1
+118	            maximum: 60
+119	            default: 24
+120	      responses:
+121	        "200":
+122	          description: One page of products.
+123	          content:
+124	            application/json:
+125	              schema:
+126	                $ref: "#/components/schemas/ProductList"
+127	        "400":
+128	          description: A parameter is invalid (code invalid_parameter; the message names it).
+129	          content:
+130	            application/json:
+131	              schema:
+132	                $ref: "#/components/schemas/ApiError"
+133	  /api/filters:
+134	    get:
+135	      operationId: getFilters
+136	      tags: [catalog]
+137	      summary: Available filter values for the Store sidebar
+138	      description: |
+139	        Values and counts are over all listed products (the same ones /api/products can
+140	        return). Counts do not change with the user's current selection.
+141	        Lists are sorted alphabetically by value.
+142	      responses:
+143	        "200":
+144	          description: Filter options.
+145	          content:
+146	            application/json:
+147	              schema:
+148	                $ref: "#/components/schemas/FilterOptions"
+149	components:
+150	  schemas:
+151	    ProductSummary:
+152	      type: object
+153	      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+154	      properties:
+155	        id:
+156	          type: integer
+157	          format: int64
+158	        slug:
+159	          type: string
+160	          example: the-witcher-3-wild-hunt-steam
+161	        name:
+162	          type: string
+163	        platform:
+164	          type: string
+165	          example: Steam
+166	        region:
+167	          type: string
+168	          example: Global
+169	        genre:
+170	          type: string
+171	          example: RPG
+172	        cover_url:
+173	          type: string
+174	          nullable: true
+175	          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+176	        release_date:
+177	          type: string
+178	          format: date
+179	        price_from_cents:
+180	          type: integer
+181	          description: Cheapest active in-stock offer, in cents.
+182	        currency:
+183	          type: string
+184	          example: EUR
+185	        offers_count:
+186	          type: integer
+187	          description: Number of active in-stock offers.
+188	    ProductList:
+189	      type: object
+190	      required: [items, page, page_size, total]
+191	      properties:
+192	        items:
+193	          type: array
+194	          items:
+195	            $ref: "#/components/schemas/ProductSummary"
+196	        page:
+197	          type: integer
+198	        page_size:
+199	          type: integer
+200	        total:
+201	          type: integer
+202	          description: Number of products matching the filters, across all pages.
+203	    FilterValue:
+204	      type: object
+205	      required: [value, count]
+206	      properties:
+207	        value:
+208	          type: string
+209	        count:
+210	          type: integer
+211	    FilterOptions:
+212	      type: object
+213	      required: [platforms, regions, genres, price]
+214	      properties:
+215	        platforms:
+216	          type: array
+217	          items:
+218	            $ref: "#/components/schemas/FilterValue"
+219	        regions:
+220	          type: array
+221	          items:
+222	            $ref: "#/components/schemas/FilterValue"
+223	        genres:
+224	          type: array
+225	          items:
+226	            $ref: "#/components/schemas/FilterValue"
+227	        price:
+228	          type: object
+229	          required: [min_cents, max_cents, currency]
+230	          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+231	          properties:
+232	            min_cents:
+233	              type: integer
+234	            max_cents:
+235	              type: integer
+236	            currency:
+237	              type: string
+238	              example: EUR
+239	    Health:
+240	      type: object
+241	      required: [status, db]
+242	      properties:
+243	        status:
+244	          type: string
+245	          enum: [ok, error]
+246	        db:
+247	          type: string
+248	          enum: [ok, error]
+249	    ApiError:
+250	      type: object
+251	      required: [error]
+252	      properties:
+253	        error:
+254	          type: object
+255	          required: [code, message]
+256	          properties:
+257	            code:
+258	              type: string
+259	              description: Stable machine-readable code in snake_case, for example not_found.
+260	              example: not_found
+261	            message:
+262	              type: string
+263	              description: Human-readable message. Never contains secrets or internal details.
+264	              example: resource not found
+265
+```
+
+### [2026-12-10T20:37:15.373Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\status\backend.md
+```
+
+### [2026-12-10T20:37:15.416Z] tool
+
+**tool_result**
+
+```
+1	# Backend status
+2	
+3	Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+10	| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+11	| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+12	| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+13	| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+14	| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+15	
+16	Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+17
+```
+
+### [2026-12-10T20:37:16.115Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status --short && git diff DECISIONS.md dev.docs/task-backend.md | head -300; ls ai-logs; wc -l ai-logs/backend-developer.md; tail -40 ai-logs/backend-developer.md; cat app/shared/README.md app/shared/constants.json
+```
+
+### [2026-12-10T20:37:18.999Z] tool
+
+**tool_result**
+
+````
+M DECISIONS.md
+ M README.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+diff --git a/DECISIONS.md b/DECISIONS.md
+index 11fbce7..fd48d91 100644
+--- a/DECISIONS.md
++++ b/DECISIONS.md
+@@ -39,3 +39,14 @@ Every decision, shortcut and cut scope, with a short reason. Written by the team
+ | D33 | 0 | `.env.example` is not committed; the owner keeps a real git-ignored `.env`. New variables are listed in each phase discussion | The owner prefers one real file. The Dockerfile and `heroku.yml` need no example file. |
+ | D34 | 0 | A missing `/assets/*` file returns a JSON 404 instead of `index.html`; paths with `..` or a backslash return 404; non-GET/HEAD requests to static paths return 405 | Stops a broken asset link from silently serving HTML as JavaScript or CSS. |
+ | D35 | 0 | Known limit: the `fg-muted` color on the `surface` color is 3.7:1, below 4.5:1 for small text | Use `fg-secondary` on `surface`. To be fixed in the Phase 7 accessibility pass. |
++| D36 | 1 | `products.popularity` is a seeded integer column | A shortcut. Phase 4 computes best sellers from sales; until then the Store's "popularity" sort needs some number. |
++| D37 | 1 | A product's price is its cheapest active in-stock offer (`price_from_cents`); products with no such offer are not listed in the Store | One number per card, and the price filter and sort use it. Out-of-stock display belongs to the Phase 2 product page. |
++| D38 | 1 | Platform, region and genre are stored as display text (`Steam`, `Global`, `RPG`); `GET /api/filters` returns the values that exist, with counts | One source of truth in the database, so the frontend needs no value lists. |
++| D39 | 1 | Several values of one filter are OR, different filters are AND. Filter counts cover the whole catalog and do not change with the current selection | A shortcut: faceted counts would need one query per filter group. |
++| D40 | 1 | The seed uses real game titles as names only; descriptions, sellers, prices, stock and popularity are generated. `cover_url` stays empty and the frontend draws a placeholder tile. The seed is deterministic and needs `-reset` to replace existing data | Names are plain facts and make the Phase 3 typo test realistic. Publishers' cover art is copyrighted. Fixed data makes tests repeatable. |
++| D41 | 1 | One currency (`EUR`) in the data and the API for now | A shortcut: the schema keeps a `currency` column, so more currencies can be added later. |
++| D42 | 1 | The Store URL carries the API's own parameter names, with prices in cents (`price_min=1000`) | Simplest mapping between URL, state and request. Euros are shown only in the inputs. |
++| D43 | 1 | Product cards are not clickable until Phase 2 | There is no product page yet; no dead links. |
++| D44 | 1 | Offset pagination (`page`, `page_size`, maximum 60) with a separate total count | About 150 products; keyset pagination is not needed. |
++| D45 | 1 | The catalog tables add `unique (product_id, seller_id)` on offers and an index on `products(genre)` | One offer per seller per product, and the genre filter is used on every Store request. |
++| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+diff --git a/dev.docs/task-backend.md b/dev.docs/task-backend.md
+index 8349502..d5eb353 100644
+--- a/dev.docs/task-backend.md
++++ b/dev.docs/task-backend.md
+@@ -1,93 +1,73 @@
+ # Backend tasks (backend-developer)
+ 
+-Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file.
++Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+ 
+ Task IDs: `B<phase>.<number>`, for example `B1.1` is task 1 of phase 1. Each task lists what to build, where, and when it is done.
+ 
+ General rules for every task:
+-- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`, Go 1.27) and only in the shared files a task names.
+-- Simple, idiomatic, readable Go. Short comments where Go differs from JS (error returns, pointers, interfaces, `defer`, `context`, goroutines).
+-- Indent with tabs. Write tests for new code. Run `go vet ./...`, `go build ./...` and `go test ./...` inside `app/backend/` and report the results in `status/backend.md`.
++- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
++- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
++- Indent with tabs. Write tests for new code. Run `go vet ./...`, `go build ./...` and `go test -count=1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
++- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+ - Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+ - Never run git commands that change anything. Never print or log secrets.
+ 
+-## Phase 0: Foundation
++## Phase 1: Catalog and Store
+ 
+-Order: B0.1 → B0.2 → B0.3 → B0.4. B0.5 can run any time after B0.1. B0.6 comes last, after the frontend tasks F0.1 and F0.4 are done.
++The contract is in `dev.docs/api.md` and `api/openapi.yaml`. Follow the layout from the plan: package `internal/catalog` with `handler.go`, `service.go`, `repository.go` and tests. Dependencies point one way (handler, service, repository); the service defines the small repository interface it needs.
+ 
+-### B0.1 Go module, skeleton, config, logger
+-- What:
+-  - Create the module in `app/backend/` (`go.mod` with the module path above).
+-  - `cmd/server/main.go` stays tiny: load config, build the logger, wire dependencies, start the server. No business logic.
+-  - `internal/platform/config`: a `Config` struct loaded from environment variables:
+-
+-    | Variable | Default | Notes |
+-    |---|---|---|
+-    | `APP_ENV` | `development` | `development` or `production` |
+-    | `PORT` | `8080` | Heroku sets it; the server must listen on it |
+-    | `DATABASE_URL` | none | required; startup fails with a clear message if missing |
+-    | `WEB_DIR` | `../frontend/dist` | folder with the built frontend (relative to `app/backend`) |
++Order: B1.1 first. Then B1.2 and B1.3 can run next to each other. B1.4 and B1.5 after B1.3. B1.6 last.
+ 
+-  - In development, load a `.env` file with `github.com/joho/godotenv` if one exists (look in the current folder, then in the repository root two levels up). A missing file is not an error. Real environment variables win over `.env`.
+-  - `internal/platform/logger`: `log/slog`; JSON output in production, readable text in development.
+-- Where: `app/backend/go.mod`, `cmd/server`, `internal/platform/config`, `internal/platform/logger`.
+-- Done when: table-driven tests cover defaults, overrides, a missing `DATABASE_URL`, and an invalid `PORT`; `go build ./...` passes.
++### B1.1 Catalog tables
++- What: migration `0002_catalog.sql` in `internal/platform/database/migrations` (goose, with a down section that drops the tables):
++  - `products`: `id` bigserial primary key, `slug` text unique not null, `name` text not null, `description` text not null, `platform` text not null, `region` text not null, `genre` text not null, `cover_url` text null, `release_date` date not null, `popularity` integer not null default 0, `created_at` timestamptz not null default now().
++  - `sellers`: `id` bigserial primary key, `name` text not null, `rating` numeric(2,1) not null with a check between 0 and 5.
++  - `offers`: `id` bigserial primary key, `product_id` references `products` on delete cascade, `seller_id` references `sellers`, `price_cents` integer not null check above 0, `currency` text not null default `EUR`, `stock_count` integer not null check at least 0, `active` boolean not null default true, unique `(product_id, seller_id)`.
++  - Indexes: `offers(product_id)`, `products(platform, region)`, `products(genre)`.
++  - Do not add the trigram index (Phase 3).
++- Where: `internal/platform/database/migrations`.
++- Done when: the migration test in `internal/platform/database` still applies all migrations twice without error, and a test checks that the three tables exist.
+ 
+-### B0.2 Database connection and embedded migrations
+-- What:
+-  - `internal/platform/database`: `Connect(ctx, url)` returns a `*pgxpool.Pool` and pings it. Heroku URLs contain `sslmode=require`; do not strip it.
+-  - Embedded goose migrations: `//go:embed migrations/*.sql` in `internal/platform/database`, and a `Migrate` function that runs them with goose's Go API (goose needs `database/sql`, so open it through `github.com/jackc/pgx/v5/stdlib`; explain this in a comment).
+-  - First migration `0001_init.sql`: `CREATE EXTENSION IF NOT EXISTS pg_trgm;`. Add a comment that the down migration intentionally leaves the extension in place.
+-  - `main.go` runs `Migrate` at startup and exits with a clear log line if it fails.
+-- Where: `internal/platform/database`, `cmd/server/main.go`.
+-- Done when: an integration test (reads `TEST_DATABASE_URL`, skips with a clear message if it is unset) applies the migrations twice without error and confirms `pg_trgm` exists.
++### B1.2 Seed command
++- What: `cmd/seed/main.go` (tiny) calling `catalog.Seed(ctx, pool, reset)` in `internal/catalog/seed.go`, with the data in `internal/catalog/seed_data.go`.
++  - Load config like the server does (`DATABASE_URL`, `.env` in development), run the migrations, then seed. Flag `-reset`.
++  - If products already exist and `-reset` is not given: change nothing, print a clear message, exit with code 1. With `-reset`: in one transaction delete offers, products and sellers, then insert fresh data.
++  - **Products:** about 150, named after real, well-known games (names only; descriptions are short generic generated text, not copied from anywhere). Give each a plausible platform for that title (for example Nintendo exclusives on `Nintendo`), a region, a genre and an approximate real release date. Use exactly these values: platforms `Steam`, `Xbox`, `PlayStation`, `Nintendo`, `EA App`, `Epic Games`; regions `Global`, `Europe`, `United States`; genres `Action`, `Adventure`, `RPG`, `Shooter`, `Strategy`, `Simulation`, `Sports`, `Racing`, `Puzzle`, `Indie`. Spread them so every value has several products. `slug` from the name plus the platform (lowercase, hyphens), unique. `cover_url` stays null. `popularity` 0 to 1000.
++  - **Sellers:** 8 to 10 invented names (not real companies), ratings between 3.8 and 5.0.
++  - **Offers:** 3 to 5 per product from different sellers, currency `EUR`. Pick a base price per product between 4.99 and 69.99 EUR and vary each offer by up to 30 percent. About 5 percent of offers are inactive or have stock 0, but every product keeps at least one active in-stock offer.
++  - **Deterministic:** use `math/rand` with a fixed seed, so every run gives the same data.
++  - Insert in batches (pgx `Batch` or `CopyFrom`) inside the transaction, because the owner seeds a remote Neon database.
++  - Print how many products, sellers and offers were created.
++- Where: `cmd/seed`, `internal/catalog/seed.go`, `internal/catalog/seed_data.go`.
++- Done when: a test (integration, uses a fresh `TEST_DATABASE_URL` database) seeds twice with `-reset`-equivalent behavior and gets identical counts, every value of the lists above appears, no two slugs collide, and every product has an available offer.
+ 
+-### B0.3 Router, health endpoint, helpers, middleware, graceful shutdown
+-- What:
+-  - `internal/platform/httpx`: `WriteJSON` and `WriteError` (error shape from `dev.docs/api.md`), a request logger middleware using `slog`, a recover middleware that logs the panic and returns a JSON 500 (no stack trace in the response).
+-  - `internal/platform/health`: handler for `GET /healthz`. It takes a small `Pinger` interface (defined in this package) so tests can use a fake. Returns `200 {"status":"ok","db":"ok"}`, or `503 {"status":"error","db":"error"}` if the ping fails (short timeout, about 2 s).
+-  - chi router wiring: `/healthz`, JSON 404 for unknown `/api/*` paths and JSON 405 for wrong methods.
+-  - `http.Server` with read, write and idle timeouts; graceful shutdown on SIGINT and SIGTERM using `signal.NotifyContext` (Heroku sends SIGTERM).
+-- Where: `internal/platform/httpx`, `internal/platform/health`, `cmd/server/main.go`.
+-- Done when: table-driven tests cover health with a healthy fake and a failing fake, unknown `/api/x` returns the JSON 404, and a panicking handler returns the JSON 500.
+-
+-### B0.4 Static files with SPA fallback
+-- What: `internal/platform/web` serves the folder in `WEB_DIR`.
+-  - An existing file is served as is. Cache headers: `index.html` is `no-cache`; files under `assets/` (hashed names) get a one-year `immutable` cache.
+-  - Any other `GET` or `HEAD` path that is not `/api/*`, `/ws` or `/healthz` returns `index.html`, so client-side routes work on refresh.
+-  - `/api/*` unknown paths stay JSON 404 (see B0.3).
+-  - Path traversal (`../`) must be impossible.
+-  - If `WEB_DIR` or `index.html` does not exist, log a warning and keep running (the backend must start without a frontend build).
+-- Where: `internal/platform/web`, router wiring.
+-- Done when: tests using a temporary directory cover: an existing file, an unknown route that falls back to `index.html`, `/api/nope` returning the JSON 404, a traversal attempt being refused, and a missing `WEB_DIR` not crashing the server.
+-
+-### B0.5 Shared constants and drift test
+-- What:
+-  - Create `app/shared/README.md` (rules: only plain data and styles; Go cannot import files outside its module; a change needs a task that names the file).
+-  - Create `app/shared/constants.json` with exactly these values:
++### B1.3 Query builder and repository
++- What: in `internal/catalog`:
++  - A pure function that turns the validated parameters into SQL text plus arguments (`$1`, `$2`, ...). Never put user input into the SQL text. Sort comes from a fixed map of allowed `ORDER BY` clauses; every sort ends with `id` as the tiebreaker.
++  - It counts only active offers with `stock_count > 0`. A product's `price_from_cents` is the minimum of those and `offers_count` is how many there are; products with none are not returned. `price_min` and `price_max` apply to `price_from_cents`, inclusive. Repeated `platform`, `region` and `genre` values are OR inside one filter and AND between filters.
++  - A repository method returning one page plus the total number of matches. The total must be correct even when the requested page is past the end.
++  - Table-driven unit tests of the builder (no database): no filters, each filter, multiple values, combined filters, price range, each sort, page and page size offsets.
++- Where: `internal/catalog/query.go`, `repository.go` and tests.
++- Done when: the builder tests pass and one integration test runs a real query against the database.
+ 
+-    ```json
+-    {
+-    	"events": {
+-    		"cartInvalidated": "cart.invalidated",
+-    		"ordersInvalidated": "orders.invalidated"
+-    	},
+-    	"authCookieName": "eia_session"
+-    }
+-    ```
++### B1.4 `GET /api/products`
++- What: handler, service and validation, exactly as in `dev.docs/api.md`:
++  - Defaults: `sort=popularity`, `page=1`, `page_size=24`; values above 60 become 60.
++  - 400 `invalid_parameter` (message names the parameter) for an unknown `sort`, a non-integer or negative `price_min`/`price_max`, `page < 1`, `page_size < 1` or a non-integer value, and `price_min > price_max`.
++  - Ignore empty filter values (`platform=`). Trim spaces.
++  - Responses use `httpx.WriteJSON` and `httpx.WriteError`.
++  - Response fields match the contract (`cover_url` is `null` when empty, `release_date` as `YYYY-MM-DD`).
++- Where: `internal/catalog/handler.go`, `service.go` and tests.
++- Done when: table-driven handler tests (with a fake repository) cover the defaults, each 400 case, page-size clamping and the JSON shape.
+ 
+-  - `internal/platform/constants`: Go constants with the same values.
+-  - A test that reads `app/shared/constants.json` (find the relative path from the test's folder) and fails if the Go constants differ from the file.
+-- Where: `app/shared/README.md`, `app/shared/constants.json`, `internal/platform/constants`.
+-- Done when: the drift test passes, and it fails if one value is changed on one side (check this once by hand and mention it in your report).
++### B1.5 `GET /api/filters`
++- What: returns platforms, regions and genres with the number of listed products for each (same "listed" rule as B1.3), sorted alphabetically by value, plus `price` with the minimum and maximum `price_from_cents` and the currency. Empty catalog: empty lists and `0`, `0`, `"EUR"`.
++- Where: `internal/catalog` (handler, service, repository) and tests.
++- Done when: handler tests with a fake repository pass, and one integration test checks counts and price bounds on a small fixture.
+ 
+-### B0.6 Docker, Heroku and environment example
++### B1.6 Wiring and `/healthz` timeout
+ - What:
+-  - `build/package/Dockerfile` (repository root is the build context), multi-stage:
+-    1. Node 22 stage: `npm ci` and `npm run build` in `app/frontend`.
+-    2. Go stage: `CGO_ENABLED=0 go build` of `./cmd/server` in `app/backend`.
+-    3. Small runtime stage with a non-root user: the server binary plus the frontend `dist` copied to `/app/web`, with `WEB_DIR=/app/web` and `APP_ENV=production`. The server listens on `$PORT`.
+-  - `heroku.yml` in the repository root, pointing at the Dockerfile (`build: docker: web: build/package/Dockerfile`).
+-  - `.env.example` in the repository root listing `APP_ENV`, `PORT`, `DATABASE_URL`, `TEST_DATABASE_URL`, `WEB_DIR`, with placeholder values only. Add a commented `JWT_SECRET=change-me-in-phase-5` line. No real secrets.
+-- Where: `build/package/Dockerfile`, `heroku.yml`, `.env.example`.
+-- Done when: the files exist and a careful read-through finds no wrong path. The owner does not have Docker locally, so you cannot build the image; say so in your status notes, and name anything you were unsure about (for example whether the Go image tag exists). The first Heroku deploy is the real test.
++  - Register the two routes in `internal/platform/server` (the catalog handler is built in `main.go`).
++  - Raise the `/healthz` database ping timeout from 2 s to 5 s (a suspended Neon database can be slow to wake up) and update its test.
++- Where: `internal/platform/server`, `internal/platform/health`, `cmd/server/main.go`.
++- Done when: starting the server against a seeded database serves both endpoints, `/api/unknown` still returns the JSON 404, and all tests pass.
+00-orchestrator.md
+backend-developer.md
+frontend-developer.md
+qa-tester.md
+raw
+README.md
+timeline.md
+607 ai-logs/backend-developer.md
+
+### [2026-12-09T23:18:54.150Z] user
+
+write in status what was developed
+
+### [2026-12-09T23:18:59.745Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\status\backend.md]
+
+### [2026-12-09T23:18:59.800Z] tool
+
+[Result: ok]
+
+### [2026-12-09T23:18:59.978Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\ai-logs\README.md]
+
+### [2026-12-09T23:19:00.035Z] tool
+
+[Result: ok]
+
+### [2026-12-09T23:19:08.325Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\status\backend.md]
+
+### [2026-12-09T23:19:08.415Z] tool
+
+[Result: ok]
+
+### [2026-12-09T23:19:12.675Z] assistant
+
+I added six rows to `status/backend.md`, one each for B0.1 to B0.6, all marked `done` and dated 2026-12-09. I took the contents from the transcript. I didn't re-run `go vet`, `go build` or `go test`, so the test results in the rows are the ones from that session.
+
+- **B0.1 to B0.5:** `go vet`, `go build ./...` and `go test -count=1 ./...` passed, and `gofmt -l .` was clean. The rows also list the shortcuts for `DECISIONS.md`. `TestMigrate` (B0.2) skipped because there is no Postgres or Docker here, so it needs one run against a real database.
+- **B0.6:** The Dockerfile has not been built. The row notes the image tags to check and what it expects from `app/frontend`.
+
+I still haven't done your earlier request to append that conversation to `ai-logs/backend-developer.md`. Per `ai-logs/README.md`, the `SubagentStop` hook writes that log automatically. A hand-written copy would probably be duplicated or clash with the hook, so I left it alone.
+
+**Not done or checked:** I marked B0.6 `done` because the files are written. If you want it to say `in progress` until the Docker build is tested, I'll change the row.
+
+# Shared
+
+Values that the backend and the frontend must agree on.
+
+## Rules
+
+- Only plain data and styles live here (JSON, CSS). No code.
+- Go cannot import files outside its module (`app/backend`), so the backend keeps its own copy in `internal/platform/constants` and a test fails if the copy differs from `constants.json`.
+- A change here needs a task that names the file, and both sides must be updated in the same task.
+
+## Files
+
+- `constants.json`: realtime event names and the auth cookie name.
+{
+	"events": {
+		"cartInvalidated": "cart.invalidated",
+		"ordersInvalidated": "orders.invalidated"
+	},
+	"authCookieName": "eia_session"
+}
+````
+
+### [2026-12-10T20:37:22.193Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && cat go.mod cmd/server/main.go internal/platform/config/config.go internal/platform/database/*.go internal/platform/database/migrations/*; cat internal/platform/server/server.go internal/platform/server/server_test.go internal/platform/health/*.go internal/platform/httpx/httpx.go
+```
+
+### [2026-12-10T20:37:22.896Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat ai-logs/README.md; ls .claude .claude/* ; cat .claude/settings.json; ls -a . app/backend; grep -o '^[A-Z_]*=' .env; go version
+```
+
+### [2026-12-10T20:37:24.755Z] tool
+
+**tool_result**
+
+```
+module github.com/Shqdowsky/eia-app-7c4d/app/backend
+
+go 1.27.5
+
+require (
+	github.com/go-chi/chi/v5 v5.5.0
+	github.com/jackc/pgx/v5 v5.13.0
+	github.com/joho/godotenv v1.5.1
+	github.com/pressly/goose/v3 v3.30.2
+)
+
+require (
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/mfridman/interpolate v0.2.0 // indirect
+	go.uber.org/multierr v1.11.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
+)
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "fatal:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	log := logger.New(os.Stdout, cfg.IsProduction())
+
+	// The context is cancelled on Ctrl+C or SIGTERM (Heroku), which starts the graceful shutdown.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Error("database connection failed", "error", err)
+		return err
+	}
+	defer pool.Close()
+
+	if err := database.Migrate(ctx, pool); err != nil {
+		log.Error("database migration failed", "error", err)
+		return err
+	}
+
+	router := server.NewRouter(log, pool, web.Handler(cfg.WebDir, log))
+	return server.Run(ctx, server.NewHTTPServer(cfg.Addr(), router), log)
+}
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+
+	"github.com/joho/godotenv"
+)
+
+const (
+	EnvDevelopment = "development"
+	EnvProduction  = "production"
+)
+
+type Config struct {
+	Env         string
+	Port        int
+	DatabaseURL string
+	WebDir      string
+}
+
+func (c Config) IsProduction() bool {
+	return c.Env == EnvProduction
+}
+
+func (c Config) Addr() string {
+	return fmt.Sprintf(":%d", c.Port)
+}
+
+// Load reads the .env file (development only) and then the environment.
+func Load() (Config, error) {
+	if os.Getenv("APP_ENV") != EnvProduction {
+		loadDotEnv()
+	}
+	return FromEnv()
+}
+
+// loadDotEnv looks in the current folder, then in the repository root.
+// godotenv never overrides variables that are already set, and a missing file is fine.
+func loadDotEnv() {
+	for _, path := range []string{".env", "../../.env"} {
+		if err := godotenv.Load(path); err == nil {
+			return
+		}
+	}
+}
+
+// FromEnv builds the config from environment variables only.
+func FromEnv() (Config, error) {
+	cfg := Config{
+		Env:         getenv("APP_ENV", EnvDevelopment),
+		DatabaseURL: os.Getenv("DATABASE_URL"),
+		WebDir:      getenv("WEB_DIR", "../frontend/dist"),
+	}
+
+	if cfg.Env != EnvDevelopment && cfg.Env != EnvProduction {
+		return Config{}, fmt.Errorf("APP_ENV must be %q or %q, got %q", EnvDevelopment, EnvProduction, cfg.Env)
+	}
+
+	port, err := strconv.Atoi(getenv("PORT", "8080"))
+	if err != nil || port < 1 || port > 65535 {
+		return Config{}, errors.New("PORT must be a number between 1 and 65535")
+	}
+	cfg.Port = port
+
+	if cfg.DatabaseURL == "" {
+		return Config{}, errors.New("DATABASE_URL is required (see .env.example)")
+	}
+
+	return cfg, nil
+}
+
+func getenv(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
+package database
+
+import (
+	"context"
+	"embed"
+	"fmt"
+	"io/fs"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+)
+
+//go:embed migrations/*.sql
+var migrationsFS embed.FS
+
+// Connect opens a connection pool and checks that the database answers.
+// The URL is passed as is, so sslmode=require from Heroku is kept.
+func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("create pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ping database: %w", err)
+	}
+	return pool, nil
+}
+
+// Migrate applies all embedded migrations that have not run yet.
+func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	migrations, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		return fmt.Errorf("open embedded migrations: %w", err)
+	}
+
+	// goose only speaks database/sql, so we wrap the pgx pool with pgx's stdlib adapter.
+	db := stdlib.OpenDBFromPool(pool)
+	defer db.Close()
+
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations)
+	if err != nil {
+		return fmt.Errorf("create migration provider: %w", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		return fmt.Errorf("apply migrations: %w", err)
+	}
+	return nil
+}
+package database
+
+import (
+	"context"
+	"os"
+	"testing"
+)
+
+func TestMigrate(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+	}
+
+	ctx := context.Background()
+	pool, err := Connect(ctx, url)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer pool.Close()
+
+	// Running twice proves that migrations are idempotent.
+	for i := 1; i <= 2; i++ {
+		if err := Migrate(ctx, pool); err != nil {
+			t.Fatalf("Migrate run %d: %v", i, err)
+		}
+	}
+
+	var exists bool
+	err = pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')").Scan(&exists)
+	if err != nil {
+		t.Fatalf("query extension: %v", err)
+	}
+	if !exists {
+		t.Error("pg_trgm extension is missing")
+	}
+}
+
+func TestConnectInvalidURL(t *testing.T) {
+	if _, err := Connect(context.Background(), "not a url"); err == nil {
+		t.Error("expected an error for an invalid URL")
+	}
+}
+-- +goose Up
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- +goose Down
+-- Intentionally empty: the extension may be shared with other schemas, so we leave it in place.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const shutdownTimeout = 10 * time.Second
+
+// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, frontend http.Handler) http.Handler {
+	r := chi.NewRouter()
+	r.Use(httpx.Recover(logger))
+	r.Use(httpx.RequestLogger(logger))
+
+	r.Get("/healthz", health.Handler(db))
+
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
+			httpx.NotFound(w, req)
+			return
+		}
+		frontend.ServeHTTP(w, req)
+	})
+	r.MethodNotAllowed(httpx.MethodNotAllowed)
+
+	return r
+}
+
+func NewHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
+// Run starts the server and blocks until ctx is cancelled (SIGINT or SIGTERM),
+// then lets in-flight requests finish before returning.
+func Run(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("server listening", "addr", srv.Addr)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		logger.Info("shutting down")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+	return nil
+}
+package server
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakePinger struct{ err error }
+
+func (f fakePinger) Ping(context.Context) error { return f.err }
+
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+func TestRouter(t *testing.T) {
+	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("frontend"))
+	})
+	healthy := NewRouter(discard, fakePinger{}, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, frontend)
+
+	tests := []struct {
+		name       string
+		router     http.Handler
+		method     string
+		target     string
+		wantStatus int
+		wantBody   string
+	}{
+		{"healthy", healthy, http.MethodGet, "/healthz", 200, `{"status":"ok","db":"ok"}`},
+		{"database down", broken, http.MethodGet, "/healthz", 503, `{"status":"error","db":"error"}`},
+		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
+		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
+		{"wrong method", healthy, http.MethodPost, "/healthz", 405, `"code":"method_not_allowed"`},
+		{"other paths go to the frontend", healthy, http.MethodGet, "/store", 200, "frontend"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			tt.router.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.target, nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("body = %q, want it to contain %q", rec.Body.String(), tt.wantBody)
+			}
+		})
+	}
+}
+
+func TestRouterPanicReturnsJSON500(t *testing.T) {
+	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("boom")
+	})
+	router := NewRouter(discard, fakePinger{}, frontend)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"code":"internal_error"`) || strings.Contains(rec.Body.String(), "boom") {
+		t.Errorf("unexpected body: %q", rec.Body.String())
+	}
+}
+
+func TestRunStopsOnContextCancel(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	listener.Close()
+
+	srv := NewHTTPServer(addr, http.NotFoundHandler())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, srv, discard) }()
+
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Run returned %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Run did not return after cancel")
+	}
+}
+package health
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const pingTimeout = 2 * time.Second
+
+// Pinger is satisfied by *pgxpool.Pool, and by a fake in tests.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+type response struct {
+	Status string `json:"status"`
+	DB     string `json:"db"`
+}
+
+func Handler(db Pinger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), pingTimeout)
+		defer cancel()
+
+		if err := db.Ping(ctx); err != nil {
+			httpx.WriteJSON(w, http.StatusServiceUnavailable, response{Status: "error", DB: "error"})
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, response{Status: "ok", DB: "ok"})
+	}
+}
+package health
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+type fakePinger struct{ err error }
+
+func (f fakePinger) Ping(context.Context) error { return f.err }
+
+func TestHandler(t *testing.T) {
+	tests := []struct {
+		name       string
+		pinger     fakePinger
+		wantStatus int
+		wantBody   string
+	}{
+		{"healthy database", fakePinger{}, http.StatusOK, `{"status":"ok","db":"ok"}`},
+		{"failing database", fakePinger{err: errors.New("down")}, http.StatusServiceUnavailable, `{"status":"error","db":"error"}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			Handler(tt.pinger).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != tt.wantBody {
+				t.Errorf("body = %s, want %s", got, tt.wantBody)
+			}
+		})
+	}
+}
+package httpx
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5/middleware"
+)
+
+type errorBody struct {
+	Error errorDetail `json:"error"`
+}
+
+type errorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func WriteJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		slog.Error("write json response", "error", err)
+	}
+}
+
+// WriteError sends the error shape from dev.docs/api.md.
+func WriteError(w http.ResponseWriter, status int, code, message string) {
+	WriteJSON(w, status, errorBody{Error: errorDetail{Code: code, Message: message}})
+}
+
+func NotFound(w http.ResponseWriter, _ *http.Request) {
+	WriteError(w, http.StatusNotFound, "not_found", "resource not found")
+}
+
+func MethodNotAllowed(w http.ResponseWriter, _ *http.Request) {
+	WriteError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+}
+
+func RequestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+
+			next.ServeHTTP(ww, r)
+
+			logger.Info("request",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", ww.Status(),
+				"bytes", ww.BytesWritten(),
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		})
+	}
+}
+
+// Recover turns a panic in a handler into a JSON 500. The details go to the log only.
+func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				rec := recover()
+				if rec == nil {
+					return
+				}
+				if rec == http.ErrAbortHandler {
+					panic(rec)
+				}
+				logger.Error("panic in handler", "panic", rec, "method", r.Method, "path", r.URL.Path)
+				WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			}()
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+```
+
+### [2026-12-10T20:37:26.841Z] tool
+
+**tool_result (error)**
+
+```
+The server-side auto mode classifier gave no verdict for Bash: auto mode reviewed this call without its leading cd, and the shell has moved since, so the review does not cover what would run. This is not a judgment that the action is unsafe. In your next response, issue the Bash call once more with exactly this input so auto mode reviews it: {"command":"cd /c/Users/user/Desktop/eneba && cat ai-logs/README.md; ls .claude .claude/* ; cat .claude/settings.json; ls -a . app/backend; grep -o '^[A-Z_]*=' .env; go version"}. Put nothing else in that response but other calls whose denial quoted an input like this one. If it is denied again, do not retry; continue with other tasks and tell the user that auto mode could not check this Bash call, and that they can switch out of auto mode to approve it themselves. Note: reading files, searching code, and other read-only operations do not require the classifier and can still be used.
+```
+
+### [2026-12-10T20:37:28.995Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && cat ai-logs/README.md; ls .claude .claude/* ; cat .claude/settings.json; ls -a . app/backend; grep -o '^[A-Z_]*=' .env; go version
+```
+
+### [2026-12-10T20:37:32.032Z] tool
+
+**tool_result**
+
+```
+# AI usage logs
+
+Full conversations (prompts and responses) for the Eneba Marketplace project.
+
+## Two layers
+
+Every transcript is written twice, from the same source, by the same hook run:
+
+| Layer | File | Contains |
+|---|---|---|
+| **Clean log** (read this) | `ai-logs/<name>.md` | User messages and assistant text replies, verbatim and timestamped. Each tool call is one stub line, `[Tool: key argument]` (for example `[Write: c:\...\README.md]` or `[PowerShell: git status]`). Each tool result is `[Result: ok]` or `[Result: error]`. |
+| **Full log** (evidence) | `ai-logs/raw/<name>.full.md` | The same messages, plus the complete input of every tool call and the complete tool result, each in a fenced block. Results are labelled `tool_result`. Readable text, no unicode escapes. |
+
+Both layers skip system-reminder and local-command noise that Claude Code injects into messages (`system-reminder`, `local-command-caveat`, `command-name`, `command-message`, `command-args`, local command output).
+
+Use the clean log to follow what was asked and answered. Use the full log when you need to see exactly what a tool call contained or returned.
+
+## Files
+
+| File | Content | How it is produced |
+|---|---|---|
+| `00-planning-claude-chat.md` | Planning chat | Exported manually by the owner |
+| `00-orchestrator.md`, `raw/00-orchestrator.full.md` | Main session (team-lead and owner) | `Stop` hook, appended after every turn |
+| `<agent>.md`, `raw/<agent>.full.md` | One pair per agent (`backend-developer`, `frontend-developer`, `qa-tester`, and `team-lead` if it runs as a subagent) | `SubagentStop` hook plus the agent's own logging rule |
+| `timeline.md` | One line per task: time, agent, task, outcome | Written by the team-lead |
+| `raw/` | The full logs above. At the end of the project, raw session transcripts converted to markdown can be added here as a backup | Hook, then manual export |
+
+## How logging works
+
+- `.claude/settings.json` registers hooks that call `scripts/log-hook.ps1`.
+- `SubagentStop` logs the finished subagent's transcript under the agent's name. `Stop` logs the main session as `00-orchestrator`.
+- Only new transcript lines are appended each time. Progress is kept in `ai-logs/.state/` (generated, do not commit). A half-written last line is left for the next run.
+- Tasks are labelled `Task #N -> agent` so the timeline and the logs cross-reference.
+- Each agent definition also contains the rule to append its full prompt and response at the end of every task.
+- The same script blocks `git` and `gh` commands that change anything (`PreToolUse` hook), because only the owner does git work.
+
+## Secret redaction
+
+The script redacts only values that look like real secrets, in both layers:
+
+- `JWT_SECRET=` followed by 32 or more base64/hex-like characters.
+- The password in a `postgres://user:password@host` URL when it is 16 or more characters.
+
+Values containing placeholder words (`example`, `change`, `your`, `secret`, `xxx`, `random`, `<...>`, `${...}`, `...`) are left alone, so documentation examples such as `JWT_SECRET=change-me` and `postgres://user:password@localhost` stay readable. This is a safety net only: API keys and other secrets are not detected.
+
+## Before pushing
+
+Search both layers for secrets (API keys, DB URLs, JWT secret) and remove anything found.
+.claude/settings.json
+.claude/settings.local.json
+
+.claude:
+agents
+settings.json
+settings.local.json
+skills
+
+.claude/agents:
+backend-developer.md
+frontend-developer.md
+qa-tester.md
+team-lead.md
+
+.claude/skills:
+playwright-cli
+{
+	"hooks": {
+		"PreToolUse": [
+			{
+				"matcher": "Bash|PowerShell",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "powershell -NoProfile -ExecutionPolicy Bypass -Command '& (Join-Path $env:CLAUDE_PROJECT_DIR scripts/log-hook.ps1) -Mode BlockGit; exit $LASTEXITCODE'"
+					}
+				]
+			}
+		],
+		"SubagentStop": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "powershell -NoProfile -ExecutionPolicy Bypass -Command '& (Join-Path $env:CLAUDE_PROJECT_DIR scripts/log-hook.ps1) -Mode SubagentStop; exit $LASTEXITCODE'"
+					}
+				]
+			}
+		],
+		"Stop": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "powershell -NoProfile -ExecutionPolicy Bypass -Command '& (Join-Path $env:CLAUDE_PROJECT_DIR scripts/log-hook.ps1) -Mode Stop; exit $LASTEXITCODE'"
+					}
+				]
+			}
+		]
+	}
+}
+.:
+.
+..
+.claude
+.env
+.git
+.gitignore
+.playwright
+.playwright-cli
+ai-logs
+api
+app
+build
+DECISIONS.md
+dev.docs
+docs
+PROJECT_PLAN.md
+README.md
+scripts
+status
+
+app/backend:
+.
+..
+cmd
+go.mod
+go.sum
+internal
+APP_ENV=
+PORT=
+DATABASE_URL=
+TEST_DATABASE_URL=
+WEB_DIR=
+go version go1.27.5 windows/amd64
+```
+
+### [2026-12-10T20:38:03.505Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\status\backend.md
+old_string:
+
+Notes column: test results
+new_string:
+| B1.1 | in progress | | 2026-12-10 | |
+| B1.2 | in progress | | 2026-12-10 | |
+| B1.3 | in progress | | 2026-12-10 | |
+| B1.4 | in progress | | 2026-12-10 | |
+| B1.5 | in progress | | 2026-12-10 | |
+| B1.6 | in progress | | 2026-12-10 | |
+
+Notes column: test results
+```
+
+### [2026-12-10T20:38:04.706Z] assistant
+
+**tool_use: Bash**
+
+```
+command: set -a && . ./.env && set +a && [ -n "$TEST_DATABASE_URL" ] && echo test-url-set; [ "$TEST_DATABASE_URL" = "$DATABASE_URL" ] && echo SAME-DB || echo different-db; case "$TEST_DATABASE_URL" in *-pooler*) echo pooled;; *) echo direct;; esac
+description: Check test database settings without printing them
+```
+
+### [2026-12-10T20:38:04.900Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\status\backend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:38:07.189Z] tool
+
+**tool_result**
+
+```
+test-url-set
+different-db
+direct
+```
+
+### [2026-12-10T20:38:18.040Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\migrations\0002_catalog.sql
+content:
+-- +goose Up
+CREATE TABLE products (
+	id bigserial PRIMARY KEY,
+	slug text NOT NULL UNIQUE,
+	name text NOT NULL,
+	description text NOT NULL,
+	platform text NOT NULL,
+	region text NOT NULL,
+	genre text NOT NULL,
+	cover_url text,
+	release_date date NOT NULL,
+	popularity integer NOT NULL DEFAULT 0,
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE sellers (
+	id bigserial PRIMARY KEY,
+	name text NOT NULL,
+	rating numeric(2,1) NOT NULL CHECK (rating BETWEEN 0 AND 5)
+);
+
+CREATE TABLE offers (
+	id bigserial PRIMARY KEY,
+	product_id bigint NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+	seller_id bigint NOT NULL REFERENCES sellers (id),
+	price_cents integer NOT NULL CHECK (price_cents > 0),
+	currency text NOT NULL DEFAULT 'EUR',
+	stock_count integer NOT NULL CHECK (stock_count >= 0),
+	active boolean NOT NULL DEFAULT true,
+	UNIQUE (product_id, seller_id)
+);
+
+CREATE INDEX offers_product_id_idx ON offers (product_id);
+CREATE INDEX products_platform_region_idx ON products (platform, region);
+CREATE INDEX products_genre_idx ON products (genre);
+
+-- +goose Down
+DROP TABLE offers;
+DROP TABLE sellers;
+DROP TABLE products;
+
+```
+
+### [2026-12-10T20:38:20.081Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend && python - <<'EOF'
+p='internal/platform/database/database_test.go'
+s=open(p,encoding='utf-8',newline='').read()
+nl='\r\n' if '\r\n' in s else '\n'
+s=s.replace('\r\n','\n')
+s=s.replace('''		t.Error("pg_trgm extension is missing")
+	}
+''','''		t.Error("pg_trgm extension is missing")
+	}
+
+	for _, table := range []string{"products", "sellers", "offers"} {
+		err = pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists)
+		if err != nil {
+			t.Fatalf("query table %s: %v", table, err)
+		}
+		if !exists {
+			t.Errorf("table %s is missing", table)
+		}
+	}
+''')
+open(p,'w',encoding='utf-8',newline='').write(s.replace('\n',nl))
+EOF
+description: Add table existence check to migration test
+```
+
+### [2026-12-10T20:38:23.845Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go
+content:
+// Package catalog is the store listing: products, their offers and the filter values.
+package catalog
+
+const currencyEUR = "EUR"
+
+// Params are the already validated query parameters of GET /api/products.
+// A nil price means that the bound was not given.
+type Params struct {
+	Platforms []string
+	Regions   []string
+	Genres    []string
+	PriceMin  *int
+	PriceMax  *int
+	Sort      string
+	Page      int
+	PageSize  int
+}
+
+type Product struct {
+	ID             int64   `json:"id"`
+	Slug           string  `json:"slug"`
+	Name           string  `json:"name"`
+	Platform       string  `json:"platform"`
+	Region         string  `json:"region"`
+	Genre          string  `json:"genre"`
+	CoverURL       *string `json:"cover_url"`
+	ReleaseDate    string  `json:"release_date"`
+	PriceFromCents int     `json:"price_from_cents"`
+	Currency       string  `json:"currency"`
+	OffersCount    int     `json:"offers_count"`
+}
+
+type ProductList struct {
+	Items    []Product `json:"items"`
+	Page     int       `json:"page"`
+	PageSize int       `json:"page_size"`
+	Total    int       `json:"total"`
+}
+
+type FilterValue struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+type PriceRange struct {
+	MinCents int    `json:"min_cents"`
+	MaxCents int    `json:"max_cents"`
+	Currency string `json:"currency"`
+}
+
+type FilterOptions struct {
+	Platforms []FilterValue `json:"platforms"`
+	Regions   []FilterValue `json:"regions"`
+	Genres    []FilterValue `json:"genres"`
+	Price     PriceRange    `json:"price"`
+}
+
+```
+
+### [2026-12-10T20:38:29.851Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query.go
+content:
+package catalog
+
+import (
+	"fmt"
+	"math"
+	"strings"
+)
+
+// listedProducts is the "listed in the store" rule: only products with an active offer in stock.
+const listedProducts = `
+FROM products p
+JOIN (
+	SELECT product_id, min(price_cents) AS price_from_cents, min(currency) AS currency, count(*) AS offers_count
+	FROM offers
+	WHERE active AND stock_count > 0
+	GROUP BY product_id
+) o ON o.product_id = p.id`
+
+const defaultSort = "popularity"
+
+var orderBy = map[string]string{
+	defaultSort:  "p.popularity DESC, p.id",
+	"newest":     "p.release_date DESC, p.id",
+	"price_asc":  "o.price_from_cents, p.id",
+	"price_desc": "o.price_from_cents DESC, p.id",
+}
+
+type query struct {
+	sql  string
+	args []any
+}
+
+// buildQuery returns the query for one page and the query that counts all matches.
+// User input only ever goes into args, never into the SQL text.
+func buildQuery(p Params) (page, count query) {
+	var conditions []string
+	var args []any
+	// add appends one condition; %d becomes the number of its placeholder.
+	add := func(condition string, arg any) {
+		args = append(args, arg)
+		conditions = append(conditions, fmt.Sprintf(condition, len(args)))
+	}
+
+	if len(p.Platforms) > 0 {
+		add("p.platform = ANY($%d)", p.Platforms)
+	}
+	if len(p.Regions) > 0 {
+		add("p.region = ANY($%d)", p.Regions)
+	}
+	if len(p.Genres) > 0 {
+		add("p.genre = ANY($%d)", p.Genres)
+	}
+	// The casts keep a very large price from overflowing the integer column type.
+	if p.PriceMin != nil {
+		add("o.price_from_cents >= $%d::bigint", *p.PriceMin)
+	}
+	if p.PriceMax != nil {
+		add("o.price_from_cents <= $%d::bigint", *p.PriceMax)
+	}
+
+	from := listedProducts
+	if len(conditions) > 0 {
+		from += "\nWHERE " + strings.Join(conditions, " AND ")
+	}
+	count = query{sql: "SELECT count(*)" + from, args: args}
+
+	order, ok := orderBy[p.Sort]
+	if !ok {
+		order = orderBy[defaultSort]
+	}
+	// Capping the page number keeps the offset from overflowing.
+	offset := int64(min(p.Page-1, math.MaxInt32)) * int64(p.PageSize)
+
+	page = query{
+		sql: `SELECT p.id, p.slug, p.name, p.platform, p.region, p.genre, NULLIF(p.cover_url, ''),
+	to_char(p.release_date, 'YYYY-MM-DD'), o.price_from_cents, o.currency, o.offers_count` +
+			from + fmt.Sprintf("\nORDER BY %s\nLIMIT $%d OFFSET $%d", order, len(args)+1, len(args)+2),
+		args: append(args[:len(args):len(args)], p.PageSize, offset),
+	}
+	return page, count
+}
+
+```
+
+### [2026-12-10T20:38:35.845Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go
+content:
+package catalog
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type PostgresRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{pool: pool}
+}
+
+// Products returns one page of products and the number of matches on all pages.
+func (r *PostgresRepository) Products(ctx context.Context, p Params) ([]Product, int, error) {
+	page, count := buildQuery(p)
+
+	var total int
+	if err := r.pool.QueryRow(ctx, count.sql, count.args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count products: %w", err)
+	}
+
+	rows, err := r.pool.Query(ctx, page.sql, page.args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("query products: %w", err)
+	}
+	products, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Product])
+	if err != nil {
+		return nil, 0, fmt.Errorf("read products: %w", err)
+	}
+	return products, total, nil
+}
+
+func (r *PostgresRepository) Filters(ctx context.Context) (FilterOptions, error) {
+	var options FilterOptions
+	var err error
+
+	if options.Platforms, err = r.filterValues(ctx, "p.platform"); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Regions, err = r.filterValues(ctx, "p.region"); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Genres, err = r.filterValues(ctx, "p.genre"); err != nil {
+		return FilterOptions{}, err
+	}
+
+	err = r.pool.QueryRow(ctx,
+		"SELECT coalesce(min(o.price_from_cents), 0), coalesce(max(o.price_from_cents), 0), coalesce(min(o.currency), $1)"+listedProducts,
+		currencyEUR,
+	).Scan(&options.Price.MinCents, &options.Price.MaxCents, &options.Price.Currency)
+	if err != nil {
+		return FilterOptions{}, fmt.Errorf("query price range: %w", err)
+	}
+	return options, nil
+}
+
+// filterValues puts column into the SQL text, so it must never come from user input.
+func (r *PostgresRepository) filterValues(ctx context.Context, column string) ([]FilterValue, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+column+", count(*)"+listedProducts+" GROUP BY "+column+" ORDER BY "+column)
+	if err != nil {
+		return nil, fmt.Errorf("query values of %s: %w", column, err)
+	}
+	values, err := pgx.CollectRows(rows, pgx.RowToStructByPos[FilterValue])
+	if err != nil {
+		return nil, fmt.Errorf("read values of %s: %w", column, err)
+	}
+	return values, nil
+}
+
+```
+
+### [2026-12-10T20:38:38.591Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go
+content:
+package catalog
+
+import "context"
+
+type Repository interface {
+	Products(ctx context.Context, p Params) ([]Product, int, error)
+	Filters(ctx context.Context) (FilterOptions, error)
+}
+
+type Service struct {
+	repo Repository
+}
+
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
+}
+
+func (s *Service) List(ctx context.Context, p Params) (ProductList, error) {
+	products, total, err := s.repo.Products(ctx, p)
+	if err != nil {
+		return ProductList{}, err
+	}
+	return ProductList{Items: orEmpty(products), Page: p.Page, PageSize: p.PageSize, Total: total}, nil
+}
+
+func (s *Service) Filters(ctx context.Context) (FilterOptions, error) {
+	options, err := s.repo.Filters(ctx)
+	if err != nil {
+		return FilterOptions{}, err
+	}
+	options.Platforms = orEmpty(options.Platforms)
+	options.Regions = orEmpty(options.Regions)
+	options.Genres = orEmpty(options.Genres)
+	return options, nil
+}
+
+// orEmpty makes a nil slice encode as [] in JSON instead of null.
+func orEmpty[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
+
+```
+
+### [2026-12-10T20:38:46.376Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go
+content:
+package catalog
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const (
+	defaultPageSize = 24
+	maxPageSize     = 60
+)
+
+type Handler struct {
+	service *Service
+	logger  *slog.Logger
+}
+
+func NewHandler(service *Service, logger *slog.Logger) *Handler {
+	return &Handler{service: service, logger: logger}
+}
+
+func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
+	params, err := parseParams(r.URL.Query())
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", err.Error())
+		return
+	}
+	list, err := h.service.List(r.Context(), params)
+	if err != nil {
+		h.internalError(w, "list products", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, list)
+}
+
+func (h *Handler) Filters(w http.ResponseWriter, r *http.Request) {
+	options, err := h.service.Filters(r.Context())
+	if err != nil {
+		h.internalError(w, "load filters", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, options)
+}
+
+func (h *Handler) internalError(w http.ResponseWriter, action string, err error) {
+	h.logger.Error(action, "error", err)
+	httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+}
+
+// parseParams validates the query string. An empty value counts as not given.
+func parseParams(q url.Values) (Params, error) {
+	p := Params{
+		Platforms: values(q, "platform"),
+		Regions:   values(q, "region"),
+		Genres:    values(q, "genre"),
+		Sort:      defaultSort,
+		Page:      1,
+		PageSize:  defaultPageSize,
+	}
+
+	if sort := strings.TrimSpace(q.Get("sort")); sort != "" {
+		if _, ok := orderBy[sort]; !ok {
+			return Params{}, errors.New("sort must be popularity, newest, price_asc or price_desc")
+		}
+		p.Sort = sort
+	}
+
+	var err error
+	if p.PriceMin, err = number(q, "price_min", 0); err != nil {
+		return Params{}, err
+	}
+	if p.PriceMax, err = number(q, "price_max", 0); err != nil {
+		return Params{}, err
+	}
+	if p.PriceMin != nil && p.PriceMax != nil && *p.PriceMin > *p.PriceMax {
+		return Params{}, errors.New("price_min must not be greater than price_max")
+	}
+
+	page, err := number(q, "page", 1)
+	if err != nil {
+		return Params{}, err
+	}
+	if page != nil {
+		p.Page = *page
+	}
+	pageSize, err := number(q, "page_size", 1)
+	if err != nil {
+		return Params{}, err
+	}
+	if pageSize != nil {
+		p.PageSize = min(*pageSize, maxPageSize)
+	}
+	return p, nil
+}
+
+func values(q url.Values, name string) []string {
+	var result []string
+	for _, v := range q[name] {
+		// Postgres rejects NUL bytes and invalid UTF-8; replaced, they simply match nothing.
+		v = strings.ReplaceAll(strings.ToValidUTF8(v, "�"), "\x00", "�")
+		if v = strings.TrimSpace(v); v != "" {
+			result = append(result, v)
+		}
+	}
+	return result
+}
+
+// number returns nil if the parameter is not given.
+func number(q url.Values, name string, lowest int) (*int, error) {
+	text := strings.TrimSpace(q.Get(name))
+	if text == "" {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < lowest {
+		return nil, fmt.Errorf("%s must be a whole number, at least %d", name, lowest)
+	}
+	return &n, nil
+}
+
+```
+
+### [2026-12-10T20:38:58.442Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+content:
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// seedSource is fixed so that every run produces the same data.
+const seedSource = 42
+
+var ErrAlreadySeeded = errors.New("products already exist")
+
+type SeedCounts struct {
+	Products int
+	Sellers  int
+	Offers   int
+}
+
+type seedSeller struct {
+	name   string
+	rating float64
+}
+
+type seedOffer struct {
+	seller     int // index in the sellers slice
+	priceCents int
+	stock      int
+	active     bool
+}
+
+type seedProduct struct {
+	seedGame
+	slug        string
+	description string
+	region      string
+	popularity  int
+	offers      []seedOffer
+}
+
+// Seed fills an empty catalog. With reset it replaces the existing one.
+func Seed(ctx context.Context, pool *pgxpool.Pool, reset bool) (SeedCounts, error) {
+	sellers, products := generate()
+	counts := SeedCounts{Products: len(products), Sellers: len(sellers)}
+	for _, p := range products {
+		counts.Offers += len(p.offers)
+	}
+
+	// BeginFunc commits if the function returns nil and rolls back otherwise.
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if reset {
+			for _, table := range []string{"offers", "products", "sellers"} {
+				if _, err := tx.Exec(ctx, "DELETE FROM "+table); err != nil {
+					return fmt.Errorf("delete %s: %w", table, err)
+				}
+			}
+		} else {
+			var exists bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM products)").Scan(&exists); err != nil {
+				return fmt.Errorf("check for products: %w", err)
+			}
+			if exists {
+				return ErrAlreadySeeded
+			}
+		}
+		return insert(ctx, tx, sellers, products)
+	})
+	if err != nil {
+		return SeedCounts{}, err
+	}
+	return counts, nil
+}
+
+// insert sends everything in batches, because each separate round trip to a remote database is slow.
+func insert(ctx context.Context, tx pgx.Tx, sellers []seedSeller, products []seedProduct) error {
+	sellerIDs := make([]int64, len(sellers))
+	productIDs := make([]int64, len(products))
+
+	batch := &pgx.Batch{}
+	for i, s := range sellers {
+		batch.Queue("INSERT INTO sellers (name, rating) VALUES ($1, $2) RETURNING id", s.name, s.rating).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&sellerIDs[i]) })
+	}
+	for i, p := range products {
+		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity)
+			VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8) RETURNING id`,
+			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&productIDs[i]) })
+	}
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return fmt.Errorf("insert sellers and products: %w", err)
+	}
+
+	var offers [][]any
+	for i, p := range products {
+		for _, o := range p.offers {
+			offers = append(offers, []any{productIDs[i], sellerIDs[o.seller], o.priceCents, currencyEUR, o.stock, o.active})
+		}
+	}
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"offers"},
+		[]string{"product_id", "seller_id", "price_cents", "currency", "stock_count", "active"},
+		pgx.CopyFromRows(offers))
+	if err != nil {
+		return fmt.Errorf("insert offers: %w", err)
+	}
+	return nil
+}
+
+func generate() ([]seedSeller, []seedProduct) {
+	rng := rand.New(rand.NewSource(seedSource))
+
+	sellers := make([]seedSeller, len(sellerNames))
+	for i, name := range sellerNames {
+		// 38 to 50 tenths, so 3.8 to 5.0.
+		sellers[i] = seedSeller{name: name, rating: float64(38+rng.Intn(13)) / 10}
+	}
+
+	products := make([]seedProduct, len(seedGames))
+	for i, game := range seedGames {
+		products[i] = seedProduct{
+			seedGame: game,
+			slug:     slugify(game.name + " " + game.platform),
+			description: fmt.Sprintf("%s is a %s game. This is a digital key to activate on %s.",
+				game.name, game.genre, game.platform),
+			region:     seedRegions[rng.Intn(len(seedRegions))],
+			popularity: rng.Intn(1001),
+			offers:     generateOffers(rng, len(sellers)),
+		}
+	}
+	return sellers, products
+}
+
+func generateOffers(rng *rand.Rand, sellerCount int) []seedOffer {
+	base := 499 + rng.Intn(6999-499+1)
+	count := 3 + rng.Intn(3)
+
+	offers := make([]seedOffer, count)
+	// Perm gives every offer of a product a different seller.
+	for i, seller := range rng.Perm(sellerCount)[:count] {
+		offer := seedOffer{
+			seller:     seller,
+			priceCents: base * (70 + rng.Intn(61)) / 100,
+			stock:      1 + rng.Intn(50),
+			active:     true,
+		}
+		// About 5% of offers are unavailable. The first one never is, so no product disappears.
+		if i > 0 && rng.Intn(100) < 7 {
+			if rng.Intn(2) == 0 {
+				offer.stock = 0
+			} else {
+				offer.active = false
+			}
+		}
+		offers[i] = offer
+	}
+	return offers
+}
+
+var plainLetters = strings.NewReplacer("'", "", "’", "", "é", "e", "ō", "o")
+
+func slugify(text string) string {
+	words := strings.FieldsFunc(plainLetters.Replace(strings.ToLower(text)), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
+	return strings.Join(words, "-")
+}
+
+```
+
+### [2026-12-10T20:39:23.238Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed_data.go
+content:
+package catalog
+
+type seedGame struct {
+	name        string
+	platform    string
+	genre       string
+	releaseDate string
+}
+
+const (
+	steam       = "Steam"
+	xbox        = "Xbox"
+	playStation = "PlayStation"
+	nintendo    = "Nintendo"
+	eaApp       = "EA App"
+	epicGames   = "Epic Games"
+
+	action     = "Action"
+	adventure  = "Adventure"
+	rpg        = "RPG"
+	shooter    = "Shooter"
+	strategy   = "Strategy"
+	simulation = "Simulation"
+	sports     = "Sports"
+	racing     = "Racing"
+	puzzle     = "Puzzle"
+	indie      = "Indie"
+)
+
+var seedRegions = []string{"Global", "Europe", "United States"}
+
+// Invented names, not real companies.
+var sellerNames = []string{
+	"KeyHarbor", "PixelVault", "LootLantern", "NovaKeys", "QuestCrate",
+	"GameGrove", "ByteBazaar", "CipherCart", "RespawnDepot",
+}
+
+var seedGames = []seedGame{
+	{"The Witcher 3: Wild Hunt", steam, rpg, "2015-05-19"},
+	{"Cyberpunk 2077", steam, rpg, "2020-12-10"},
+	{"Elden Ring", steam, rpg, "2022-02-25"},
+	{"Baldur's Gate 3", steam, rpg, "2023-08-03"},
+	{"Red Dead Redemption 2", steam, adventure, "2019-12-05"},
+	{"Grand Theft Auto V", steam, action, "2015-04-14"},
+	{"Counter-Strike: Source", steam, shooter, "2004-11-01"},
+	{"Half-Life 2", steam, shooter, "2004-11-16"},
+	{"Half-Life: Alyx", steam, shooter, "2020-03-23"},
+	{"Portal 2", steam, puzzle, "2011-04-19"},
+	{"Left 4 Dead 2", steam, shooter, "2009-11-17"},
+	{"Sid Meier's Civilization VI", steam, strategy, "2016-10-21"},
+	{"Total War: Warhammer III", steam, strategy, "2022-02-17"},
+	{"Crusader Kings III", steam, strategy, "2020-09-01"},
+	{"Hearts of Iron IV", steam, strategy, "2016-06-06"},
+	{"Stellaris", steam, strategy, "2016-05-09"},
+	{"Age of Empires IV", steam, strategy, "2021-10-28"},
+	{"XCOM 2", steam, strategy, "2016-02-05"},
+	{"RimWorld", steam, simulation, "2018-10-17"},
+	{"Cities: Skylines", steam, simulation, "2015-03-10"},
+	{"Euro Truck Simulator 2", steam, simulation, "2012-10-18"},
+	{"Stardew Valley", steam, indie, "2016-02-26"},
+	{"Terraria", steam, indie, "2011-05-16"},
+	{"Hollow Knight", steam, indie, "2017-02-24"},
+	{"Celeste", steam, indie, "2018-01-25"},
+	{"Hades", steam, indie, "2020-09-17"},
+	{"Dead Cells", steam, indie, "2018-08-07"},
+	{"Vampire Survivors", steam, indie, "2022-10-20"},
+	{"Slay the Spire", steam, strategy, "2019-01-23"},
+	{"Disco Elysium", steam, rpg, "2019-10-15"},
+	{"Divinity: Original Sin 2", steam, rpg, "2017-09-14"},
+	{"Monster Hunter: World", steam, action, "2018-08-09"},
+	{"Sekiro: Shadows Die Twice", steam, action, "2019-03-22"},
+	{"Dark Souls III", steam, rpg, "2016-04-12"},
+	{"Resident Evil 4", steam, action, "2023-03-24"},
+	{"Resident Evil Village", steam, action, "2021-05-07"},
+	{"Devil May Cry 5", steam, action, "2019-03-08"},
+	{"Doom Eternal", steam, shooter, "2020-03-20"},
+	{"The Talos Principle", steam, puzzle, "2014-12-11"},
+	{"The Witness", steam, puzzle, "2016-01-26"},
+	{"Baba Is You", steam, puzzle, "2019-03-13"},
+	{"Subnautica", steam, adventure, "2018-01-23"},
+	{"Firewatch", steam, adventure, "2016-02-09"},
+	{"Outer Wilds", steam, adventure, "2020-06-18"},
+
+	{"Halo Infinite", xbox, shooter, "2021-12-08"},
+	{"Halo: The Master Chief Collection", xbox, shooter, "2014-11-11"},
+	{"Gears 5", xbox, shooter, "2019-09-10"},
+	{"Gears of War 4", xbox, shooter, "2016-10-11"},
+	{"Forza Horizon 5", xbox, racing, "2021-11-09"},
+	{"Forza Horizon 4", xbox, racing, "2018-10-02"},
+	{"Forza Motorsport", xbox, racing, "2023-10-10"},
+	{"Starfield", xbox, rpg, "2023-09-06"},
+	{"Fallout 4", xbox, rpg, "2015-11-10"},
+	{"The Elder Scrolls V: Skyrim", xbox, rpg, "2011-11-11"},
+	{"Sea of Thieves", xbox, adventure, "2018-03-20"},
+	{"Grounded", xbox, adventure, "2022-09-27"},
+	{"Microsoft Flight Simulator", xbox, simulation, "2020-08-18"},
+	{"Ori and the Will of the Wisps", xbox, indie, "2020-03-11"},
+	{"Cuphead", xbox, indie, "2017-09-29"},
+	{"Psychonauts 2", xbox, adventure, "2021-08-25"},
+	{"State of Decay 2", xbox, action, "2018-05-22"},
+	{"Quantum Break", xbox, action, "2016-04-05"},
+	{"Call of Duty: Modern Warfare III", xbox, shooter, "2023-11-10"},
+	{"Diablo IV", xbox, rpg, "2023-06-05"},
+	{"Assassin's Creed Valhalla", xbox, action, "2020-11-10"},
+	{"Far Cry 6", xbox, shooter, "2021-10-07"},
+	{"Tekken 8", xbox, action, "2024-01-26"},
+	{"Hi-Fi Rush", xbox, action, "2023-01-25"},
+	{"NBA 2K24", xbox, sports, "2023-09-08"},
+
+	{"God of War Ragnarök", playStation, action, "2022-11-09"},
+	{"God of War", playStation, action, "2018-04-20"},
+	{"Marvel's Spider-Man 2", playStation, action, "2023-10-20"},
+	{"Marvel's Spider-Man: Miles Morales", playStation, action, "2020-11-12"},
+	{"The Last of Us Part I", playStation, adventure, "2022-09-02"},
+	{"The Last of Us Part II", playStation, adventure, "2020-06-19"},
+	{"Uncharted 4: A Thief's End", playStation, adventure, "2016-05-10"},
+	{"Horizon Zero Dawn", playStation, rpg, "2017-02-28"},
+	{"Horizon Forbidden West", playStation, rpg, "2022-02-18"},
+	{"Ghost of Tsushima", playStation, action, "2020-07-17"},
+	{"Bloodborne", playStation, rpg, "2015-03-24"},
+	{"Demon's Souls", playStation, rpg, "2020-11-12"},
+	{"Ratchet & Clank: Rift Apart", playStation, adventure, "2021-06-11"},
+	{"Returnal", playStation, shooter, "2021-04-30"},
+	{"Gran Turismo 7", playStation, racing, "2022-03-04"},
+	{"Gran Turismo Sport", playStation, racing, "2017-10-17"},
+	{"MLB The Show 23", playStation, sports, "2023-03-28"},
+	{"Final Fantasy XVI", playStation, rpg, "2023-06-22"},
+	{"Final Fantasy VII Rebirth", playStation, rpg, "2024-02-29"},
+	{"Persona 5 Royal", playStation, rpg, "2020-03-31"},
+	{"Astro Bot", playStation, adventure, "2024-09-06"},
+	{"Sackboy: A Big Adventure", playStation, puzzle, "2020-11-12"},
+	{"Tetris Effect", playStation, puzzle, "2018-11-09"},
+	{"Until Dawn", playStation, adventure, "2015-08-25"},
+	{"Street Fighter 6", playStation, action, "2023-06-02"},
+
+	{"The Legend of Zelda: Breath of the Wild", nintendo, adventure, "2017-03-03"},
+	{"The Legend of Zelda: Tears of the Kingdom", nintendo, adventure, "2023-05-12"},
+	{"Super Mario Odyssey", nintendo, adventure, "2017-10-27"},
+	{"Super Mario Bros. Wonder", nintendo, action, "2023-10-20"},
+	{"Mario Kart 8 Deluxe", nintendo, racing, "2017-04-28"},
+	{"Super Smash Bros. Ultimate", nintendo, action, "2018-12-07"},
+	{"Animal Crossing: New Horizons", nintendo, simulation, "2020-03-20"},
+	{"Pokémon Scarlet", nintendo, rpg, "2022-11-18"},
+	{"Pokémon Legends: Arceus", nintendo, rpg, "2022-01-28"},
+	{"Splatoon 3", nintendo, shooter, "2022-09-09"},
+	{"Metroid Dread", nintendo, action, "2021-10-08"},
+	{"Fire Emblem: Three Houses", nintendo, strategy, "2019-07-26"},
+	{"Xenoblade Chronicles 3", nintendo, rpg, "2022-07-29"},
+	{"Luigi's Mansion 3", nintendo, puzzle, "2019-10-31"},
+	{"Kirby and the Forgotten Land", nintendo, adventure, "2022-03-25"},
+	{"Pikmin 4", nintendo, strategy, "2023-07-21"},
+	{"Nintendo Switch Sports", nintendo, sports, "2022-04-29"},
+	{"Mario Strikers: Battle League", nintendo, sports, "2022-06-10"},
+	{"Donkey Kong Country: Tropical Freeze", nintendo, action, "2018-05-04"},
+
+	{"EA Sports FC 24", eaApp, sports, "2023-09-29"},
+	{"EA Sports FC 25", eaApp, sports, "2024-09-27"},
+	{"Madden NFL 24", eaApp, sports, "2023-08-18"},
+	{"F1 23", eaApp, racing, "2023-06-16"},
+	{"Need for Speed Unbound", eaApp, racing, "2022-12-02"},
+	{"Need for Speed Heat", eaApp, racing, "2019-11-08"},
+	{"Battlefield 2042", eaApp, shooter, "2021-11-19"},
+	{"Battlefield V", eaApp, shooter, "2018-11-20"},
+	{"Titanfall 2", eaApp, shooter, "2016-10-28"},
+	{"Star Wars Jedi: Survivor", eaApp, action, "2023-04-28"},
+	{"Mass Effect Legendary Edition", eaApp, rpg, "2021-05-14"},
+	{"Dragon Age: The Veilguard", eaApp, rpg, "2024-10-31"},
+	{"The Sims 4", eaApp, simulation, "2014-09-02"},
+	{"It Takes Two", eaApp, adventure, "2021-03-26"},
+	{"Dead Space", eaApp, action, "2023-01-27"},
+	{"Unravel Two", eaApp, puzzle, "2018-06-09"},
+	{"Command & Conquer Remastered Collection", eaApp, strategy, "2020-06-05"},
+
+	{"Alan Wake 2", epicGames, adventure, "2023-10-27"},
+	{"Rocket League", epicGames, sports, "2015-07-07"},
+	{"Borderlands 3", epicGames, shooter, "2019-09-13"},
+	{"Tiny Tina's Wonderlands", epicGames, shooter, "2022-03-25"},
+	{"Control", epicGames, action, "2019-08-27"},
+	{"Hitman 3", epicGames, action, "2021-01-20"},
+	{"Satisfactory", epicGames, simulation, "2019-03-19"},
+	{"Anno 1800", epicGames, strategy, "2019-04-16"},
+	{"The Crew Motorfest", epicGames, racing, "2023-09-14"},
+	{"Kingdom Hearts III", epicGames, rpg, "2021-03-30"},
+	{"Dead Island 2", epicGames, action, "2023-04-21"},
+	{"Sifu", epicGames, indie, "2022-02-08"},
+	{"Untitled Goose Game", epicGames, puzzle, "2019-09-20"},
+	{"Fall Guys", epicGames, indie, "2020-08-04"},
+}
+
+```
+
+### [2026-12-10T20:39:26.791Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\cmd\seed\main.go
+content:
+// Command seed fills the database with generated catalog data.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+)
+
+func main() {
+	reset := flag.Bool("reset", false, "delete the existing catalog before seeding")
+	flag.Parse()
+
+	if err := run(*reset); err != nil {
+		fmt.Fprintln(os.Stderr, "fatal:", err)
+		os.Exit(1)
+	}
+}
+
+func run(reset bool) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if err := database.Migrate(ctx, pool); err != nil {
+		return err
+	}
+
+	counts, err := catalog.Seed(ctx, pool, reset)
+	if errors.Is(err, catalog.ErrAlreadySeeded) {
+		return errors.New("products already exist, nothing was changed (use -reset to replace them)")
+	}
+	if err != nil {
+		return fmt.Errorf("seed: %w", err)
+	}
+	fmt.Printf("created %d products, %d sellers, %d offers\n", counts.Products, counts.Sellers, counts.Offers)
+	return nil
+}
+
+```
+
+### [2026-12-10T20:39:34.706Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query_test.go
+content:
+package catalog
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func ptr(n int) *int { return &n }
+
+func TestBuildQuery(t *testing.T) {
+	base := Params{Sort: "popularity", Page: 1, PageSize: 24}
+	with := func(change func(*Params)) Params {
+		p := base
+		change(&p)
+		return p
+	}
+
+	tests := []struct {
+		name      string
+		params    Params
+		wantWhere string // empty means no WHERE after the offers join
+		wantArgs  []any  // filter arguments, without limit and offset
+		wantOrder string
+		offset    int64
+	}{
+		{"no filters", base, "", nil, "p.popularity DESC, p.id", 0},
+		{"platform", with(func(p *Params) { p.Platforms = []string{"Steam"} }),
+			"p.platform = ANY($1)", []any{[]string{"Steam"}}, "p.popularity DESC, p.id", 0},
+		{"region", with(func(p *Params) { p.Regions = []string{"Global"} }),
+			"p.region = ANY($1)", []any{[]string{"Global"}}, "p.popularity DESC, p.id", 0},
+		{"several genres", with(func(p *Params) { p.Genres = []string{"RPG", "Puzzle"} }),
+			"p.genre = ANY($1)", []any{[]string{"RPG", "Puzzle"}}, "p.popularity DESC, p.id", 0},
+		{"price range", with(func(p *Params) { p.PriceMin, p.PriceMax = ptr(100), ptr(2000) }),
+			"o.price_from_cents >= $1::bigint AND o.price_from_cents <= $2::bigint", []any{100, 2000}, "p.popularity DESC, p.id", 0},
+		{"combined", with(func(p *Params) {
+			p.Platforms, p.Genres, p.PriceMax = []string{"Xbox"}, []string{"RPG"}, ptr(500)
+		}), "p.platform = ANY($1) AND p.genre = ANY($2) AND o.price_from_cents <= $3::bigint",
+			[]any{[]string{"Xbox"}, []string{"RPG"}, 500}, "p.popularity DESC, p.id", 0},
+		{"newest", with(func(p *Params) { p.Sort = "newest" }), "", nil, "p.release_date DESC, p.id", 0},
+		{"price ascending", with(func(p *Params) { p.Sort = "price_asc" }), "", nil, "o.price_from_cents, p.id", 0},
+		{"price descending", with(func(p *Params) { p.Sort = "price_desc" }), "", nil, "o.price_from_cents DESC, p.id", 0},
+		{"unknown sort uses the default", with(func(p *Params) { p.Sort = "id; DROP TABLE products" }),
+			"", nil, "p.popularity DESC, p.id", 0},
+		{"third page", with(func(p *Params) { p.Page, p.PageSize = 3, 10 }), "", nil, "p.popularity DESC, p.id", 20},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			page, count := buildQuery(tt.params)
+
+			_, where, _ := strings.Cut(count.sql, "o.product_id = p.id")
+			if got := strings.TrimPrefix(where, "\nWHERE "); got != tt.wantWhere {
+				t.Errorf("where = %q, want %q", got, tt.wantWhere)
+			}
+			if !reflect.DeepEqual(count.args, tt.wantArgs) {
+				t.Errorf("count args = %#v, want %#v", count.args, tt.wantArgs)
+			}
+			wantPageArgs := append(append([]any{}, tt.wantArgs...), tt.params.PageSize, tt.offset)
+			if !reflect.DeepEqual(page.args, wantPageArgs) {
+				t.Errorf("page args = %#v, want %#v", page.args, wantPageArgs)
+			}
+			if !strings.Contains(page.sql, "ORDER BY "+tt.wantOrder+"\n") {
+				t.Errorf("sql does not order by %q:\n%s", tt.wantOrder, page.sql)
+			}
+		})
+	}
+}
+
+```
+
+### [2026-12-10T20:39:47.609Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler_test.go
+content:
+package catalog
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+type fakeRepository struct {
+	products []Product
+	total    int
+	options  FilterOptions
+	err      error
+	got      Params
+}
+
+func (f *fakeRepository) Products(_ context.Context, p Params) ([]Product, int, error) {
+	f.got = p
+	return f.products, f.total, f.err
+}
+
+func (f *fakeRepository) Filters(context.Context) (FilterOptions, error) {
+	return f.options, f.err
+}
+
+func newTestHandler(repo Repository) *Handler {
+	return NewHandler(NewService(repo), slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func serve(handler http.HandlerFunc, target string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	handler(rec, httptest.NewRequest(http.MethodGet, target, nil))
+	return rec
+}
+
+func TestListProductsParams(t *testing.T) {
+	defaults := Params{Sort: "popularity", Page: 1, PageSize: 24}
+
+	tests := []struct {
+		name  string
+		query string
+		want  Params
+	}{
+		{"defaults", "", defaults},
+		{"empty values are ignored", "platform=&region=%20&sort=&page=&page_size=&price_min=", defaults},
+		{"all parameters", "platform=Steam&platform=%20Xbox%20&region=Europe&genre=RPG&price_min=0&price_max=500&sort=price_desc&page=2&page_size=10",
+			Params{Platforms: []string{"Steam", "Xbox"}, Regions: []string{"Europe"}, Genres: []string{"RPG"},
+				PriceMin: ptr(0), PriceMax: ptr(500), Sort: "price_desc", Page: 2, PageSize: 10}},
+		{"page size is clamped", "page_size=500", Params{Sort: "popularity", Page: 1, PageSize: 60}},
+		{"bytes Postgres rejects are replaced", "genre=%00&genre=%ff",
+			Params{Genres: []string{"�", "�"}, Sort: "popularity", Page: 1, PageSize: 24}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeRepository{}
+			rec := serve(newTestHandler(repo).ListProducts, "/api/products?"+tt.query)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+			}
+			if !reflect.DeepEqual(repo.got, tt.want) {
+				t.Errorf("params = %+v, want %+v", repo.got, tt.want)
+			}
+		})
+	}
+}
+
+func TestListProductsInvalid(t *testing.T) {
+	tests := []struct {
+		query     string
+		parameter string
+	}{
+		{"sort=cheapest", "sort"},
+		{"price_min=abc", "price_min"},
+		{"price_min=-1", "price_min"},
+		{"price_max=1.5", "price_max"},
+		{"price_max=-1", "price_max"},
+		{"price_min=10&price_max=5", "price_min"},
+		{"page=0", "page"},
+		{"page=x", "page"},
+		{"page=99999999999999999999", "page"},
+		{"page_size=0", "page_size"},
+		{"page_size=ten", "page_size"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			rec := serve(newTestHandler(&fakeRepository{}).ListProducts, "/api/products?"+tt.query)
+
+			body := rec.Body.String()
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", rec.Code)
+			}
+			if !strings.Contains(body, `"code":"invalid_parameter"`) || !strings.Contains(body, tt.parameter) {
+				t.Errorf("body = %s, want invalid_parameter naming %s", body, tt.parameter)
+			}
+		})
+	}
+}
+
+func TestResponses(t *testing.T) {
+	product := Product{
+		ID: 12, Slug: "a-steam", Name: "A", Platform: "Steam", Region: "Global", Genre: "RPG",
+		ReleaseDate: "2015-05-19", PriceFromCents: 599, Currency: "EUR", OffersCount: 4,
+	}
+	full := &fakeRepository{
+		products: []Product{product},
+		total:    148,
+		options: FilterOptions{
+			Platforms: []FilterValue{{Value: "Steam", Count: 41}},
+			Price:     PriceRange{MinCents: 199, MaxCents: 6999, Currency: "EUR"},
+		},
+	}
+	empty := &fakeRepository{options: FilterOptions{Price: PriceRange{Currency: "EUR"}}}
+	broken := &fakeRepository{err: errors.New("secret detail")}
+
+	tests := []struct {
+		name    string
+		handler http.HandlerFunc
+		status  int
+		want    string
+	}{
+		{"products", newTestHandler(full).ListProducts, 200,
+			`{"items":[{"id":12,"slug":"a-steam","name":"A","platform":"Steam","region":"Global","genre":"RPG","cover_url":null,"release_date":"2015-05-19","price_from_cents":599,"currency":"EUR","offers_count":4}],"page":1,"page_size":24,"total":148}`},
+		{"no products", newTestHandler(empty).ListProducts, 200,
+			`{"items":[],"page":1,"page_size":24,"total":0}`},
+		{"filters", newTestHandler(full).Filters, 200,
+			`{"platforms":[{"value":"Steam","count":41}],"regions":[],"genres":[],"price":{"min_cents":199,"max_cents":6999,"currency":"EUR"}}`},
+		{"empty filters", newTestHandler(empty).Filters, 200,
+			`{"platforms":[],"regions":[],"genres":[],"price":{"min_cents":0,"max_cents":0,"currency":"EUR"}}`},
+		{"products error", newTestHandler(broken).ListProducts, 500,
+			`{"error":{"code":"internal_error","message":"internal server error"}}`},
+		{"filters error", newTestHandler(broken).Filters, 500,
+			`{"error":{"code":"internal_error","message":"internal server error"}}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := serve(tt.handler, "/api/products")
+
+			if rec.Code != tt.status {
+				t.Errorf("status = %d, want %d", rec.Code, tt.status)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != tt.want {
+				t.Errorf("body = %s\nwant %s", got, tt.want)
+			}
+		})
+	}
+}
+
+```
+
+### [2026-12-10T20:39:54.111Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed_test.go
+content:
+package catalog
+
+import (
+	"reflect"
+	"slices"
+	"testing"
+)
+
+func TestGenerate(t *testing.T) {
+	sellers, products := generate()
+
+	if len(sellers) < 8 || len(sellers) > 10 {
+		t.Errorf("sellers = %d, want 8 to 10", len(sellers))
+	}
+	for _, s := range sellers {
+		if s.rating < 3.8 || s.rating > 5 {
+			t.Errorf("rating of %s = %v", s.name, s.rating)
+		}
+	}
+	if len(products) < 140 || len(products) > 170 {
+		t.Errorf("products = %d, want about 150", len(products))
+	}
+
+	slugs := map[string]bool{}
+	seen := map[string]int{}
+	total, unavailable := 0, 0
+	for _, p := range products {
+		if slugs[p.slug] {
+			t.Errorf("duplicate slug %s", p.slug)
+		}
+		slugs[p.slug] = true
+		seen[p.platform]++
+		seen[p.region]++
+		seen[p.genre]++
+
+		if len(p.offers) < 3 || len(p.offers) > 5 {
+			t.Errorf("%s has %d offers", p.name, len(p.offers))
+		}
+		offerSellers := map[int]bool{}
+		available := false
+		for _, o := range p.offers {
+			offerSellers[o.seller] = true
+			total++
+			if o.active && o.stock > 0 {
+				available = true
+			} else {
+				unavailable++
+			}
+		}
+		if len(offerSellers) != len(p.offers) {
+			t.Errorf("%s has two offers from one seller", p.name)
+		}
+		if !available {
+			t.Errorf("%s has no available offer", p.name)
+		}
+	}
+
+	values := slices.Concat(seedRegions,
+		[]string{steam, xbox, playStation, nintendo, eaApp, epicGames},
+		[]string{action, adventure, rpg, shooter, strategy, simulation, sports, racing, puzzle, indie})
+	for _, value := range values {
+		if seen[value] < 3 {
+			t.Errorf("%q is used by %d products, want several", value, seen[value])
+		}
+	}
+	if len(seen) != len(values) {
+		t.Errorf("unexpected platform, region or genre value: %v", seen)
+	}
+
+	if percent := unavailable * 100 / total; percent < 3 || percent > 7 {
+		t.Errorf("unavailable offers = %d%%, want about 5%%", percent)
+	}
+
+	againSellers, againProducts := generate()
+	if !reflect.DeepEqual(sellers, againSellers) || !reflect.DeepEqual(products, againProducts) {
+		t.Error("generate is not deterministic")
+	}
+}
+
+func TestSlugify(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"The Witcher 3: Wild Hunt Steam", "the-witcher-3-wild-hunt-steam"},
+		{"Pokémon Scarlet Nintendo", "pokemon-scarlet-nintendo"},
+		{"God of War Ragnarök PlayStation", "god-of-war-ragnarok-playstation"},
+		{"Baldur's Gate 3 EA App", "baldurs-gate-3-ea-app"},
+	}
+	for _, tt := range tests {
+		if got := slugify(tt.in); got != tt.want {
+			t.Errorf("slugify(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+```
+
+### [2026-12-10T20:40:10.574Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go
+content:
+package catalog
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+)
+
+// testPool returns a pool on a new, empty, migrated schema, so these tests
+// do not disturb other packages that use the same test database.
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+	}
+	ctx := context.Background()
+
+	admin, err := database.Connect(ctx, raw)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, "DROP SCHEMA IF EXISTS catalog_test CASCADE; CREATE SCHEMA catalog_test"); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal("TEST_DATABASE_URL is not a URL")
+	}
+	q := u.Query()
+	q.Set("search_path", "catalog_test")
+	u.RawQuery = q.Encode()
+
+	pool, err := database.Connect(ctx, u.String())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := database.Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	return pool
+}
+
+// Subtests share one schema and must run in order.
+func TestRepository(t *testing.T) {
+	pool := testPool(t)
+	repo := NewRepository(pool)
+	ctx := context.Background()
+
+	t.Run("empty catalog", func(t *testing.T) {
+		got, err := repo.Filters(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Platforms)+len(got.Regions)+len(got.Genres) != 0 || got.Price != (PriceRange{Currency: "EUR"}) {
+			t.Errorf("filters = %+v", got)
+		}
+	})
+
+	// Alpha: listed from 500 (the cheaper offers are sold out or inactive).
+	// Beta: listed from 1000. Gamma: no available offer, so not listed.
+	_, err := pool.Exec(ctx, `
+		INSERT INTO sellers (id, name, rating) VALUES (1, 'A', 4.0), (2, 'B', 5.0), (3, 'C', 4.5);
+		INSERT INTO products (id, slug, name, description, platform, region, genre, cover_url, release_date, popularity) VALUES
+			(1, 'alpha', 'Alpha', 'd', 'Steam', 'Global', 'RPG', '', '2020-01-01', 10),
+			(2, 'beta', 'Beta', 'd', 'Xbox', 'Europe', 'RPG', 'http://x/b.png', '2022-01-01', 20),
+			(3, 'gamma', 'Gamma', 'd', 'Steam', 'Global', 'Puzzle', NULL, '2024-01-01', 30);
+		INSERT INTO offers (product_id, seller_id, price_cents, stock_count, active) VALUES
+			(1, 1, 500, 1, true), (1, 2, 100, 0, true), (1, 3, 200, 5, false),
+			(2, 1, 1000, 1, true), (2, 2, 1500, 1, true),
+			(3, 1, 50, 0, true);`)
+	if err != nil {
+		t.Fatalf("insert fixture: %v", err)
+	}
+
+	t.Run("products", func(t *testing.T) {
+		base := Params{Sort: "popularity", Page: 1, PageSize: 24}
+		tests := []struct {
+			name   string
+			change func(*Params)
+			slugs  string
+			total  int
+		}{
+			{"all", func(*Params) {}, "beta,alpha", 2},
+			{"newest", func(p *Params) { p.Sort = "newest" }, "beta,alpha", 2},
+			{"price ascending", func(p *Params) { p.Sort = "price_asc" }, "alpha,beta", 2},
+			{"platform OR", func(p *Params) { p.Platforms = []string{"Steam", "Xbox"} }, "beta,alpha", 2},
+			{"filters AND", func(p *Params) { p.Platforms, p.Regions = []string{"Steam"}, []string{"Europe"} }, "", 0},
+			{"price bounds are inclusive", func(p *Params) { p.PriceMin, p.PriceMax = ptr(500), ptr(500) }, "alpha", 1},
+			{"huge price", func(p *Params) { p.PriceMin = ptr(1 << 40) }, "", 0},
+			{"unknown value", func(p *Params) { p.Genres = []string{"Nope"} }, "", 0},
+			{"second page", func(p *Params) { p.Page, p.PageSize = 2, 1 }, "alpha", 2},
+			{"past the end", func(p *Params) { p.Page = 1 << 62 }, "", 2},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				p := base
+				tt.change(&p)
+				products, total, err := repo.Products(ctx, p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var slugs []string
+				for _, product := range products {
+					slugs = append(slugs, product.Slug)
+				}
+				if got := strings.Join(slugs, ","); got != tt.slugs || total != tt.total {
+					t.Errorf("got %q total %d, want %q total %d", got, total, tt.slugs, tt.total)
+				}
+			})
+		}
+
+		products, _, err := repo.Products(ctx, Params{Sort: "price_asc", Page: 1, PageSize: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Product{{ID: 1, Slug: "alpha", Name: "Alpha", Platform: "Steam", Region: "Global", Genre: "RPG",
+			ReleaseDate: "2020-01-01", PriceFromCents: 500, Currency: "EUR", OffersCount: 1}}
+		if !reflect.DeepEqual(products, want) {
+			t.Errorf("product = %+v, want %+v", products, want)
+		}
+	})
+
+	t.Run("filters", func(t *testing.T) {
+		got, err := repo.Filters(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := FilterOptions{
+			Platforms: []FilterValue{{"Steam", 1}, {"Xbox", 1}},
+			Regions:   []FilterValue{{"Europe", 1}, {"Global", 1}},
+			Genres:    []FilterValue{{"RPG", 2}},
+			Price:     PriceRange{MinCents: 500, MaxCents: 1000, Currency: "EUR"},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("filters = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("seed", func(t *testing.T) {
+		if _, err := Seed(ctx, pool, false); !errors.Is(err, ErrAlreadySeeded) {
+			t.Fatalf("seeding a non-empty catalog: err = %v", err)
+		}
+
+		var runs []SeedCounts
+		for range 2 {
+			counts, err := Seed(ctx, pool, true)
+			if err != nil {
+				t.Fatalf("Seed: %v", err)
+			}
+			var stored SeedCounts
+			err = pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM sellers), (SELECT count(*) FROM offers)").
+				Scan(&stored.Products, &stored.Sellers, &stored.Offers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored != counts {
+				t.Errorf("stored %+v, reported %+v", stored, counts)
+			}
+			runs = append(runs, stored)
+		}
+		if len(slices.Compact(runs)) != 1 {
+			t.Errorf("counts differ between runs: %+v", runs)
+		}
+
+		_, total, err := repo.Products(ctx, Params{Sort: "popularity", Page: 1, PageSize: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != runs[0].Products {
+			t.Errorf("listed products = %d, want all %d", total, runs[0].Products)
+		}
+	})
+}
+
+```
+
+### [2026-12-10T20:40:19.300Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend && python - <<'EOF'
+def edit(p, pairs):
+	s=open(p,encoding='utf-8',newline='').read()
+	nl='\r\n' if '\r\n' in s else '\n'
+	s=s.replace('\r\n','\n')
+	for a,b in pairs:
+		assert a in s,(p,a)
+		s=s.replace(a,b)
+	open(p,'w',encoding='utf-8',newline='').write(s.replace('\n',nl))
+
+edit('internal/platform/server/server.go',[
+('''// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+''','''type Catalog interface {
+	ListProducts(w http.ResponseWriter, r *http.Request)
+	Filters(w http.ResponseWriter, r *http.Request)
+}
+
+// NewRouter wires the routes.
+'''),
+('db health.Pinger, frontend http.Handler','db health.Pinger, catalog Catalog, frontend http.Handler'),
+('''	r.Get("/healthz", health.Handler(db))
+''','''	r.Get("/healthz", health.Handler(db))
+	r.Get("/api/products", catalog.ListProducts)
+	r.Get("/api/filters", catalog.Filters)
+'''),
+])
+edit('internal/platform/server/server_test.go',[
+('''var discard =''','''type fakeCatalog struct{}
+
+func (fakeCatalog) ListProducts(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("products"))
+}
+
+func (fakeCatalog) Filters(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("filters"))
+}
+
+var discard ='''),
+('NewRouter(discard, fakePinger{}, frontend)\n\tbroken','NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)\n\tbroken'),
+('fakePinger{err: errors.New("down")}, frontend)','fakePinger{err: errors.New("down")}, fakeCatalog{}, frontend)'),
+('''		{"unknown api path",''','''		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
+		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
+		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
+		{"unknown api path",'''),
+('''	router := NewRouter(discard, fakePinger{}, frontend)''','''	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)'''),
+])
+edit('cmd/server/main.go',[
+('''	router := server.NewRouter(log, pool, web.Handler(cfg.WebDir, log))
+''','''	catalogHandler := catalog.NewHandler(catalog.NewService(catalog.NewRepository(pool)), log)
+	router := server.NewRouter(log, pool, catalogHandler, web.Handler(cfg.WebDir, log))
+'''),
+('''	"syscall"
+
+''','''	"syscall"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+'''),
+])
+edit('internal/platform/health/health.go',[('pingTimeout = 2 * time.Second','pingTimeout = 5 * time.Second')])
+edit('internal/platform/health/health_test.go',[
+('''func TestHandler(t *testing.T) {''','''type deadlinePinger struct{ left time.Duration }
+
+func (p *deadlinePinger) Ping(ctx context.Context) error {
+	deadline, _ := ctx.Deadline()
+	p.left = time.Until(deadline)
+	return nil
+}
+
+// A suspended Neon database can need a few seconds to wake up.
+func TestHandlerPingTimeout(t *testing.T) {
+	pinger := &deadlinePinger{}
+	Handler(pinger).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	if pinger.left < 4*time.Second || pinger.left > 5*time.Second {
+		t.Errorf("ping timeout = %v, want 5s", pinger.left)
+	}
+}
+
+func TestHandler(t *testing.T) {'''),
+('"testing"\n','"testing"\n\t"time"\n'),
+])
+EOF
+gofmt -l .; go vet ./... && go build ./... && set -a && . ../../.env && set +a && go test -count=1 ./... 2>&1 | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'
+description: Wire routes, raise ping timeout, then format-check, vet, build and test
+timeout: 600000
+```
+
+### [2026-12-10T20:40:19.535Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\migrations\0002_catalog.sql (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.270Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 49
+Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+```
+
+### [2026-12-10T20:40:22.382Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.496Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.569Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.634Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.722Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.784Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.854Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed_data.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.923Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\cmd\seed\main.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:22.984Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:23.065Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:23.122Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:23.186Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:40:59.536Z] tool
+
+**tool_result**
+
+```
+Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+--- FAIL: TestSlugify (0.00s)
+    seed_test.go:89: slugify("God of War Ragnarök PlayStation") = "god-of-war-ragnar-k-playstation", want "god-of-war-ragnarok-playstation"
+FAIL
+FAIL	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.843s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.621s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.835s
+--- FAIL: TestMigrate (0.95s)
+    database_test.go:25: Migrate run 1: apply migrations: partial migration error (type:sql,version:1): ERROR: duplicate key value violates unique constraint "pg_extension_name_index" (SQLSTATE 23505)
+FAIL
+FAIL	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	1.234s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.443s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.452s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.607s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.795s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.141s
+FAIL
+```
+
+### [2026-12-10T20:41:15.270Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\database_test.go
+```
+
+### [2026-12-10T20:41:15.277Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go
+```
+
+### [2026-12-10T20:41:15.290Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+```
+
+### [2026-12-10T20:41:15.294Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go
+```
+
+### [2026-12-10T20:41:15.394Z] tool
+
+**tool_result**
+
+```
+1	package database
+2	
+3	import (
+4		"context"
+5		"os"
+6		"testing"
+7	)
+8	
+9	func TestMigrate(t *testing.T) {
+10		url := os.Getenv("TEST_DATABASE_URL")
+11		if url == "" {
+12			t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+13		}
+14	
+15		ctx := context.Background()
+16		pool, err := Connect(ctx, url)
+17		if err != nil {
+18			t.Fatalf("Connect: %v", err)
+19		}
+20		defer pool.Close()
+21	
+22		// Running twice proves that migrations are idempotent.
+23		for i := 1; i <= 2; i++ {
+24			if err := Migrate(ctx, pool); err != nil {
+25				t.Fatalf("Migrate run %d: %v", i, err)
+26			}
+27		}
+28	
+29		var exists bool
+30		err = pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')").Scan(&exists)
+31		if err != nil {
+32			t.Fatalf("query extension: %v", err)
+33		}
+34		if !exists {
+35			t.Error("pg_trgm extension is missing")
+36		}
+37	}
+38	
+39	func TestConnectInvalidURL(t *testing.T) {
+40		if _, err := Connect(context.Background(), "not a url"); err == nil {
+41			t.Error("expected an error for an invalid URL")
+42		}
+43	}
+44
+```
+
+### [2026-12-10T20:41:15.397Z] tool
+
+**tool_result**
+
+```
+1	package server
+2	
+3	import (
+4		"context"
+5		"errors"
+6		"io"
+7		"log/slog"
+8		"net"
+9		"net/http"
+10		"net/http/httptest"
+11		"strings"
+12		"testing"
+13		"time"
+14	)
+15	
+16	type fakePinger struct{ err error }
+17	
+18	func (f fakePinger) Ping(context.Context) error { return f.err }
+19	
+20	var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+21	
+22	func TestRouter(t *testing.T) {
+23		frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+24			_, _ = w.Write([]byte("frontend"))
+25		})
+26		healthy := NewRouter(discard, fakePinger{}, frontend)
+27		broken := NewRouter(discard, fakePinger{err: errors.New("down")}, frontend)
+28	
+29		tests := []struct {
+30			name       string
+31			router     http.Handler
+32			method     string
+33			target     string
+34			wantStatus int
+35			wantBody   string
+36		}{
+37			{"healthy", healthy, http.MethodGet, "/healthz", 200, `{"status":"ok","db":"ok"}`},
+38			{"database down", broken, http.MethodGet, "/healthz", 503, `{"status":"error","db":"error"}`},
+39			{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
+40			{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
+41			{"wrong method", healthy, http.MethodPost, "/healthz", 405, `"code":"method_not_allowed"`},
+42			{"other paths go to the frontend", healthy, http.MethodGet, "/store", 200, "frontend"},
+43		}
+44	
+45		for _, tt := range tests {
+46			t.Run(tt.name, func(t *testing.T) {
+47				rec := httptest.NewRecorder()
+48				tt.router.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.target, nil))
+49	
+50				if rec.Code != tt.wantStatus {
+51					t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+52				}
+53				if !strings.Contains(rec.Body.String(), tt.wantBody) {
+54					t.Errorf("body = %q, want it to contain %q", rec.Body.String(), tt.wantBody)
+55				}
+56			})
+57		}
+58	}
+59	
+60	func TestRouterPanicReturnsJSON500(t *testing.T) {
+61		frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+62			panic("boom")
+63		})
+64		router := NewRouter(discard, fakePinger{}, frontend)
+65	
+66		rec := httptest.NewRecorder()
+67		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))
+68	
+69		if rec.Code != http.StatusInternalServerError {
+70			t.Fatalf("status = %d", rec.Code)
+71		}
+72		if !strings.Contains(rec.Body.String(), `"code":"internal_error"`) || strings.Contains(rec.Body.String(), "boom") {
+73			t.Errorf("unexpected body: %q", rec.Body.String())
+74		}
+75	}
+76	
+77	func TestRunStopsOnContextCancel(t *testing.T) {
+78		listener, err := net.Listen("tcp", "127.0.0.1:0")
+79		if err != nil {
+80			t.Fatal(err)
+81		}
+82		addr := listener.Addr().String()
+83		listener.Close()
+84	
+85		srv := NewHTTPServer(addr, http.NotFoundHandler())
+86		ctx, cancel := context.WithCancel(context.Background())
+87		done := make(chan error, 1)
+88		go func() { done <- Run(ctx, srv, discard) }()
+89	
+90		time.Sleep(100 * time.Millisecond)
+91		cancel()
+92	
+93		select {
+94		case err := <-done:
+95			if err != nil {
+96				t.Errorf("Run returned %v", err)
+97			}
+98		case <-time.After(3 * time.Second):
+99			t.Fatal("Run did not return after cancel")
+100		}
+101	}
+102
+```
+
+### [2026-12-10T20:41:15.400Z] tool
+
+**tool_result**
+
+```
+1	package server
+2	
+3	import (
+4		"context"
+5		"errors"
+6		"fmt"
+7		"log/slog"
+8		"net/http"
+9		"strings"
+10		"time"
+11	
+12		"github.com/go-chi/chi/v5"
+13	
+14		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health"
+15		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+16	)
+17	
+18	const shutdownTimeout = 10 * time.Second
+19	
+20	// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+21	// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+22	func NewRouter(logger *slog.Logger, db health.Pinger, frontend http.Handler) http.Handler {
+23		r := chi.NewRouter()
+24		r.Use(httpx.Recover(logger))
+25		r.Use(httpx.RequestLogger(logger))
+26	
+27		r.Get("/healthz", health.Handler(db))
+28	
+29		r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+30			if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
+31				httpx.NotFound(w, req)
+32				return
+33			}
+34			frontend.ServeHTTP(w, req)
+35		})
+36		r.MethodNotAllowed(httpx.MethodNotAllowed)
+37	
+38		return r
+39	}
+40	
+41	func NewHTTPServer(addr string, handler http.Handler) *http.Server {
+42		return &http.Server{
+43			Addr:              addr,
+44			Handler:           handler,
+45			ReadHeaderTimeout: 5 * time.Second,
+46			ReadTimeout:       15 * time.Second,
+47			WriteTimeout:      30 * time.Second,
+48			IdleTimeout:       120 * time.Second,
+49		}
+50	}
+51	
+52	// Run starts the server and blocks until ctx is cancelled (SIGINT or SIGTERM),
+53	// then lets in-flight requests finish before returning.
+54	func Run(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
+55		errCh := make(chan error, 1)
+56		go func() {
+57			logger.Info("server listening", "addr", srv.Addr)
+58			errCh <- srv.ListenAndServe()
+59		}()
+60	
+61		select {
+62		case err := <-errCh:
+63			return err
+64		case <-ctx.Done():
+65			logger.Info("shutting down")
+66		}
+67	
+68		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+69		defer cancel()
+70		if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+71			return fmt.Errorf("graceful shutdown: %w", err)
+72		}
+73		return nil
+74	}
+75
+```
+
+### [2026-12-10T20:41:15.403Z] tool
+
+**tool_result**
+
+```
+1	package main
+2	
+3	import (
+4		"context"
+5		"fmt"
+6		"os"
+7		"os/signal"
+8		"syscall"
+9	
+10		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+11		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+12		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger"
+13		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+14		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web"
+15	)
+16	
+17	func main() {
+18		if err := run(); err != nil {
+19			fmt.Fprintln(os.Stderr, "fatal:", err)
+20			os.Exit(1)
+21		}
+22	}
+23	
+24	func run() error {
+25		cfg, err := config.Load()
+26		if err != nil {
+27			return fmt.Errorf("load config: %w", err)
+28		}
+29		log := logger.New(os.Stdout, cfg.IsProduction())
+30	
+31		// The context is cancelled on Ctrl+C or SIGTERM (Heroku), which starts the graceful shutdown.
+32		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+33		defer stop()
+34	
+35		pool, err := database.Connect(ctx, cfg.DatabaseURL)
+36		if err != nil {
+37			log.Error("database connection failed", "error", err)
+38			return err
+39		}
+40		defer pool.Close()
+41	
+42		if err := database.Migrate(ctx, pool); err != nil {
+43			log.Error("database migration failed", "error", err)
+44			return err
+45		}
+46	
+47		router := server.NewRouter(log, pool, web.Handler(cfg.WebDir, log))
+48		return server.Run(ctx, server.NewHTTPServer(cfg.Addr(), router), log)
+49	}
+50
+```
+
+### [2026-12-10T20:41:15.616Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health.go
+```
+
+### [2026-12-10T20:41:15.650Z] tool
+
+**tool_result**
+
+```
+1	package health
+2	
+3	import (
+4		"context"
+5		"net/http"
+6		"time"
+7	
+8		"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+9	)
+10	
+11	const pingTimeout = 2 * time.Second
+12	
+13	// Pinger is satisfied by *pgxpool.Pool, and by a fake in tests.
+14	type Pinger interface {
+15		Ping(ctx context.Context) error
+16	}
+17	
+18	type response struct {
+19		Status string `json:"status"`
+20		DB     string `json:"db"`
+21	}
+22	
+23	func Handler(db Pinger) http.HandlerFunc {
+24		return func(w http.ResponseWriter, r *http.Request) {
+25			ctx, cancel := context.WithTimeout(r.Context(), pingTimeout)
+26			defer cancel()
+27	
+28			if err := db.Ping(ctx); err != nil {
+29				httpx.WriteJSON(w, http.StatusServiceUnavailable, response{Status: "error", DB: "error"})
+30				return
+31			}
+32			httpx.WriteJSON(w, http.StatusOK, response{Status: "ok", DB: "ok"})
+33		}
+34	}
+35
+```
+
+### [2026-12-10T20:41:15.906Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health_test.go
+```
+
+### [2026-12-10T20:41:15.964Z] tool
+
+**tool_result**
+
+```
+1	package health
+2	
+3	import (
+4		"context"
+5		"errors"
+6		"net/http"
+7		"net/http/httptest"
+8		"strings"
+9		"testing"
+10	)
+11	
+12	type fakePinger struct{ err error }
+13	
+14	func (f fakePinger) Ping(context.Context) error { return f.err }
+15	
+16	func TestHandler(t *testing.T) {
+17		tests := []struct {
+18			name       string
+19			pinger     fakePinger
+20			wantStatus int
+21			wantBody   string
+22		}{
+23			{"healthy database", fakePinger{}, http.StatusOK, `{"status":"ok","db":"ok"}`},
+24			{"failing database", fakePinger{err: errors.New("down")}, http.StatusServiceUnavailable, `{"status":"error","db":"error"}`},
+25		}
+26	
+27		for _, tt := range tests {
+28			t.Run(tt.name, func(t *testing.T) {
+29				rec := httptest.NewRecorder()
+30				Handler(tt.pinger).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+31	
+32				if rec.Code != tt.wantStatus {
+33					t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+34				}
+35				if got := strings.TrimSpace(rec.Body.String()); got != tt.wantBody {
+36					t.Errorf("body = %s, want %s", got, tt.wantBody)
+37				}
+38			})
+39		}
+40	}
+41
+```
+
+### [2026-12-10T20:41:18.299Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+old_string: "é", "e", "ō", "o")
+new_string: "é", "e", "ō", "o", "ö", "o")
+```
+
+### [2026-12-10T20:41:19.757Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go
+old_string:
+		t.Fatalf("create schema: %v", err)
+	}
+
+new_string:
+		t.Fatalf("create schema: %v", err)
+	}
+	// Without this the migration would create the extension inside catalog_test,
+	// and the next run would drop it together with the schema.
+	if _, err := admin.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public"); err != nil {
+		t.Fatalf("create extension: %v", err)
+	}
+
+```
+
+### [2026-12-10T20:41:21.289Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\database_test.go
+old_string:
+		t.Error("pg_trgm extension is missing")
+	}
+
+new_string:
+		t.Error("pg_trgm extension is missing")
+	}
+
+	for _, table := range []string{"products", "sellers", "offers"} {
+		if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
+			t.Fatalf("query table %s: %v", table, err)
+		}
+		if !exists {
+			t.Errorf("table %s is missing", table)
+		}
+	}
+
+```
+
+### [2026-12-10T20:41:23.251Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go
+old_string:
+// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, frontend http.Handler) http.Handler {
+new_string:
+type Catalog interface {
+	ListProducts(w http.ResponseWriter, r *http.Request)
+	Filters(w http.ResponseWriter, r *http.Request)
+}
+
+// NewRouter wires the routes.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, frontend http.Handler) http.Handler {
+```
+
+### [2026-12-10T20:41:24.298Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go
+old_string:
+	r.Get("/healthz", health.Handler(db))
+
+new_string:
+	r.Get("/healthz", health.Handler(db))
+	r.Get("/api/products", catalog.ListProducts)
+	r.Get("/api/filters", catalog.Filters)
+
+```
+
+### [2026-12-10T20:41:25.810Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+old_string:
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+new_string:
+type fakeCatalog struct{}
+
+func (fakeCatalog) ListProducts(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("products"))
+}
+
+func (fakeCatalog) Filters(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("filters"))
+}
+
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+```
+
+### [2026-12-10T20:41:27.088Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+old_string:
+	healthy := NewRouter(discard, fakePinger{}, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, frontend)
+new_string:
+	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, frontend)
+```
+
+### [2026-12-10T20:41:28.369Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+old_string: 		{"unknown api path", 
+new_string:
+		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
+		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
+		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
+		{"unknown api path",
+```
+
+### [2026-12-10T20:41:29.290Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go
+old_string:
+	router := NewRouter(discard, fakePinger{}, frontend)
+
+	rec
+new_string:
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)
+
+	rec
+```
+
+### [2026-12-10T20:41:30.428Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go
+old_string: 	router := server.NewRouter(log, pool, web.Handler(cfg.WebDir, log))
+new_string:
+	catalogHandler := catalog.NewHandler(catalog.NewService(catalog.NewRepository(pool)), log)
+	router := server.NewRouter(log, pool, catalogHandler, web.Handler(cfg.WebDir, log))
+```
+
+### [2026-12-10T20:41:31.648Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go
+old_string: 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+new_string:
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+```
+
+### [2026-12-10T20:41:32.364Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health.go
+old_string: pingTimeout = 2 * time.Second
+new_string: pingTimeout = 5 * time.Second
+```
+
+### [2026-12-10T20:41:34.252Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health_test.go
+old_string:
+	"testing"
+)
+new_string:
+	"testing"
+	"time"
+)
+
+type deadlinePinger struct{ left time.Duration }
+
+func (p *deadlinePinger) Ping(ctx context.Context) error {
+	deadline, _ := ctx.Deadline()
+	p.left = time.Until(deadline)
+	return nil
+}
+
+func TestHandlerPingTimeout(t *testing.T) {
+	pinger := &deadlinePinger{}
+	Handler(pinger).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	if pinger.left < 4*time.Second || pinger.left > 5*time.Second {
+		t.Errorf("ping timeout = %v, want 5s", pinger.left)
+	}
+}
+```
+
+### [2026-12-10T20:41:36.018Z] assistant
+
+**tool_use: Bash**
+
+```
+command: gofmt -l . ; go vet ./... && go build ./... && set -a && . ../../.env && set +a && { echo '--- first run, packages one at a time'; go test -p 1 -count=1 ./... 2>&1; echo '--- normal run'; go test -count=1 ./... 2>&1; echo '--- race check twice more'; go test -count=1 ./internal/catalog ./internal/platform/database 2>&1; } | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'
+description: Format-check, vet, build and run all tests, hiding database URLs
+timeout: 600000
+```
+
+### [2026-12-10T20:41:36.270Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.367Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.469Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\database\database_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.567Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.672Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.786Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:36.926Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.017Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.113Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\server\server_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.215Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.325Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\cmd\server\main.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.415Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:41:37.514Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\platform\health\health_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T20:42:14.216Z] tool
+
+**tool_result**
+
+```
+internal\platform\server\server_test.go
+--- first run, packages one at a time
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.875s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	0.726s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.460s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.810s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	1.610s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	1.538s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.447s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.332s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	1.939s
+--- normal run
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.438s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.704s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.904s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.651s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.529s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.426s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.618s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.066s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.070s
+--- race check twice more
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.157s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.567s
+```
+
+### [2026-12-10T20:42:24.924Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+gofmt -d internal/platform/server/server_test.go | head -30; gofmt -w internal/platform/server/server_test.go; gofmt -l .
+set -a && . ../../.env && set +a
+go test -v -count=1 ./internal/catalog ./internal/platform/database 2>&1 | grep -cE '^\s*--- PASS'; go test -v -count=1 ./internal/catalog ./internal/platform/database 2>&1 | grep -E -- '--- (FAIL|SKIP)|^\s*--- PASS: TestRepository|TestMigrate'
+S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad"
+go build -o "$S/server.exe" ./cmd/server && go build -o "$S/seed.exe" ./cmd/seed || exit 1
+case "$TEST_DATABASE_URL" in *\?*) export DATABASE_URL="$TEST_DATABASE_URL&search_path=catalog_test";; *) export DATABASE_URL="$TEST_DATABASE_URL?search_path=catalog_test";; esac
+export PORT=18099 APP_ENV=development
+echo "--- seed without -reset"; "$S/seed.exe"; echo "exit=$?"
+echo "--- seed -reset"; "$S/seed.exe" -reset; echo "exit=$?"
+"$S/server.exe" > "$S/server.log" 2>&1 & PID=$!
+for i in $(seq 1 30); do curl -s -o /dev/null localhost:18099/healthz && break; read -t 1 <> <(:) ; done
+for u in /healthz '/api/products?platform=Nintendo&genre=RPG&sort=price_asc&page_size=2' '/api/products?page=999' '/api/products?price_min=x' /api/filters /api/unknown; do echo "--- $u"; curl -s -w ' [%{http_code} %{time_total}s]\n' "localhost:18099$u" | head -c 1200; done
+kill $PID
+description: Check formatting and skips, then smoke-test seed and server on a test schema
+timeout: 600000
+```
+
+### [2026-12-10T20:42:36.651Z] tool
+
+**tool_result**
+
+```
+diff internal/platform/server/server_test.go.orig internal/platform/server/server_test.go
+--- internal/platform/server/server_test.go.orig
++++ internal/platform/server/server_test.go
+@@ -49,7 +49,7 @@
+ 		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
+ 		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
+ 		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
+-		{"unknown api path",healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
++		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
+ 		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
+ 		{"wrong method", healthy, http.MethodPost, "/healthz", 405, `"code":"method_not_allowed"`},
+ 		{"other paths go to the frontend", healthy, http.MethodGet, "/store", 200, "frontend"},
+56
+--- PASS: TestRepository (0.47s)
+    --- PASS: TestRepository/empty_catalog (0.01s)
+    --- PASS: TestRepository/products (0.02s)
+        --- PASS: TestRepository/products/all (0.00s)
+        --- PASS: TestRepository/products/newest (0.00s)
+        --- PASS: TestRepository/products/price_ascending (0.00s)
+        --- PASS: TestRepository/products/platform_OR (0.00s)
+        --- PASS: TestRepository/products/filters_AND (0.00s)
+        --- PASS: TestRepository/products/price_bounds_are_inclusive (0.00s)
+        --- PASS: TestRepository/products/huge_price (0.00s)
+        --- PASS: TestRepository/products/unknown_value (0.00s)
+        --- PASS: TestRepository/products/second_page (0.00s)
+        --- PASS: TestRepository/products/past_the_end (0.00s)
+    --- PASS: TestRepository/filters (0.00s)
+    --- PASS: TestRepository/seed (0.09s)
+=== RUN   TestMigrate
+--- PASS: TestMigrate (0.15s)
+--- seed without -reset
+fatal: products already exist, nothing was changed (use -reset to replace them)
+exit=1
+--- seed -reset
+created 144 products, 9 sellers, 569 offers
+exit=0
+--- /healthz
+{"status":"ok","db":"ok"}
+ [200 0.003846s]
+--- /api/products?platform=Nintendo&genre=RPG&sort=price_asc&page_size=2
+{"items":[{"id":391,"slug":"pokemon-legends-arceus-nintendo","name":"Pokémon Legends: Arceus","platform":"Nintendo","region":"Europe","genre":"RPG","cover_url":null,"release_date":"2022-01-28","price_from_cents":915,"currency":"EUR","offers_count":3},{"id":395,"slug":"xenoblade-chronicles-3-nintendo","name":"Xenoblade Chronicles 3","platform":"Nintendo","region":"United States","genre":"RPG","cover_url":null,"release_date":"2022-07-29","price_from_cents":3067,"currency":"EUR","offers_count":5}],"page":1,"page_size":2,"total":3}
+ [200 0.019187s]
+--- /api/products?page=999
+{"items":[],"page":999,"page_size":24,"total":144}
+ [200 0.006805s]
+--- /api/products?price_min=x
+{"error":{"code":"invalid_parameter","message":"price_min must be a whole number, at least 0"}}
+ [400 0.002535s]
+--- /api/filters
+{"platforms":[{"value":"EA App","count":17},{"value":"Epic Games","count":14},{"value":"Nintendo","count":19},{"value":"PlayStation","count":25},{"value":"Steam","count":44},{"value":"Xbox","count":25}],"regions":[{"value":"Europe","count":52},{"value":"Global","count":46},{"value":"United States","count":46}],"genres":[{"value":"Action","count":26},{"value":"Adventure","count":19},{"value":"Indie","count":11},{"value":"Puzzle","count":9},{"value":"Racing","count":10},{"value":"RPG","count":24},{"value":"Shooter","count":18},{"value":"Simulation","count":7},{"value":"Sports","count":8},{"value":"Strategy","count":12}],"price":{"min_cents":384,"max_cents":7123,"currency":"EUR"}}
+ [200 0.009481s]
+--- /api/unknown
+{"error":{"code":"not_found","message":"resource not found"}}
+ [404 0.002481s]
+```
+
+### [2026-12-10T20:42:44.847Z] assistant
+
+The server and seed command work end to end, and the database tests really ran with no skips. Now the final verification pass, and a look at how the logging script works before I write my log.
+
+### [2026-12-10T20:42:45.117Z] assistant
+
+**tool_use: Skill**
+
+```
+skill: superpowers:verification-before-completion
+```
+
+### [2026-12-10T20:42:45.206Z] tool
+
+**tool_result**
+
+```
+Launching skill: superpowers:verification-before-completion
+```
+
+### [2026-12-10T20:42:46.736Z] assistant
+
+**tool_use: Bash**
+
+```
+command: echo "gofmt:[$(gofmt -l .)]" && go vet ./... && echo vet-ok && go build ./... && echo build-ok && set -a && . ../../.env && set +a && go test -count=1 ./... 2>&1 | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'; rm -f "/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad/"{server.exe,seed.exe,server.log}; cd ../.. && git status --short && cat scripts/log-hook.ps1
+description: Final format, vet, build, test, status, and read the log script
+timeout: 600000
+```
+
+### [2026-12-10T20:43:00.833Z] tool
+
+**tool_result**
+
+```
+gofmt:[]
+vet-ok
+build-ok
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.988s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.376s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.568s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.446s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.304s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.227s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.314s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.830s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.117s
+ M DECISIONS.md
+ M README.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+# Hook script used by .claude/settings.json (see ai-logs/README.md).
+#
+# Modes:
+#   SubagentStop - log the finished subagent's transcript
+#   Stop         - log the new lines of the main session's transcript
+#   BlockGit     - PreToolUse guard: refuse git/gh commands that change anything (exit code 2)
+#
+# Every transcript produces two files:
+#   ai-logs/<name>.md           clean log: messages verbatim, tool calls as one-line stubs
+#   ai-logs/raw/<name>.full.md  full log: complete tool inputs and results in fenced blocks
+#
+# Claude Code passes the hook input as JSON on stdin.
+param(
+	[Parameter(Mandatory = $true)]
+	[ValidateSet('SubagentStop', 'Stop', 'BlockGit')]
+	[string]$Mode
+)
+
+$ErrorActionPreference = 'Stop'
+
+# Any failure below lands here: write it to ai-logs/.state/hook-errors.log (so it is
+# easy to find) and exit 1. Exit code 1 is a non-blocking hook error: Claude Code keeps
+# going and shows the stderr text in verbose mode (Ctrl+O). Never exit 2 here for the
+# logging modes, because exit code 2 on a Stop hook would stop Claude from finishing.
+trap {
+	try {
+		$errDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'ai-logs') '.state'
+		New-Item -ItemType Directory -Force -Path $errDir | Out-Null
+		$stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+		$line = "[$stamp] mode=$Mode agent=$env:AGENT_NAME error=$($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"
+		Add-Content -Path (Join-Path $errDir 'hook-errors.log') -Value $line
+	} catch { }
+	[Console]::Error.WriteLine("log-hook.ps1 ($Mode) failed: $($_.Exception.Message)")
+	exit 1
+}
+
+try { [Console]::InputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+$root = Split-Path -Parent $PSScriptRoot
+$logDir = Join-Path $root 'ai-logs'
+$rawDir = Join-Path $logDir 'raw'
+$raw = [Console]::In.ReadToEnd()
+if (-not $raw) { exit 0 }
+$in = $raw | ConvertFrom-Json
+
+# ---------- BlockGit ----------
+if ($Mode -eq 'BlockGit') {
+	$cmd = [string]$in.tool_input.command
+	$gitPattern = '\bgit(\.exe)?\s+(-[-\w]+(\s+\S+)?\s+)*(add|commit|push|pull|fetch|checkout|switch|branch|merge|rebase|reset|restore|stash|tag|cherry-pick|revert|clean|rm|mv|init|remote|config|worktree)\b'
+	$ghPattern = '(^|[;&|(\s])gh(\.exe)?\s'
+	if ($cmd -match $gitPattern -or $cmd -match $ghPattern) {
+		[Console]::Error.WriteLine('Blocked: agents must not run git or gh commands that change anything. The owner does all git work. Read-only git status/diff/log are allowed.')
+		exit 2
+	}
+	exit 0
+}
+
+# ---------- Text helpers ----------
+
+# Drop system-reminder and local-command noise that Claude Code injects into messages.
+function Remove-Noise([string]$text) {
+	$pattern = '(?s)<(system-reminder|local-command-caveat|command-name|command-message|command-args|local-command-stdout|local-command-stderr)>.*?</\1>'
+	return ([regex]::Replace($text, $pattern, '')).Trim()
+}
+
+# Only redact values that look like real secrets, so documentation examples such as
+# JWT_SECRET=change-me or postgres://user:password@localhost stay readable.
+$script:placeholder = '(?i)example|change|your|secret|placeholder|xxx|\*|<|>|\$\{|\.\.\.|random'
+function Hide-Secret([string]$text) {
+	# JWT_SECRET=<32+ characters of base64/hex-like text>
+	$text = [regex]::Replace($text, '(?i)(JWT_SECRET\s*[=:]\s*["'']?)([A-Za-z0-9+/=_\-]{32,})', {
+		param($m)
+		if ($m.Groups[2].Value -match $script:placeholder) { return $m.Value }
+		return $m.Groups[1].Value + '[REDACTED]'
+	})
+	# postgres://user:<16+ character password>@host
+	$text = [regex]::Replace($text, '(?i)(postgres(?:ql)?://[^:/\s@]+:)([^@\s]{16,})(@)', {
+		param($m)
+		if ($m.Groups[2].Value -match $script:placeholder) { return $m.Value }
+		return $m.Groups[1].Value + '[REDACTED]' + $m.Groups[3].Value
+	})
+	return $text
+}
+
+# PowerShell 5.1 ConvertTo-Json writes <, > and ' as <, >, '. Turn them back.
+function ConvertFrom-UnicodeEscape([string]$text) {
+	return [regex]::Replace($text, '\\u([0-9a-fA-F]{4})', {
+		param($m)
+		return [string][char][Convert]::ToInt32($m.Groups[1].Value, 16)
+	})
+}
+
+# Wrap text in a code fence that is longer than any backtick run inside the text.
+function Format-Fenced([string]$text) {
+	$longest = 0
+	foreach ($m in [regex]::Matches($text, '`+')) {
+		if ($m.Length -gt $longest) { $longest = $m.Length }
+	}
+	$fence = '`' * [Math]::Max(3, $longest + 1)
+	return "$fence`n$text`n$fence"
+}
+
+# ---------- Tool helpers ----------
+
+function Format-ToolInput($toolInput) {
+	if ($null -eq $toolInput) { return '(no input)' }
+	$lines = foreach ($prop in $toolInput.PSObject.Properties) {
+		$value = $prop.Value
+		if ($value -is [string]) {
+			if ($value.Contains("`n")) { "$($prop.Name):`n$value" } else { "$($prop.Name): $value" }
+		} else {
+			"$($prop.Name): " + (ConvertFrom-UnicodeEscape (ConvertTo-Json -InputObject $value -Depth 10))
+		}
+	}
+	return ($lines -join "`n")
+}
+
+# The one argument that says what a tool call did, shown in the clean log.
+function Get-KeyArgument($toolInput) {
+	if ($null -eq $toolInput) { return '' }
+	$keys = 'command', 'file_path', 'pattern', 'query', 'url', 'description', 'skill', 'prompt', 'path'
+	$value = $null
+	foreach ($key in $keys) {
+		$candidate = $toolInput.$key
+		if ($candidate -is [string] -and $candidate) { $value = $candidate; break }
+	}
+	if (-not $value) {
+		foreach ($prop in $toolInput.PSObject.Properties) {
+			if ($prop.Value -is [string] -and $prop.Value) { $value = $prop.Value; break }
+		}
+	}
+	if (-not $value) { return '' }
+	$value = ($value -replace '\s+', ' ').Trim()
+	if ($value.Length -gt 120) { $value = $value.Substring(0, 117) + '...' }
+	return $value
+}
+
+function Get-ResultText($content) {
+	if ($content -is [string]) { return $content }
+	$texts = foreach ($part in $content) {
+		if ($part.type -eq 'image') { '[image omitted]' } elseif ($part.text) { $part.text }
+	}
+	return ($texts -join "`n")
+}
+
+# ---------- Locate transcript and output files ----------
+
+if ($Mode -eq 'SubagentStop') {
+	$transcript = $in.agent_transcript_path
+	$name = if ($in.agent_type) { [string]$in.agent_type } else { 'subagent' }
+} else {
+	$transcript = $in.transcript_path
+	# A session started as an agent (for example `claude --agent backend-developer`) is a
+	# main session, so the Stop hook handles it. The owner names it with AGENT_NAME.
+	$name = if ($env:AGENT_NAME) { $env:AGENT_NAME } else { '00-orchestrator' }
+}
+if (-not $transcript -or -not (Test-Path $transcript)) { exit 0 }
+$name = $name -replace '[^\w.-]', '_'
+$cleanFile = Join-Path $logDir "$name.md"
+$fullFile = Join-Path $rawDir "$name.full.md"
+
+New-Item -ItemType Directory -Force -Path $rawDir | Out-Null
+
+# The Stop hook fires after every turn, so remember how many transcript lines
+# were already written and only append the new ones.
+$stateDir = Join-Path $logDir '.state'
+New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
+$transcriptName = Split-Path -Leaf $transcript
+$stateFile = Join-Path $stateDir ($transcriptName + '.count')
+$done = 0
+if (Test-Path $stateFile) { $done = [int](Get-Content $stateFile -Raw) }
+
+$lines = @(Get-Content -Path $transcript -Encoding UTF8)
+if ($lines.Count -le $done) { exit 0 }
+
+# ---------- Convert new transcript lines ----------
+
+$clean = New-Object System.Collections.Generic.List[string]
+$full = New-Object System.Collections.Generic.List[string]
+$processed = $done
+
+for ($i = $done; $i -lt $lines.Count; $i++) {
+	$line = $lines[$i]
+	if (-not $line.Trim()) { $processed = $i + 1; continue }
+	try {
+		$entry = $line | ConvertFrom-Json
+	} catch {
+		# A half-written last line: leave it for the next run.
+		if ($i -eq $lines.Count - 1) { break }
+		$processed = $i + 1
+		continue
+	}
+	$processed = $i + 1
+	if ($entry.type -ne 'user' -and $entry.type -ne 'assistant') { continue }
+	if ($entry.isMeta -eq $true) { continue }
+
+	$content = $entry.message.content
+	if ($content -is [string]) {
+		$blocks = @([pscustomobject]@{ type = 'text'; text = $content })
+	} else {
+		$blocks = @($content)
+	}
+
+	$cleanParts = New-Object System.Collections.Generic.List[string]
+	$fullParts = New-Object System.Collections.Generic.List[string]
+	$onlyResults = $true
+
+	foreach ($block in $blocks) {
+		switch ($block.type) {
+			'text' {
+				$onlyResults = $false
+				$text = Remove-Noise ([string]$block.text)
+				if ($text) { $cleanParts.Add($text); $fullParts.Add($text) }
+			}
+			'tool_use' {
+				$onlyResults = $false
+				$arg = Get-KeyArgument $block.input
+				$cleanParts.Add($(if ($arg) { "[$($block.name): $arg]" } else { "[$($block.name)]" }))
+				$fullParts.Add("**tool_use: $($block.name)**`n`n" + (Format-Fenced (Format-ToolInput $block.input)))
+			}
+			'tool_result' {
+				$isError = ($block.is_error -eq $true)
+				$cleanParts.Add($(if ($isError) { '[Result: error]' } else { '[Result: ok]' }))
+				$resultText = Remove-Noise (Get-ResultText $block.content)
+				if (-not $resultText) { $resultText = '(empty)' }
+				$label = if ($isError) { '**tool_result (error)**' } else { '**tool_result**' }
+				$fullParts.Add("$label`n`n" + (Format-Fenced $resultText))
+			}
+		}
+	}
+
+	if ($cleanParts.Count -eq 0) { continue }
+	$role = if ($onlyResults) { 'tool' } else { [string]$entry.type }
+	$ts = $entry.timestamp
+	if ($ts -is [datetime]) { $ts = $ts.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') }
+	if (-not $ts) { $ts = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') }
+
+	$clean.Add("### [$ts] $role`n`n$(Hide-Secret ($cleanParts -join "`n`n"))`n")
+	$full.Add("### [$ts] $role`n`n$(Hide-Secret ($fullParts -join "`n`n"))`n")
+}
+
+# ---------- Write ----------
+
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+function Add-Log([string]$path, [string]$title, [string]$body, [bool]$newTranscript) {
+	$text = ''
+	if (-not (Test-Path $path)) { $text += "# $title`n`n" }
+	if ($newTranscript) { $text += "## Transcript $transcriptName`n`n" }
+	$text += $body
+	[System.IO.File]::AppendAllText($path, $text, $utf8)
+}
+
+if ($clean.Count -gt 0) {
+	$isNew = ($done -eq 0)
+	Add-Log $cleanFile "$name log" (($clean -join "`n") + "`n") $isNew
+	Add-Log $fullFile "$name full log" (($full -join "`n") + "`n") $isNew
+}
+Set-Content -Path $stateFile -Value $processed
+exit 0
+```
+
+### [2026-12-10T20:43:04.079Z] assistant
+
+All six tasks check out against their "done when" lines. Now updating the status file and checking where this session gets logged.
+
+### [2026-12-10T20:43:04.433Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\status\backend.md
+```
+
+### [2026-12-10T20:43:04.484Z] tool
+
+**tool_result**
+
+```
+1	# Backend status
+2	
+3	Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+10	| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+11	| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+12	| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+13	| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+14	| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+15	| B1.1 | in progress | | 2026-12-10 | |
+16	| B1.2 | in progress | | 2026-12-10 | |
+17	| B1.3 | in progress | | 2026-12-10 | |
+18	| B1.4 | in progress | | 2026-12-10 | |
+19	| B1.5 | in progress | | 2026-12-10 | |
+20	| B1.6 | in progress | | 2026-12-10 | |
+21	
+22	Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+23
+```
+
+### [2026-12-10T20:43:05.551Z] assistant
+
+**tool_use: Bash**
+
+```
+command: echo "AGENT_NAME=[$AGENT_NAME]"; ls -la ai-logs ai-logs/.state; tail -5 ai-logs/.state/hook-errors.log 2>/dev/null; git diff --stat -- ai-logs; grep -n '^## Transcript' ai-logs/backend-developer.md ai-logs/00-orchestrator.md | tail -6
+description: Check which log file this session is written to
+```
+
+### [2026-12-10T20:43:09.598Z] tool
+
+**tool_result**
+
+```
+AGENT_NAME=[]
+ai-logs:
+total 210
+drwxr-xr-x 1 user 197121      0 Dec 10 22:06 .
+drwxr-xr-x 1 user 197121      0 Dec 10 22:31 ..
+drwxr-xr-x 1 user 197121      0 Dec 10 12:46 .state
+-rw-r--r-- 1 user 197121 139234 Dec 10 22:31 00-orchestrator.md
+-rw-r--r-- 1 user 197121  21510 Dec 10 22:05 backend-developer.md
+-rw-r--r-- 1 user 197121  25379 Dec 10 22:05 frontend-developer.md
+-rw-r--r-- 1 user 197121    105 Dec 10 22:05 qa-tester.md
+drwxr-xr-x 1 user 197121      0 Dec 10 22:06 raw
+-rw-r--r-- 1 user 197121   3316 Dec 10 22:05 README.md
+-rw-r--r-- 1 user 197121    707 Dec 10 22:06 timeline.md
+
+ai-logs/.state:
+total 13
+drwxr-xr-x 1 user 197121 0 Dec 10 12:46 .
+drwxr-xr-x 1 user 197121 0 Dec 10 22:06 ..
+-rw-r--r-- 1 user 197121 5 Dec 10 01:19 60ca1c68-c733-4a85-8cdc-db55ee262ca9.jsonl.count
+-rw-r--r-- 1 user 197121 5 Dec 10 22:31 ba4da6f2-256b-4558-acbf-5cfd29889d31.jsonl.count
+-rw-r--r-- 1 user 197121 5 Dec 10 13:25 f352c3d7-25da-450c-b3d6-75906ccee8c4.jsonl.count
+-rw-r--r-- 1 user 197121 5 Dec  9 15:55 f8637b1d-3ae1-4501-9c8d-62c338519ef4.jsonl.count
+-rw-r--r-- 1 user 197121 5 Dec 10 13:25 frontend-phase0.jsonl.count
+ ai-logs/00-orchestrator.md          | 212 +++++++++
+ ai-logs/raw/00-orchestrator.full.md | 840 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 1052 insertions(+)
+ai-logs/backend-developer.md:3:## Transcript f8637b1d-3ae1-4501-9c8d-62c338519ef4.jsonl
+ai-logs/backend-developer.md:516:## Transcript 60ca1c68-c733-4a85-8cdc-db55ee262ca9.jsonl
+ai-logs/00-orchestrator.md:3:## Transcript ba4da6f2-256b-4558-acbf-5cfd29889d31.jsonl
+ai-logs/00-orchestrator.md:1464:## Transcript f352c3d7-25da-450c-b3d6-75906ccee8c4.jsonl
+```
+
+### [2026-12-10T20:43:22.802Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > "/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad/rows.txt" <<'EOF'
+| B1.1 | done | Migration `0002_catalog.sql` (`products`, `sellers`, `offers`, three indexes, down section); the migration test now checks that the tables exist. | 2026-12-10 | `go vet ./...`, `go build ./...`, `go test -count=1 ./...` (with `TEST_DATABASE_URL`, no skips in `catalog` and `database`) pass; `gofmt -l .` clean. The down section was not run. |
+| B1.2 | done | `cmd/seed`, `internal/catalog/seed.go` and `seed_data.go`: 144 products, 9 sellers, 569 offers, fixed random seed, batched inserts, `-reset`. | 2026-12-10 | Region and popularity are random (fixed seed); release dates and genres are approximate. Checked by running the command on a throwaway schema; the dev database was not seeded. |
+| B1.3 | done | `internal/catalog/query.go` and `repository.go`, with builder unit tests and a database test on a small fixture. | 2026-12-10 | Count and page are two queries without a shared transaction. Database tests use their own schema `catalog_test` in the test database. On a brand-new database without `pg_trgm`, the `catalog` and `database` test packages can collide once when run in parallel (`go test -p 1` avoids it). |
+| B1.4 | done | `GET /api/products`: handler, service, validation, with tests for defaults, each 400 case, clamping and the JSON shape. | 2026-12-10 | An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given. NUL bytes and invalid UTF-8 in a filter value are replaced, so they match nothing instead of causing a 500. |
+| B1.5 | done | `GET /api/filters` with counts and price range, with handler and database tests. | 2026-12-10 | Values are sorted with the database collation (`Racing` before `RPG`). |
+| B1.6 | done | Both routes registered (`NewRouter` takes a small `Catalog` interface), wired in `cmd/server/main.go`; `/healthz` ping timeout 2 s to 5 s, with a test. | 2026-12-10 | Server started against a seeded schema: both endpoints, `/healthz` and the JSON 404 behaved as specified. For the team-lead: `dev.docs/api.md` can mark both endpoints `built`. |
+EOF
+S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad"
+awk -v f="$S/rows.txt" '/^\| B1\.[1-6] \| in progress/{ if(!done){ while((getline l < f)>0) print l; done=1 } next } {print}' status/backend.md > "$S/status.md" && cp "$S/status.md" status/backend.md && git diff --stat status/backend.md && date -u +%Y-%m-%dT%H:%M:%SZ
+description: Replace the in-progress status rows with results
+```
+
+### [2026-12-10T20:43:27.379Z] tool
+
+**tool_result**
+
+```
+status/backend.md | 6 ++++++
+ 1 file changed, 6 insertions(+)
+2026-12-10T20:43:27Z
+```
+
+### [2026-12-10T20:43:37.586Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat >> ai-logs/backend-developer.md <<'EOF'
+
+## Task: B1.1-B1.6 -> backend-developer (written by the agent, 2026-12-10T20:43Z)
+
+This session is a main session, so the `Stop` hook also writes it verbatim, with every tool input and result, to `ai-logs/raw/00-orchestrator.full.md`.
+
+### Prompt (verbatim)
+
+We finished work on phase 0 and moved to phase 1. Read your tasks in dev.docs and start develop them
+
+### Actions
+
+1. Loaded skills `superpowers:using-superpowers` and, before reporting, `superpowers:verification-before-completion`.
+2. Read `PROJECT_PLAN.md`, `dev.docs/task-backend.md`, `dev.docs/api.md`, `api/openapi.yaml`, `status/backend.md`, the existing backend code, `ai-logs/README.md`, `.claude/settings.json` and `scripts/log-hook.ps1`.
+3. Added six `in progress` rows to `status/backend.md`.
+4. Checked, without printing them, that `TEST_DATABASE_URL` is set, differs from `DATABASE_URL` and is a direct connection.
+5. Created `0002_catalog.sql`, `internal/catalog` (`model.go`, `query.go`, `repository.go`, `service.go`, `handler.go`, `seed.go`, `seed_data.go` and four test files) and `cmd/seed/main.go`.
+6. A Python script meant to edit existing files did not run (Python is not installed). The same run showed two test failures: `slugify` did not handle `ö`, and two test packages created `pg_trgm` at the same time.
+7. Fixed both, then edited `database_test.go`, `server.go`, `server_test.go`, `cmd/server/main.go`, `health.go` and `health_test.go`. Ran `gofmt -w` on `server_test.go`.
+8. Ran the tests (`-p 1`, then normal), then the seed command and the server against the `catalog_test` schema of the test database, and removed the temporary binaries and server log.
+9. Final run: `gofmt -l .` clean, `go vet ./...`, `go build ./...` and `go test -count=1 ./...` pass.
+10. Set the six status rows to `done`.
+
+### Response (verbatim)
+
+Phase 1 backend (B1.1 to B1.6) is built. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, including the database tests against your test database.
+
+**What was built, and why this way**
+- **Tables:** migration `0002_catalog.sql` adds `products`, `sellers` and `offers`.
+- **Catalog package:** `GET /api/products` and `GET /api/filters`, split into handler, service and repository. User input only reaches SQL as arguments, and sorting uses a fixed list.
+- **Seed command:** `cmd/seed` creates 144 products, 9 sellers and 569 offers, the same data every run.
+- **Wiring:** both routes are registered, and the `/healthz` database timeout is now 5 s for slow Neon wake-ups.
+
+I started the real server against seeded data in the test database, and both endpoints behaved as `dev.docs/api.md` describes.
+
+**What you need to do:** your dev database is not seeded yet. From `app/backend`, run `go run ./cmd/seed`. It also applies the new migration. For the live site, run it once with `DATABASE_URL` pointing at the production database.
+
+**For the team-lead**
+- `dev.docs/api.md` can mark both endpoints `built`.
+- The shortcuts for `DECISIONS.md` are in the Notes column of `status/backend.md`.
+- One behaviour the frontend should know: an empty `sort`, `page`, `page_size`, `price_min` or `price_max` is treated as not given, not as an error.
+
+**Not checked:** the migration's down section, and the Docker or Heroku deploy. On a brand-new test database the tests can fail once because two packages create `pg_trgm` at the same moment; `go test -p 1` avoids that.
+EOF
+git status --short
+description: Append the task log entry and show changed files
+```
+
+### [2026-12-10T20:43:40.055Z] tool
+
+**tool_result**
+
+```
+M DECISIONS.md
+ M README.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/backend-developer.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+```
+
+### [2026-12-10T20:43:44.466Z] assistant
+
+Phase 1 backend (B1.1 to B1.6) is built. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, including the database tests against your test database.
+
+**What was built, and why this way**
+- **Tables:** migration `0002_catalog.sql` adds `products`, `sellers` and `offers`.
+- **Catalog package:** `GET /api/products` and `GET /api/filters`, split into handler, service and repository. User input only reaches SQL as arguments, and sorting uses a fixed list.
+- **Seed command:** `cmd/seed` creates 144 products, 9 sellers and 569 offers, the same data every run.
+- **Wiring:** both routes are registered, and the `/healthz` database timeout is now 5 s for slow Neon wake-ups.
+
+I started the real server against seeded data in the test database, and both endpoints behaved as `dev.docs/api.md` describes.
+
+**What you need to do:** your dev database is not seeded yet. From `app/backend`, run `go run ./cmd/seed`, which also applies the new migration. For the live site, run it once with `DATABASE_URL` pointing at the production database.
+
+**For the team-lead**
+- `dev.docs/api.md` can mark both endpoints `built`.
+- The shortcuts for `DECISIONS.md` are in the Notes column of `status/backend.md`.
+- The frontend should know that an empty `sort`, `page`, `page_size`, `price_min` or `price_max` is treated as not given, not as an error.
+
+I also added this task to `ai-logs/backend-developer.md`.
+
+**Not checked:** the migration's down section, and the Docker or Heroku deploy. On a brand-new test database the tests can fail once because two packages create `pg_trgm` at the same moment; `go test -p 1` avoids that.
+
+### [2026-12-10T21:47:08.247Z] user
+
+for filters also add country, product type and operating system
+
+### [2026-12-10T21:47:15.656Z] assistant
+
+These filters need a few decisions first, because they change the database tables and the API contract the frontend builds against. Nothing is changed yet.
+
+### [2026-12-10T21:47:20.029Z] assistant
+
+**tool_use: AskUserQuestion**
+
+```
+questions: [
+    {
+        "header":  "Country",
+        "question":  "What should the new country filter do? Products already have a region (Global, Europe, United States).",
+        "multiSelect":  false,
+        "options":  [
+                        {
+                            "label":  "Works in my country (Recommended)",
+                            "description":  "Pick a country and see products that activate there: Global works everywhere, Europe in European countries, United States in the US. No new column."
+                        },
+                        {
+                            "label":  "Separate product field",
+                            "description":  "Store a country on each product (for example United Kingdom, Turkey) and filter on that, independent of region."
+                        }
+                    ]
+    },
+    {
+        "header":  "Product type",
+        "question":  "Which product types should exist? The seed currently has only full games, so I would add generated entries for the other types.",
+        "multiSelect":  false,
+        "options":  [
+                        {
+                            "label":  "Game, DLC, Gift Card (Recommended)",
+                            "description":  "Adds some DLCs and platform gift cards to the seed data."
+                        },
+                        {
+                            "label":  "Game, DLC",
+                            "description":  "Only game content, no gift cards (gift cards fit the genre field poorly)."
+                        },
+                        {
+                            "label":  "Game, DLC, Gift Card, Subscription",
+                            "description":  "Closest to Eneba, with the most extra seed data."
+                        }
+                    ]
+    },
+    {
+        "header":  "OS",
+        "question":  "Which operating system values should the filter have? Console products (Xbox, PlayStation, Nintendo) have no Windows/Mac/Linux.",
+        "multiSelect":  false,
+        "options":  [
+                        {
+                            "label":  "Windows, macOS, Linux (Recommended)",
+                            "description":  "PC products list one or more of these; console products have none and drop out when the filter is used."
+                        },
+                        {
+                            "label":  "Also console systems",
+                            "description":  "Windows, macOS, Linux, plus Xbox, PlayStation and Nintendo Switch, so every product has a value (overlaps the platform filter)."
+                        }
+                    ]
+    },
+    {
+        "header":  "Contract",
+        "question":  "api/openapi.yaml and dev.docs/api.md must describe the new filters, but they belong to the team-lead. Should I update them?",
+        "multiSelect":  false,
+        "options":  [
+                        {
+                            "label":  "Yes, update both (Recommended)",
+                            "description":  "I edit both files so the frontend can build against them right away."
+                        },
+                        {
+                            "label":  "No, team-lead does it",
+                            "description":  "I change only backend code and write the new contract details in my report."
+                        }
+                    ]
+    }
+]
+```
+
+### [2026-12-10T21:50:40.854Z] tool
+
+**tool_result**
+
+```
+The user answered: "What should the new country filter do? Products already have a region (Global, Europe, United States)."="Works in my country (Recommended)", "Which product types should exist? The seed currently has only full games, so I would add generated entries for the other types."="Product type Game DLC  Software  Game points  eGift Cards  Gaming eCards  Subscription Direct Top-up", "Which operating system values should the filter have? Console products (Xbox, PlayStation, Nintendo) have no Windows/Mac/Linux."="Windows, Mac, Linux", "api/openapi.yaml and dev.docs/api.md must describe the new filters, but they belong to the team-lead. Should I update them?"="Yes, update both (Recommended)". Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.
+```
+
+### [2026-12-10T21:51:28.871Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad" && awk '{print} /^\| B1\.6 /{print "| B1.7 | in progress | Owner request: country, product type and operating system filters. | 2026-12-10 | |"}' status/backend.md > "$S/status.md" && cp "$S/status.md" status/backend.md
+cat > app/backend/internal/platform/database/migrations/0003_filters.sql <<'EOF'
+-- +goose Up
+ALTER TABLE products
+	ADD COLUMN product_type text NOT NULL DEFAULT 'Game',
+	ADD COLUMN operating_systems text[] NOT NULL DEFAULT '{}';
+
+-- +goose Down
+ALTER TABLE products
+	DROP COLUMN product_type,
+	DROP COLUMN operating_systems;
+EOF
+cat > app/backend/internal/catalog/countries.go <<'EOF'
+package catalog
+
+import "slices"
+
+const (
+	regionGlobal = "Global"
+	regionEurope = "Europe"
+	regionUS     = "United States"
+)
+
+// countryRegions says which region, besides Global, activates in each country.
+// An empty region means that only Global products work there.
+var countryRegions = map[string]string{
+	"Austria": regionEurope, "Belgium": regionEurope, "Bulgaria": regionEurope, "Croatia": regionEurope,
+	"Cyprus": regionEurope, "Czechia": regionEurope, "Denmark": regionEurope, "Estonia": regionEurope,
+	"Finland": regionEurope, "France": regionEurope, "Germany": regionEurope, "Greece": regionEurope,
+	"Hungary": regionEurope, "Iceland": regionEurope, "Ireland": regionEurope, "Italy": regionEurope,
+	"Latvia": regionEurope, "Lithuania": regionEurope, "Luxembourg": regionEurope, "Malta": regionEurope,
+	"Netherlands": regionEurope, "Norway": regionEurope, "Poland": regionEurope, "Portugal": regionEurope,
+	"Romania": regionEurope, "Slovakia": regionEurope, "Slovenia": regionEurope, "Spain": regionEurope,
+	"Sweden": regionEurope, "Switzerland": regionEurope, "United Kingdom": regionEurope,
+
+	"United States": regionUS,
+
+	"Australia": "", "Brazil": "", "Canada": "", "India": "", "Japan": "", "Mexico": "", "Turkey": "",
+}
+
+// regionsFor returns the regions that activate in at least one of the countries.
+// It is empty, and so matches nothing, if no country is known.
+func regionsFor(countries []string) []string {
+	regions := []string{}
+	for _, country := range countries {
+		region, known := countryRegions[country]
+		if !known {
+			continue
+		}
+		for _, r := range []string{regionGlobal, region} {
+			if r != "" && !slices.Contains(regions, r) {
+				regions = append(regions, r)
+			}
+		}
+	}
+	return regions
+}
+
+// countryCounts derives the product count of every country from the counts per region.
+// Countries where nothing activates are left out.
+func countryCounts(regions []FilterValue) []FilterValue {
+	byRegion := map[string]int{}
+	for _, r := range regions {
+		byRegion[r.Value] = r.Count
+	}
+
+	var countries []FilterValue
+	for country, region := range countryRegions {
+		if count := byRegion[regionGlobal] + byRegion[region]; count > 0 {
+			countries = append(countries, FilterValue{Value: country, Count: count})
+		}
+	}
+	slices.SortFunc(countries, func(a, b FilterValue) int { return strings.Compare(a.Value, b.Value) })
+	return countries
+}
+EOF
+sed -i 's/^import "slices"$/import (\n\t"slices"\n\t"strings"\n)/' app/backend/internal/catalog/countries.go
+cd app/backend/internal/catalog
+sed -i 's/^var seedRegions = \[\]string{"Global", "Europe", "United States"}$/var seedRegions = []string{regionGlobal, regionEurope, regionUS}/' seed_data.go
+cat >> seed_data.go <<'EOF'
+
+const (
+	typeGame         = "Game"
+	typeDLC          = "DLC"
+	typeSoftware     = "Software"
+	typeGamePoints   = "Game points"
+	typeEGiftCard    = "eGift Cards"
+	typeGamingECard  = "Gaming eCards"
+	typeSubscription = "Subscription"
+	typeTopUp        = "Direct Top-up"
+
+	windows = "Windows"
+	mac     = "Mac"
+	linux   = "Linux"
+)
+
+// seedItem is a product that is not a full game. Platform and genre can be empty.
+type seedItem struct {
+	seedGame
+	productType      string
+	operatingSystems []string
+}
+
+var seedItems = []seedItem{
+	{seedGame{"The Witcher 3: Wild Hunt - Blood and Wine", steam, rpg, "2016-05-31"}, typeDLC, []string{windows}},
+	{seedGame{"Cyberpunk 2077: Phantom Liberty", steam, rpg, "2023-09-26"}, typeDLC, []string{windows, mac}},
+	{seedGame{"Elden Ring: Shadow of the Erdtree", steam, rpg, "2024-06-21"}, typeDLC, []string{windows}},
+	{seedGame{"Sid Meier's Civilization VI: Gathering Storm", steam, strategy, "2019-02-14"}, typeDLC, []string{windows, mac, linux}},
+	{seedGame{"The Sims 4: Seasons", eaApp, simulation, "2018-06-22"}, typeDLC, []string{windows, mac}},
+
+	{seedGame{"Windows 11 Home", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+	{seedGame{"Windows 11 Pro", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+	{seedGame{"Microsoft Office 2021 Professional Plus", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+	{seedGame{"Microsoft Office 2021 Home and Student", "", "", "2021-10-05"}, typeSoftware, []string{windows, mac}},
+	{seedGame{"CorelDRAW Graphics Suite", "", "", "2023-03-07"}, typeSoftware, []string{windows, mac}},
+
+	{seedGame{"EA Sports FC 25 Points", eaApp, "", "2024-09-27"}, typeGamePoints, nil},
+	{seedGame{"Fortnite V-Bucks", epicGames, "", "2017-07-21"}, typeGamePoints, nil},
+	{seedGame{"Apex Legends Coins", eaApp, "", "2019-02-04"}, typeGamePoints, nil},
+	{seedGame{"Call of Duty Points", xbox, "", "2019-10-25"}, typeGamePoints, nil},
+
+	{seedGame{"Amazon Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Netflix Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Spotify Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Apple Gift Card", "", "", "2020-08-01"}, typeEGiftCard, nil},
+
+	{seedGame{"Steam Wallet Gift Card", steam, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"PlayStation Store Gift Card", playStation, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Xbox Gift Card", xbox, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Nintendo eShop Card", nintendo, "", "2015-01-01"}, typeGamingECard, nil},
+
+	{seedGame{"Xbox Game Pass Ultimate", xbox, "", "2019-06-09"}, typeSubscription, nil},
+	{seedGame{"PlayStation Plus", playStation, "", "2010-06-29"}, typeSubscription, nil},
+	{seedGame{"Nintendo Switch Online", nintendo, "", "2018-09-18"}, typeSubscription, nil},
+	{seedGame{"EA Play", eaApp, "", "2014-07-30"}, typeSubscription, nil},
+
+	{seedGame{"Mobile Legends Diamonds", "", "", "2016-07-14"}, typeTopUp, nil},
+	{seedGame{"Free Fire Diamonds", "", "", "2017-12-04"}, typeTopUp, nil},
+	{seedGame{"PUBG Mobile UC", "", "", "2018-03-19"}, typeTopUp, nil},
+	{seedGame{"Genshin Impact Genesis Crystals", "", "", "2020-09-28"}, typeTopUp, nil},
+}
+EOF
+description: Add migration, country list and non-game seed data
+```
+
+### [2026-12-10T21:51:30.321Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go
+old_string:
+type Params struct {
+	Platforms []string
+	Regions   []string
+	Genres    []string
+	PriceMin  *int
+	PriceMax  *int
+	Sort      string
+	Page      int
+	PageSize  int
+}
+new_string:
+type Params struct {
+	Platforms        []string
+	Regions          []string
+	Genres           []string
+	Countries        []string
+	ProductTypes     []string
+	OperatingSystems []string
+	PriceMin         *int
+	PriceMax         *int
+	Sort             string
+	Page             int
+	PageSize         int
+}
+```
+
+### [2026-12-10T21:51:32.184Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go
+old_string:
+type FilterOptions struct {
+	Platforms []FilterValue `json:"platforms"`
+	Regions   []FilterValue `json:"regions"`
+	Genres    []FilterValue `json:"genres"`
+	Price     PriceRange    `json:"price"`
+}
+new_string:
+type FilterOptions struct {
+	Platforms        []FilterValue `json:"platforms"`
+	Regions          []FilterValue `json:"regions"`
+	Genres           []FilterValue `json:"genres"`
+	Countries        []FilterValue `json:"countries"`
+	ProductTypes     []FilterValue `json:"product_types"`
+	OperatingSystems []FilterValue `json:"operating_systems"`
+	Price            PriceRange    `json:"price"`
+}
+```
+
+### [2026-12-10T21:51:33.914Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query.go
+old_string:
+		add("p.genre = ANY($%d)", p.Genres)
+	}
+
+new_string:
+		add("p.genre = ANY($%d)", p.Genres)
+	}
+	if len(p.Countries) > 0 {
+		add("p.region = ANY($%d)", regionsFor(p.Countries))
+	}
+	if len(p.ProductTypes) > 0 {
+		add("p.product_type = ANY($%d)", p.ProductTypes)
+	}
+	if len(p.OperatingSystems) > 0 {
+		// && is true if the two arrays share a value.
+		add("p.operating_systems && $%d", p.OperatingSystems)
+	}
+
+```
+
+### [2026-12-10T21:51:35.642Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go
+old_string:
+		Platforms: values(q, "platform"),
+		Regions:   values(q, "region"),
+		Genres:    values(q, "genre"),
+		Sort:      defaultSort,
+		Page:      1,
+		PageSize:  defaultPageSize,
+	}
+new_string:
+		Platforms:        values(q, "platform"),
+		Regions:          values(q, "region"),
+		Genres:           values(q, "genre"),
+		Countries:        values(q, "country"),
+		ProductTypes:     values(q, "product_type"),
+		OperatingSystems: values(q, "os"),
+		Sort:             defaultSort,
+		Page:             1,
+		PageSize:         defaultPageSize,
+	}
+```
+
+### [2026-12-10T21:51:36.819Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go
+old_string:
+	options.Genres = orEmpty(options.Genres)
+
+new_string:
+	options.Genres = orEmpty(options.Genres)
+	options.Countries = orEmpty(countryCounts(options.Regions))
+	options.ProductTypes = orEmpty(options.ProductTypes)
+	options.OperatingSystems = orEmpty(options.OperatingSystems)
+
+```
+
+### [2026-12-10T21:51:39.742Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go
+old_string:
+	if options.Platforms, err = r.filterValues(ctx, "p.platform"); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Regions, err = r.filterValues(ctx, "p.region"); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Genres, err = r.filterValues(ctx, "p.genre"); err != nil {
+		return FilterOptions{}, err
+	}
+new_string:
+	if options.Platforms, err = r.filterValues(ctx, "p.platform", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Regions, err = r.filterValues(ctx, "p.region", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Genres, err = r.filterValues(ctx, "p.genre", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.ProductTypes, err = r.filterValues(ctx, "p.product_type", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	// unnest turns each product into one row per operating system.
+	options.OperatingSystems, err = r.filterValues(ctx, "os", " CROSS JOIN unnest(p.operating_systems) AS os")
+	if err != nil {
+		return FilterOptions{}, err
+	}
+```
+
+### [2026-12-10T21:51:41.820Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go
+old_string:
+// filterValues puts column into the SQL text, so it must never come from user input.
+func (r *PostgresRepository) filterValues(ctx context.Context, column string) ([]FilterValue, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+column+", count(*)"+listedProducts+" GROUP BY "+column+" ORDER BY "+column)
+new_string:
+// filterValues puts column and join into the SQL text, so they must never come from user input.
+// Products without a value (an empty genre or platform) are not counted.
+func (r *PostgresRepository) filterValues(ctx context.Context, column, join string) ([]FilterValue, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+column+", count(*)"+listedProducts+join+
+			" WHERE "+column+" <> '' GROUP BY "+column+" ORDER BY "+column)
+```
+
+### [2026-12-10T21:51:42.929Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+old_string:
+type seedProduct struct {
+	seedGame
+	slug        string
+	description string
+	region      string
+	popularity  int
+	offers      []seedOffer
+}
+new_string:
+type seedProduct struct {
+	seedItem
+	slug        string
+	description string
+	region      string
+	popularity  int
+	offers      []seedOffer
+}
+```
+
+### [2026-12-10T21:51:45.009Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+old_string:
+		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity)
+			VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8) RETURNING id`,
+			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity).
+new_string:
+		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity,
+				product_type, operating_systems)
+			VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8, $9, $10) RETURNING id`,
+			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity,
+			p.productType, orEmpty(p.operatingSystems)).
+```
+
+### [2026-12-10T21:51:49.305Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+old_string:
+	products := make([]seedProduct, len(seedGames))
+	for i, game := range seedGames {
+		products[i] = seedProduct{
+			seedGame: game,
+			slug:     slugify(game.name + " " + game.platform),
+			description: fmt.Sprintf("%s is a %s game. This is a digital key to activate on %s.",
+				game.name, game.genre, game.platform),
+			region:     seedRegions[rng.Intn(len(seedRegions))],
+			popularity: rng.Intn(1001),
+			offers:     generateOffers(rng, len(sellers)),
+		}
+	}
+	return sellers, products
+}
+new_string:
+	var items []seedItem
+	for _, game := range seedGames {
+		items = append(items, seedItem{game, typeGame, gameSystems(rng, game.platform)})
+	}
+	items = append(items, seedItems...)
+
+	products := make([]seedProduct, len(items))
+	for i, item := range items {
+		products[i] = seedProduct{
+			seedItem:    item,
+			slug:        slugify(item.name + " " + item.platform),
+			description: describe(item),
+			region:      seedRegions[rng.Intn(len(seedRegions))],
+			popularity:  rng.Intn(1001),
+			offers:      generateOffers(rng, len(sellers)),
+		}
+	}
+	return sellers, products
+}
+
+// gameSystems gives every PC game Windows and some of them Mac or Linux. Console games have none.
+func gameSystems(rng *rand.Rand, platform string) []string {
+	if platform != steam && platform != eaApp && platform != epicGames {
+		return nil
+	}
+	systems := []string{windows}
+	if rng.Intn(100) < 30 {
+		systems = append(systems, mac)
+	}
+	if rng.Intn(100) < 20 {
+		systems = append(systems, linux)
+	}
+	return systems
+}
+
+func describe(item seedItem) string {
+	if item.productType == typeGame {
+		return fmt.Sprintf("%s is a %s game. This is a digital key to activate on %s.",
+			item.name, item.genre, item.platform)
+	}
+	return item.name + " is delivered as a digital code."
+}
+```
+
+### [2026-12-10T21:52:04.265Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend/internal/catalog
+# query builder cases
+sed -i 's|^\t\t{"price range", with(func(p \*Params) { p.PriceMin, p.PriceMax = ptr(100), ptr(2000) }),$|\t\t{"country", with(func(p *Params) { p.Countries = []string{"Germany"} }),\n\t\t\t"p.region = ANY($1)", []any{[]string{"Global", "Europe"}}, "p.popularity DESC, p.id", 0},\n\t\t{"unknown country matches nothing", with(func(p *Params) { p.Countries = []string{"Narnia"} }),\n\t\t\t"p.region = ANY($1)", []any{[]string{}}, "p.popularity DESC, p.id", 0},\n\t\t{"product type and system", with(func(p *Params) { p.ProductTypes, p.OperatingSystems = []string{"DLC"}, []string{"Mac"} }),\n\t\t\t"p.product_type = ANY($1) AND p.operating_systems \&\& $2", []any{[]string{"DLC"}, []string{"Mac"}}, "p.popularity DESC, p.id", 0},\n&|' query_test.go
+# handler cases
+sed -i 's|genre=RPG\&price_min=0|genre=RPG\&country=Spain\&product_type=Game%20points\&os=Linux\&price_min=0|; s|Genres: \[\]string{"RPG"},$|Genres: []string{"RPG"},\n\t\t\t\tCountries: []string{"Spain"}, ProductTypes: []string{"Game points"}, OperatingSystems: []string{"Linux"},|' handler_test.go
+sed -i 's|`{"platforms":\[{"value":"Steam","count":41}\],"regions":\[\],"genres":\[\],"price"|`{"platforms":[{"value":"Steam","count":41}],"regions":[],"genres":[],"countries":[],"product_types":[],"operating_systems":[],"price"|; s|`{"platforms":\[\],"regions":\[\],"genres":\[\],"price"|`{"platforms":[],"regions":[],"genres":[],"countries":[],"product_types":[],"operating_systems":[],"price"|' handler_test.go
+cat > countries_test.go <<'EOF'
+package catalog
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestRegionsFor(t *testing.T) {
+	tests := []struct {
+		countries []string
+		want      []string
+	}{
+		{[]string{"Germany"}, []string{"Global", "Europe"}},
+		{[]string{"United States"}, []string{"Global", "United States"}},
+		{[]string{"Japan"}, []string{"Global"}},
+		{[]string{"Spain", "France", "United States"}, []string{"Global", "Europe", "United States"}},
+		{[]string{"Narnia"}, []string{}},
+	}
+	for _, tt := range tests {
+		if got := regionsFor(tt.countries); !slices.Equal(got, tt.want) {
+			t.Errorf("regionsFor(%v) = %v, want %v", tt.countries, got, tt.want)
+		}
+	}
+}
+
+func TestCountryCounts(t *testing.T) {
+	counts := map[string]int{}
+	var names []string
+	for _, c := range countryCounts([]FilterValue{{"Europe", 2}, {"Global", 3}, {"United States", 4}}) {
+		counts[c.Value] = c.Count
+		names = append(names, c.Value)
+	}
+
+	for country, want := range map[string]int{"Germany": 5, "United States": 7, "Japan": 3} {
+		if counts[country] != want {
+			t.Errorf("%s = %d, want %d", country, counts[country], want)
+		}
+	}
+	if !slices.IsSorted(names) {
+		t.Errorf("countries are not sorted: %v", names)
+	}
+
+	onlyEurope := countryCounts([]FilterValue{{"Europe", 1}})
+	if slices.ContainsFunc(onlyEurope, func(c FilterValue) bool { return c.Value == "Japan" }) {
+		t.Error("a country with no products is listed")
+	}
+}
+EOF
+# seed test
+sed -i 's|len(products) < 140 \|\| len(products) > 170|len(products) < 160 \|\| len(products) > 190|; s|want about 150|want about 175|' seed_test.go
+sed -i 's|^\t\tseen\[p.genre\]++$|\t\tseen[p.genre]++\n\t\tseen[p.productType]++\n\t\tfor _, system := range p.operatingSystems {\n\t\t\tseen[system]++\n\t\t}\n\t\tif p.productType == typeGame \&\& (p.platform == "" \|\| p.genre == "") {\n\t\t\tt.Errorf("game %s has no platform or genre", p.name)\n\t\t}|' seed_test.go
+sed -i 's|simulation, sports, racing, puzzle, indie})$|simulation, sports, racing, puzzle, indie},\n\t\t[]string{typeGame, typeDLC, typeSoftware, typeGamePoints, typeEGiftCard, typeGamingECard, typeSubscription, typeTopUp},\n\t\t[]string{windows, mac, linux})\n\tdelete(seen, "") // products that are not games may have no platform or genre|' seed_test.go
+# repository fixture
+sed -i "s|// Beta: listed from 1000. Gamma: no available offer, so not listed.|// Beta: listed from 1000, a DLC without a genre. Gamma: no available offer, so not listed.|" repository_test.go
+sed -i "s|(2, 'beta', 'Beta', 'd', 'Xbox', 'Europe', 'RPG',|(2, 'beta', 'Beta', 'd', 'Xbox', 'Europe', '',|; s|(3, 1, 50, 0, true);\`)|(3, 1, 50, 0, true);\n\t\tUPDATE products SET operating_systems = '{Windows,Mac}' WHERE id = 1;\n\t\tUPDATE products SET product_type = 'DLC', operating_systems = '{Windows}' WHERE id = 2;\`)|" repository_test.go
+sed -i 's|^\t\t\t{"huge price", |\t\t\t{"country in Europe", func(p *Params) { p.Countries = []string{"Germany"} }, "beta,alpha", 2},\n\t\t\t{"country with only Global", func(p *Params) { p.Countries = []string{"Japan"} }, "alpha", 1},\n\t\t\t{"unknown country", func(p *Params) { p.Countries = []string{"Narnia"} }, "", 0},\n\t\t\t{"product type", func(p *Params) { p.ProductTypes = []string{"DLC"} }, "beta", 1},\n\t\t\t{"operating system OR", func(p *Params) { p.OperatingSystems = []string{"Mac", "Linux"} }, "alpha", 1},\n&|' repository_test.go
+sed -i 's|^\t\t\tGenres:    \[\]FilterValue{{"RPG", 2}},$|\t\t\tGenres:           []FilterValue{{"RPG", 1}},\n\t\t\tProductTypes:     []FilterValue{{"DLC", 1}, {"Game", 1}},\n\t\t\tOperatingSystems: []FilterValue{{"Mac", 1}, {"Windows", 2}},|' repository_test.go
+sed -i 's|len(got.Platforms)+len(got.Regions)+len(got.Genres) != 0|len(got.Platforms)+len(got.Regions)+len(got.Genres)+len(got.ProductTypes)+len(got.OperatingSystems) != 0|' repository_test.go
+cd ../.. && gofmt -w internal/catalog && go vet ./... && go build ./... && set -a && . ../../.env && set +a && go test -count=1 ./... 2>&1 | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'
+description: Update tests for new filters, then format, vet, build and test
+timeout: 600000
+```
+
+### [2026-12-10T21:52:04.867Z] tool
+
+**tool_result**
+
+```
+[This command modified 2 files you've previously read: ..\..\..\..\status\backend.md, seed_data.go. Call Read before editing.]
+```
+
+### [2026-12-10T21:52:04.955Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.017Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\model.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.088Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\query.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.184Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\handler.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.239Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\service.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.314Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.395Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.489Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.570Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:05.656Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T21:52:14.776Z] tool
+
+**tool_result**
+
+```
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.717s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	2.126s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	2.444s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.863s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	3.061s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	3.072s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	2.039s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.654s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.734s
+[This command modified 4 files you've previously read: internal\catalog\query_test.go, internal\catalog\handler_test.go, internal\catalog\seed_test.go, internal\catalog\repository_test.go. Call Read before editing.]
+```
+
+### [2026-12-10T21:52:18.711Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: country|Countries|ProductTypes|OperatingSystems|countries|product_type|operating_systems
+path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog
+glob: {repository,handler}_test.go
+output_mode: content
+```
+
+### [2026-12-10T21:52:18.782Z] tool
+
+**tool_result**
+
+```
+internal\catalog\handler_test.go:52:		{"all parameters", "platform=Steam&platform=%20Xbox%20&region=Europe&genre=RPG&country=Spain&product_type=Game%20points&os=Linux&price_min=0&price_max=500&sort=price_desc&page=2&page_size=10",
+internal\catalog\handler_test.go:54:				Countries: []string{"Spain"}, ProductTypes: []string{"Game points"}, OperatingSystems: []string{"Linux"},
+internal\catalog\handler_test.go:136:			`{"platforms":[{"value":"Steam","count":41}],"regions":[],"genres":[],"countries":[],"product_types":[],"operating_systems":[],"price":{"min_cents":199,"max_cents":6999,"currency":"EUR"}}`},
+internal\catalog\handler_test.go:138:			`{"platforms":[],"regions":[],"genres":[],"countries":[],"product_types":[],"operating_systems":[],"price":{"min_cents":0,"max_cents":0,"currency":"EUR"}}`},
+internal\catalog\repository_test.go:72:		if len(got.Platforms)+len(got.Regions)+len(got.Genres)+len(got.ProductTypes)+len(got.OperatingSystems) != 0 || got.Price != (PriceRange{Currency: "EUR"}) {
+internal\catalog\repository_test.go:89:		UPDATE products SET operating_systems = '{Windows,Mac}' WHERE id = 1;
+internal\catalog\repository_test.go:90:		UPDATE products SET product_type = 'DLC', operating_systems = '{Windows}' WHERE id = 2;`)
+internal\catalog\repository_test.go:109:			{"country in Europe", func(p *Params) { p.Countries = []string{"Germany"} }, "beta,alpha", 2},
+internal\catalog\repository_test.go:110:			{"country with only Global", func(p *Params) { p.Countries = []string{"Japan"} }, "alpha", 1},
+internal\catalog\repository_test.go:111:			{"unknown country", func(p *Params) { p.Countries = []string{"Narnia"} }, "", 0},
+internal\catalog\repository_test.go:112:			{"product type", func(p *Params) { p.ProductTypes = []string{"DLC"} }, "beta", 1},
+internal\catalog\repository_test.go:113:			{"operating system OR", func(p *Params) { p.OperatingSystems = []string{"Mac", "Linux"} }, "alpha", 1},
+internal\catalog\repository_test.go:157:			ProductTypes:     []FilterValue{{"DLC", 1}, {"Game", 1}},
+internal\catalog\repository_test.go:158:			OperatingSystems: []FilterValue{{"Mac", 1}, {"Windows", 2}},
+```
+
+### [2026-12-10T21:52:19.420Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && git diff --stat -- api dev.docs; git status --short | grep -v '^ M ai-logs'
+description: Check current state of contract files
+```
+
+### [2026-12-10T21:52:20.012Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+offset: 35
+limit: 57
+```
+
+### [2026-12-10T21:52:20.563Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+offset: 48
+limit: 193
+```
+
+### [2026-12-10T21:52:20.806Z] tool
+
+**tool_result**
+
+```
+api/openapi.yaml          | 191 ++++++++++++++++++++++++++++++++++++++++++++++
+ dev.docs/api.md           |  59 ++++++++++++++
+ dev.docs/task-backend.md  | 130 +++++++++++++------------------
+ dev.docs/task-frontend.md |  85 ++++++++++-----------
+ dev.docs/task-tester.md   |  56 +++++++-------
+ 5 files changed, 374 insertions(+), 147 deletions(-)
+ M DECISIONS.md
+ M README.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+?? app/backend/internal/platform/database/migrations/0003_filters.sql
+```
+
+### [2026-12-10T21:52:20.840Z] tool
+
+**tool_result**
+
+```
+48	  /api/products:
+49	    get:
+50	      operationId: listProducts
+51	      tags: [catalog]
+52	      summary: List store products with filters, sorting and pagination
+53	      description: |
+54	        Lists products that have at least one active offer in stock. A product's price
+55	        (price_from_cents) is the cheapest such offer.
+56	
+57	        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+58	        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+59	        Products with equal sort keys are ordered by id. A page past the last one returns
+60	        an empty list with the correct total.
+61	      parameters:
+62	        - name: platform
+63	          in: query
+64	          description: Repeat the parameter for several values.
+65	          schema:
+66	            type: array
+67	            items:
+68	              type: string
+69	          style: form
+70	          explode: true
+71	          example: [Steam, Xbox]
+72	        - name: region
+73	          in: query
+74	          schema:
+75	            type: array
+76	            items:
+77	              type: string
+78	          style: form
+79	          explode: true
+80	        - name: genre
+81	          in: query
+82	          schema:
+83	            type: array
+84	            items:
+85	              type: string
+86	          style: form
+87	          explode: true
+88	        - name: price_min
+89	          in: query
+90	          description: Minimum price_from_cents, inclusive.
+91	          schema:
+92	            type: integer
+93	            minimum: 0
+94	        - name: price_max
+95	          in: query
+96	          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+97	          schema:
+98	            type: integer
+99	            minimum: 0
+100	        - name: sort
+101	          in: query
+102	          schema:
+103	            type: string
+104	            enum: [popularity, newest, price_asc, price_desc]
+105	            default: popularity
+106	        - name: page
+107	          in: query
+108	          schema:
+109	            type: integer
+110	            minimum: 1
+111	            default: 1
+112	        - name: page_size
+113	          in: query
+114	          description: Values above 60 are reduced to 60.
+115	          schema:
+116	            type: integer
+117	            minimum: 1
+118	            maximum: 60
+119	            default: 24
+120	      responses:
+121	        "200":
+122	          description: One page of products.
+123	          content:
+124	            application/json:
+125	              schema:
+126	                $ref: "#/components/schemas/ProductList"
+127	        "400":
+128	          description: A parameter is invalid (code invalid_parameter; the message names it).
+129	          content:
+130	            application/json:
+131	              schema:
+132	                $ref: "#/components/schemas/ApiError"
+133	  /api/filters:
+134	    get:
+135	      operationId: getFilters
+136	      tags: [catalog]
+137	      summary: Available filter values for the Store sidebar
+138	      description: |
+139	        Values and counts are over all listed products (the same ones /api/products can
+140	        return). Counts do not change with the user's current selection.
+141	        Lists are sorted alphabetically by value.
+142	      responses:
+143	        "200":
+144	          description: Filter options.
+145	          content:
+146	            application/json:
+147	              schema:
+148	                $ref: "#/components/schemas/FilterOptions"
+149	components:
+150	  schemas:
+151	    ProductSummary:
+152	      type: object
+153	      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+154	      properties:
+155	        id:
+156	          type: integer
+157	          format: int64
+158	        slug:
+159	          type: string
+160	          example: the-witcher-3-wild-hunt-steam
+161	        name:
+162	          type: string
+163	        platform:
+164	          type: string
+165	          example: Steam
+166	        region:
+167	          type: string
+168	          example: Global
+169	        genre:
+170	          type: string
+171	          example: RPG
+172	        cover_url:
+173	          type: string
+174	          nullable: true
+175	          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+176	        release_date:
+177	          type: string
+178	          format: date
+179	        price_from_cents:
+180	          type: integer
+181	          description: Cheapest active in-stock offer, in cents.
+182	        currency:
+183	          type: string
+184	          example: EUR
+185	        offers_count:
+186	          type: integer
+187	          description: Number of active in-stock offers.
+188	    ProductList:
+189	      type: object
+190	      required: [items, page, page_size, total]
+191	      properties:
+192	        items:
+193	          type: array
+194	          items:
+195	            $ref: "#/components/schemas/ProductSummary"
+196	        page:
+197	          type: integer
+198	        page_size:
+199	          type: integer
+200	        total:
+201	          type: integer
+202	          description: Number of products matching the filters, across all pages.
+203	    FilterValue:
+204	      type: object
+205	      required: [value, count]
+206	      properties:
+207	        value:
+208	          type: string
+209	        count:
+210	          type: integer
+211	    FilterOptions:
+212	      type: object
+213	      required: [platforms, regions, genres, price]
+214	      properties:
+215	        platforms:
+216	          type: array
+217	          items:
+218	            $ref: "#/components/schemas/FilterValue"
+219	        regions:
+220	          type: array
+221	          items:
+222	            $ref: "#/components/schemas/FilterValue"
+223	        genres:
+224	          type: array
+225	          items:
+226	            $ref: "#/components/schemas/FilterValue"
+227	        price:
+228	          type: object
+229	          required: [min_cents, max_cents, currency]
+230	          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+231	          properties:
+232	            min_cents:
+233	              type: integer
+234	            max_cents:
+235	              type: integer
+236	            currency:
+237	              type: string
+238	              example: EUR
+239	    Health:
+240	      type: object
+```
+
+### [2026-12-10T21:52:20.842Z] tool
+
+**tool_result**
+
+````
+35	### GET /api/products
+36	- Phase: 1
+37	- Status: planned
+38	- Auth: public
+39	- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+40	- Query (all optional):
+41	  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+42	  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+43	  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+44	  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+45	- Response 200:
+46	
+47	```json
+48	{
+49		"items": [
+50			{
+51				"id": 12,
+52				"slug": "the-witcher-3-wild-hunt-steam",
+53				"name": "The Witcher 3: Wild Hunt",
+54				"platform": "Steam",
+55				"region": "Global",
+56				"genre": "RPG",
+57				"cover_url": null,
+58				"release_date": "2015-05-19",
+59				"price_from_cents": 599,
+60				"currency": "EUR",
+61				"offers_count": 4
+62			}
+63		],
+64		"page": 1,
+65		"page_size": 24,
+66		"total": 148
+67	}
+68	```
+69	
+70	- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+71	- Used by: Store page (`/store`)
+72	- Tasks: B1.3, B1.4, F1.2, F1.4, F1.5, T1.2, T1.3
+73	
+74	### GET /api/filters
+75	- Phase: 1
+76	- Status: planned
+77	- Auth: public
+78	- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+79	
+80	```json
+81	{
+82		"platforms": [{ "value": "Steam", "count": 41 }],
+83		"regions": [{ "value": "Global", "count": 90 }],
+84		"genres": [{ "value": "RPG", "count": 22 }],
+85		"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+86	}
+87	```
+88	
+89	- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+90	- Used by: filter sidebar in the Store page
+91	- Tasks: B1.5, F1.2, F1.3, T1.2
+````
+
+### [2026-12-10T21:52:23.828Z] assistant
+
+Both test files have the new cases. Now updating the two contract files.
+
+### [2026-12-10T21:52:26.553Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string:   - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+new_string:
+  - `product_type`, `os`: same rules. Product types: `Game`, `DLC`, `Software`, `Game points`, `eGift Cards`, `Gaming eCards`, `Subscription`, `Direct Top-up`. Operating systems: `Windows`, `Mac`, `Linux`. A product can have several operating systems or none (console games, cards, top-ups), and matches if it has any of the chosen ones.
+  - `country`: products that activate in that country: `Global` everywhere, plus `Europe` in European countries or `United States` in the US. Values come from `/api/filters`. Several countries are OR.
+  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+  - An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given.
+- `genre` is `""` for products that are not a game or DLC, and `platform` is `""` for products tied to no platform (software, eGift cards, top-ups).
+```
+
+### [2026-12-10T21:52:27.813Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string:
+	"genres": [{ "value": "RPG", "count": 22 }],
+	"price": 
+new_string:
+	"genres": [{ "value": "RPG", "count": 22 }],
+	"countries": [{ "value": "Germany", "count": 120 }],
+	"product_types": [{ "value": "Game", "count": 144 }],
+	"operating_systems": [{ "value": "Windows", "count": 90 }],
+	"price": 
+```
+
+### [2026-12-10T21:52:28.995Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string: - Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+new_string:
+- Products with an empty `genre` or `platform` are not counted in those lists. A country's count is the number of products that activate there.
+- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+```
+
+### [2026-12-10T21:52:30.885Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+        - name: price_min
+          in: query
+new_string:
+        - name: country
+          in: query
+          description: >-
+            Products that activate in the country (Global everywhere, plus Europe in European
+            countries or United States in the US). Values come from /api/filters.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Germany]
+        - name: product_type
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Game, DLC]
+        - name: os
+          in: query
+          description: Matches products that run on any of the given systems.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Windows, Mac]
+        - name: price_min
+          in: query
+```
+
+### [2026-12-10T21:52:32.157Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+        platform:
+          type: string
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          example: RPG
+new_string:
+        platform:
+          type: string
+          description: Empty for products tied to no platform (software, eGift cards, top-ups).
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          description: Empty for products that are not a game or DLC.
+          example: RPG
+```
+
+### [2026-12-10T21:52:32.981Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:       required: [platforms, regions, genres, price]
+new_string:       required: [platforms, regions, genres, countries, product_types, operating_systems, price]
+```
+
+### [2026-12-10T21:52:34.432Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+old_string:
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        price:
+new_string:
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        countries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        product_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        operating_systems:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        price:
+```
+
+### [2026-12-10T21:52:38.686Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend && S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad"
+set -a && . ../../.env && set +a
+go build -o "$S/server.exe" ./cmd/server && go build -o "$S/seed.exe" ./cmd/seed || exit 1
+case "$TEST_DATABASE_URL" in *\?*) export DATABASE_URL="$TEST_DATABASE_URL&search_path=catalog_test";; *) export DATABASE_URL="$TEST_DATABASE_URL?search_path=catalog_test";; esac
+export PORT=18099 APP_ENV=development
+"$S/seed.exe" -reset
+"$S/server.exe" > "$S/server.log" 2>&1 & PID=$!
+for i in $(seq 1 30); do curl -s -o /dev/null localhost:18099/healthz && break; read -t 1 <> <(:) ; done
+echo '--- filters'; curl -s localhost:18099/api/filters | head -c 2600; echo
+for u in 'country=Japan&page_size=1' 'country=Germany&page_size=1' 'product_type=eGift%20Cards&page_size=1' 'product_type=Game&product_type=DLC&os=Mac&os=Linux&page_size=1' 'country=Narnia'; do echo "--- $u"; curl -s -w ' [%{http_code}]\n' "localhost:18099/api/products?$u"; done
+kill $PID; wait $PID 2>/dev/null; rm -f "$S/server.exe" "$S/seed.exe" "$S/server.log"
+echo "--- final"; echo "gofmt:[$(gofmt -l .)]"; go vet ./... && go build ./... && go test -count=1 ./... 2>&1 | sed -E 's#postgres(ql)?://[^ "]+#<db-url>#g'; cd ../.. && git diff --check -- api dev.docs; date -u +%Y-%m-%dT%H:%MZ
+description: Smoke-test new filters on test schema, then final checks
+timeout: 600000
+```
+
+### [2026-12-10T21:52:38.832Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully.
+```
+
+### [2026-12-10T21:52:38.903Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully.
+```
+
+### [2026-12-10T21:52:38.966Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully.
+```
+
+### [2026-12-10T21:52:39.021Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully.
+```
+
+### [2026-12-10T21:52:39.081Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully.
+```
+
+### [2026-12-10T21:52:39.143Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully.
+```
+
+### [2026-12-10T21:52:39.177Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\api\openapi.yaml has been updated successfully.
+```
+
+### [2026-12-10T21:52:50.712Z] tool
+
+**tool_result**
+
+```
+created 174 products, 9 sellers, 690 offers
+--- filters
+{"platforms":[{"value":"EA App","count":21},{"value":"Epic Games","count":15},{"value":"Nintendo","count":21},{"value":"PlayStation","count":27},{"value":"Steam","count":49},{"value":"Xbox","count":28}],"regions":[{"value":"Europe","count":61},{"value":"Global","count":49},{"value":"United States","count":64}],"genres":[{"value":"Action","count":26},{"value":"Adventure","count":19},{"value":"Indie","count":11},{"value":"Puzzle","count":9},{"value":"Racing","count":10},{"value":"RPG","count":27},{"value":"Shooter","count":18},{"value":"Simulation","count":8},{"value":"Sports","count":8},{"value":"Strategy","count":13}],"countries":[{"value":"Australia","count":49},{"value":"Austria","count":110},{"value":"Belgium","count":110},{"value":"Brazil","count":49},{"value":"Bulgaria","count":110},{"value":"Canada","count":49},{"value":"Croatia","count":110},{"value":"Cyprus","count":110},{"value":"Czechia","count":110},{"value":"Denmark","count":110},{"value":"Estonia","count":110},{"value":"Finland","count":110},{"value":"France","count":110},{"value":"Germany","count":110},{"value":"Greece","count":110},{"value":"Hungary","count":110},{"value":"Iceland","count":110},{"value":"India","count":49},{"value":"Ireland","count":110},{"value":"Italy","count":110},{"value":"Japan","count":49},{"value":"Latvia","count":110},{"value":"Lithuania","count":110},{"value":"Luxembourg","count":110},{"value":"Malta","count":110},{"value":"Mexico","count":49},{"value":"Netherlands","count":110},{"value":"Norway","count":110},{"value":"Poland","count":110},{"value":"Portugal","count":110},{"value":"Romania","count":110},{"value":"Slovakia","count":110},{"value":"Slovenia","count":110},{"value":"Spain","count":110},{"value":"Sweden","count":110},{"value":"Switzerland","count":110},{"value":"Turkey","count":49},{"value":"United Kingdom","count":110},{"value":"United States","count":113}],"product_types":[{"value":"Direct Top-up","count":4},{"value":"DLC","count":5},{"value":"eGift Cards","count":4},{"value":"Game","count":144},{"value":"Game points","count":4},{"value":"Gaming eCards","count":4},{"value":"Software","count":5},{"value":"Subscription","count":4}],"operating_systems":[{"value":"Linux","count":18},{"value":"Mac","count":28},{"value":"Windows","count":85}],"price":{"min_cents":384,"max_cents":7961,"currency":"EUR"}}
+
+--- country=Japan&page_size=1
+{"items":[{"id":368,"slug":"cities-skylines-steam","name":"Cities: Skylines","platform":"Steam","region":"Global","genre":"Simulation","cover_url":null,"release_date":"2015-03-10","price_from_cents":4939,"currency":"EUR","offers_count":5}],"page":1,"page_size":1,"total":49}
+ [200]
+--- country=Germany&page_size=1
+{"items":[{"id":368,"slug":"cities-skylines-steam","name":"Cities: Skylines","platform":"Steam","region":"Global","genre":"Simulation","cover_url":null,"release_date":"2015-03-10","price_from_cents":4939,"currency":"EUR","offers_count":5}],"page":1,"page_size":1,"total":110}
+ [200]
+--- product_type=eGift%20Cards&page_size=1
+{"items":[{"id":509,"slug":"spotify-gift-card","name":"Spotify Gift Card","platform":"","region":"Europe","genre":"","cover_url":null,"release_date":"2015-01-01","price_from_cents":2834,"currency":"EUR","offers_count":5}],"page":1,"page_size":1,"total":4}
+ [200]
+--- product_type=Game&product_type=DLC&os=Mac&os=Linux&page_size=1
+{"items":[{"id":369,"slug":"euro-truck-simulator-2-steam","name":"Euro Truck Simulator 2","platform":"Steam","region":"Europe","genre":"Simulation","cover_url":null,"release_date":"2012-10-18","price_from_cents":2905,"currency":"EUR","offers_count":4}],"page":1,"page_size":1,"total":36}
+ [200]
+--- country=Narnia
+{"items":[],"page":1,"page_size":24,"total":0}
+ [200]
+--- final
+gofmt:[]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.180s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.725s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.998s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.563s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.514s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.514s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.500s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	3.293s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.261s
+2026-12-10T21:52Z
+```
+
+### [2026-12-10T21:53:04.013Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+S="/c/Users/user/AppData/Local/Temp/claude/s/755463482557/scratchpad"
+cat > "$S/row.txt" <<'EOF'
+| B1.7 | done | Owner request: `country`, `product_type` and `os` filters on `GET /api/products`, the same three lists in `GET /api/filters`, migration `0003_filters.sql`, 30 non-game seed products (174 products, 690 offers), `dev.docs/api.md` and `api/openapi.yaml` updated with the owner's approval. | 2026-12-10 | `gofmt`, `go vet`, `go build ./...`, `go test -count=1 ./...` pass. For `DECISIONS.md`: country is derived from region, with a fixed list of 39 countries in `countries.go` (United Kingdom, Norway, Switzerland and Iceland count as Europe); operating systems of games are generated (fixed seed), not real; non-game products have an empty `genre` and some an empty `platform`; response items do not carry `product_type` or operating systems. Replaces "about 150 products" in B1.2. For the team-lead: the frontend and tester tasks do not cover these filters yet. |
+EOF
+awk -v f="$S/row.txt" '/^\| B1\.7 /{getline l < f; print l; next} {print}' status/backend.md > "$S/status.md" && cp "$S/status.md" status/backend.md
+cat >> ai-logs/backend-developer.md <<'EOF'
+
+## Task: B1.7 (owner request) -> backend-developer (written by the agent, 2026-12-10T21:52Z)
+
+The `Stop` hook also writes this session verbatim, with every tool input and result, to `ai-logs/raw/00-orchestrator.full.md`.
+
+### Prompt (verbatim)
+
+for filters also add country, product type and operating system
+
+### Questions asked and answers (verbatim)
+
+- "What should the new country filter do? Products already have a region (Global, Europe, United States)." -> "Works in my country (Recommended)"
+- "Which product types should exist? The seed currently has only full games, so I would add generated entries for the other types." -> "Product type Game DLC  Software  Game points  eGift Cards  Gaming eCards  Subscription Direct Top-up"
+- "Which operating system values should the filter have? Console products (Xbox, PlayStation, Nintendo) have no Windows/Mac/Linux." -> "Windows, Mac, Linux"
+- "api/openapi.yaml and dev.docs/api.md must describe the new filters, but they belong to the team-lead. Should I update them?" -> "Yes, update both (Recommended)"
+
+### Actions
+
+1. Added row B1.7 to `status/backend.md`.
+2. Created `0003_filters.sql`, `internal/catalog/countries.go` and `countries_test.go`; edited `model.go`, `query.go`, `handler.go`, `service.go`, `repository.go`, `seed.go`, `seed_data.go` and the query, handler, seed and repository tests.
+3. Edited `dev.docs/api.md` and `api/openapi.yaml`.
+4. Ran the seed command and the server against the `catalog_test` schema of the test database, queried the new filters, and removed the temporary binaries and server log.
+5. Final run: `gofmt -l .` clean, `go vet ./...`, `go build ./...` and `go test -count=1 ./...` pass.
+
+### Response (verbatim)
+
+The country, product type and operating system filters work in both endpoints. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, and I tried the new filters on a real server against the test database.
+
+**How they work**
+- **`country`:** shows products that activate there, worked out from the region, so no new column. Global works everywhere, Europe in European countries, United States in the US.
+- **`product_type`:** your 8 values. I added 30 non-game products to the seed so each type has some (174 products in total).
+- **`os`:** Windows, Mac, Linux. A product matches if it runs on any chosen one; console games and cards have none.
+- **Database:** a new migration `0003_filters.sql`, so a database already on `0002` upgrades cleanly.
+- **Contract:** `dev.docs/api.md` and `api/openapi.yaml` are updated.
+
+**What you need to do:** from `app/backend`, run `go run ./cmd/seed`. If you already seeded, use `go run ./cmd/seed -reset`, otherwise old rows have no operating systems and there are no non-game products.
+
+**Check these choices**
+- The country list is 39 countries that I picked; United Kingdom, Norway, Switzerland and Iceland count as Europe.
+- Non-game products have an empty `genre`, and software, eGift cards and top-ups also have an empty `platform`. The frontend should not draw empty badges.
+- Which games run on Mac or Linux is generated, not real.
+
+**Not done:** the Store sidebar does not show these filters yet. The team-lead needs to add frontend and tester tasks for them.
+EOF
+git status --short | grep -v ai-logs
+description: Finish the status row and append the task log
+```
+
+### [2026-12-10T21:53:04.993Z] tool
+
+**tool_result**
+
+```
+M DECISIONS.md
+ M README.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+?? app/backend/internal/platform/database/migrations/0003_filters.sql
+```
+
+### [2026-12-10T21:53:09.027Z] assistant
+
+The country, product type and operating system filters now work in both endpoints. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, and I tried the new filters on a real server against the test database.
+
+**How they work**
+- **`country`:** shows products that activate there, worked out from the existing region, so it needs no new column. Global works everywhere, Europe in European countries, United States in the US.
+- **`product_type`:** your 8 values. I added 30 non-game products to the seed so each type has some (174 products in total).
+- **`os`:** Windows, Mac, Linux. A product matches if it runs on any chosen one; console games and cards have none.
+- **Database:** I added a new migration, `0003_filters.sql`, so a database already on `0002` upgrades cleanly.
+- **Contract:** `dev.docs/api.md` and `api/openapi.yaml` are updated.
+
+**What you need to do:** from `app/backend`, run `go run ./cmd/seed`. If you already seeded, use `go run ./cmd/seed -reset`, otherwise your old products have no operating systems and there are no non-game ones.
+
+**Check these choices**
+- I picked the list of 39 countries; the United Kingdom, Norway, Switzerland and Iceland count as Europe.
+- Non-game products have an empty `genre`, and software, eGift cards and top-ups also have an empty `platform`. The frontend should not draw empty badges.
+- Which games run on Mac or Linux is generated, not real.
+
+**Not done:** the Store sidebar doesn't show these filters yet. The team-lead needs to add frontend and tester tasks for them.
+
+### [2026-12-10T23:25:27.309Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\ai-logs\00-orchestrator.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+Backend agents finished Phase 1, review their status and what was decided during development, you will need to update frontend developer plan based on it
+
+### [2026-12-10T21:26:13.688Z] user
+
+This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
+
+
+Summary:
+1. Primary Request and Intent:
+   - I act as the **team-lead** agent for the Eneba-style marketplace project (`c:\Users\user\Desktop\eneba`, repo `github.com/Shqdowsky/eia-app-7c4d`). Duties: set up agents and logging per PROJECT_PLAN.md; discuss each phase with the owner before it's implemented (give a recommendation, not a menu); after approval write the API contract (`api/openapi.yaml`), `dev.docs/api.md`, the three task files, update `DECISIONS.md`, `ai-logs/timeline.md`, phase handoff notes (`docs/phase-notes/`), and a per-phase root `README.md` (short description, what's set up, task tables for backend/frontend/tester from `dev.docs/`).
+   - I **do not run or build anything**; the owner runs agents and the app (explicit exceptions the owner requested were done). Owner does all git work. In each phase discussion I must tell the owner which new `.env` variables are needed (owner adds them to the real `.env`; no `.env.example` is to be written).
+   - Most recent explicit work: Phase 1 (Catalog and Store) discussion answered by the owner (real game titles; filter lists approved; cards not clickable; keep tests simple) → I wrote all Phase 1 contract/task/decision/README files. The final summary message to the user about those Phase 1 writes had not yet been sent.
+
+2. Key Technical Concepts:
+   - Stack: Go 1.27.5, chi, pgx, plain SQL, goose embedded migrations (run at server start), slog, godotenv (dev); React + Vite + TS (strict) + Tailwind v4 + React Router 7 + Redux Toolkit/RTK Query; Vitest/RTL; Playwright; PostgreSQL (pg_trgm enabled in migration 0001).
+   - Hosting changed from Heroku to **Render (Docker web service) + Neon Postgres, free tiers** (live: https://eia-app-7c4d.onrender.com/). Risks: cold starts; use Neon direct connection string (pgx prepared statements/goose locks fail on pooled `-pooler`); `/healthz` ping timeout 2 s → to raise to 5 s (B1.6).
+   - Layout under `app/`: `app/backend` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`), `app/frontend`, `app/testing`, `app/shared` (plain data/styles only: `constants.json`, `styles/tokens.css`). Root: `api/openapi.yaml`, `build/package/Dockerfile`, `dev.docs/`, `status/`, `docs/`, `ai-logs/`, `DECISIONS.md`, `PROJECT_PLAN.md`, `README.md`. heroku.yml deleted.
+   - Hooks: `.claude/settings.json` runs `scripts/log-hook.ps1` via `$env:CLAUDE_PROJECT_DIR`; modes SubagentStop, Stop (file name from env `AGENT_NAME`, else `00-orchestrator`), BlockGit (blocks mutating git/gh; broad — blocks `git branch`, `tag`, `stash` even read-only; use `git status/log/diff`). Logs: clean `ai-logs/<name>.md` and full `ai-logs/raw/<name>.full.md`; errors in `ai-logs/.state/hook-errors.log`; counters in `ai-logs/.state/`.
+   - Agent task IDs: B/F/T + phase + number; agents report in `status/backend.md|frontend.md|tester.md`; they don't edit task files.
+   - Owner rules for agents: few code comments (only main idea/confusing logic); tests simple; no mutating git; tabs.
+   - Plugins/skills: superpowers enabled; ponytail installed (local scope for eneba, appears active: "Ponytail mode full" — reply ends with a line of what was skipped/risk); playwright-cli skill installed in `.claude/skills/playwright-cli`; global `playwright-cli` installed via npm.
+   - Phase 1 design: tables products/sellers/offers (migration `0002_catalog.sql`, unique(product_id, seller_id), indexes offers(product_id), products(platform,region), products(genre)); `price_from_cents` = cheapest active in-stock offer; products with none are not listed; platform/region/genre stored as display text; OR within a filter, AND across; counts not faceted; sorts popularity/newest/price_asc/price_desc with id tiebreak; page/page_size (default 24, max 60 clamped); 400 `invalid_parameter`; EUR only; cover_url null → frontend placeholder tile; deterministic seed (~150 real game titles, `-reset` flag); Store URL uses API param names with prices in cents; cards not clickable.
+   - Value lists: platforms Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games; regions Global, Europe, United States; genres Action, Adventure, RPG, Shooter, Strategy, Simulation, Sports, Racing, Puzzle, Indie.
+
+3. Files and Code Sections (most relevant, recent):
+   - `api/openapi.yaml` (edited this turn): added tag `catalog`; paths `/api/products` (operationId listProducts; query params platform/region/genre repeated arrays, price_min, price_max, sort enum [popularity,newest,price_asc,price_desc] default popularity, page default 1, page_size default 24 max 60; 200 ProductList, 400 ApiError) and `/api/filters` (getFilters → FilterOptions); schemas ProductSummary (id, slug, name, platform, region, genre, cover_url nullable, release_date, price_from_cents, currency, offers_count), ProductList (items, page, page_size, total), FilterValue, FilterOptions (platforms, regions, genres, price{min_cents,max_cents,currency}); existing Health and ApiError retained. YAML uses spaces.
+   - `dev.docs/api.md` (edited): Lists convention (page, page_size, items/total); `/healthz` entry (Phase 0, built); new entries for GET /api/products and GET /api/filters (status planned, with JSON examples, tasks B1.3–B1.5, F1.2–F1.5, T1.2–T1.3).
+   - `dev.docs/task-backend.md` (rewritten): general rules + B1.1 catalog tables migration; B1.2 seed command (`cmd/seed/main.go` → `internal/catalog/seed.go`, `seed_data.go`, `-reset`, deterministic math/rand seed, ~150 real titles, 8–10 invented sellers, 3–5 offers each, ~5% inactive/zero stock but ≥1 available per product, batch inserts in one transaction, runs migrations first); B1.3 query builder + repository (pure SQL builder with whitelist sorts, count-correct totals); B1.4 GET /api/products handler/service/validation; B1.5 GET /api/filters; B1.6 route wiring in `internal/platform/server` + raise `/healthz` ping timeout 2 s→5 s.
+   - `dev.docs/task-frontend.md` (rewritten): F1.1 `/store` route, header "Store" link, home link, `useStoreParams` URL-state hook; F1.2 RTK Query `getProducts`/`getFilters` + hand-written types; F1.3 FilterSidebar (checkbox groups with counts, price inputs in euros applied on Enter/blur, Clear all, mobile collapsible); F1.4 ProductCard (placeholder cover from name hash/initials), grid, loading/error/empty states; F1.5 SortSelect + Pagination (+ redirect to last page if past end).
+   - `dev.docs/task-tester.md` (rewritten): rules include "Keep the tests simple"; T1.1 CI `.github/workflows/ci.yml` with `backend` and `frontend` jobs (YAML spaces; triggers PRs to development/main, pushes to development); T1.2 Go integration tests with small fixture (products filters/sorts/paging/validation, filters counts, `/healthz` 200/503); T1.3 `app/testing` Playwright setup + three tests in `store.spec.ts` + `e2e` CI job (seed with `go run ./cmd/seed -reset`).
+   - `DECISIONS.md`: D1–D35 (Phase 0; D25 Render+Neon, D26 Eneba branding/assets, D27 Metropolis font, D28 5px spacing, D29 version pins, D30 Phase 0 QA skipped, D31 few comments, D32 server package/goose NewProvider, D33 no .env.example, D34 asset 404 behavior, D35 contrast limit); appended D36–D46 (Phase 1: popularity column, price_from rule, filter text values, OR/AND + non-faceted counts, seed with real titles/placeholder covers, EUR only, URL params in cents, cards not clickable, offset pagination, unique(product_id,seller_id)+genre index, small QA scope).
+   - `README.md` (rewritten for Phase 1): branch `feature/phase-1-catalog-store`, goal, what will be built, task tables (B1.1–B1.6, F1.1–F1.5, T1.1–T1.3 all `todo`).
+   - Other state: `.claude/agents/*.md` (4 agents with area, skills, tasks/status, git, logging rules; backend has few-comments rule), `.claude/settings.json`, `scripts/log-hook.ps1`, `ai-logs/README.md` (does not yet mention AGENT_NAME), `ai-logs/timeline.md` (Task #0–#3 rows), `docs/phase-notes/phase-0-foundation.md`, `status/*.md` (Phase 0 rows by agents; tester empty), `.gitignore` (.playwright-cli/, .playwright/, .env, node_modules/, app/frontend/dist/, test outputs, ai-logs/.state/).
+
+4. Errors and fixes:
+   - Hook silent failure when backend agent ran from `app/backend`: relative script path → fixed with `$CLAUDE_PROJECT_DIR`, AGENT_NAME naming, error log/trap.
+   - Edit tool call used wrong parameter names (`old_text`/`new_text`) once; retried with `old_string`/`new_string`.
+   - BlockGit hook blocked `git branch --show-current` (working as designed); used `git status -sb` instead.
+   - Old orchestrator logs had old format/unicode escapes → deleted logs/counter so hook regenerated them; backend-developer logs regenerated by running the script manually.
+   - User's exported backend conversation wasn't in `ai-logs/backend-developer.md` (only test content) → rebuilt from session transcripts.
+   - Stale items still left (not touched, outside approved scope): `PROJECT_PLAN.md` still mentions Heroku and `web/`/`test/` layout; Dockerfile comment says "Heroku sets it"; old B0.6 text referencing Heroku no longer in task file (task files now Phase 1 only); `ai-logs/README.md` lacks AGENT_NAME note; stray `.txt` export in `app/backend`; `app/t` file status unknown.
+
+5. Problem Solving:
+   - Resolved: agent definitions/layout, logging two-layer format and hook path/naming, Phase 0 documentation and hosting change, Phase 1 contract/tasks/decisions written.
+   - Open items from Phase 0 now folded into Phase 1: CI (T1.1), `/healthz` integration test (T1.2), health timeout (B1.6), run TestMigrate once with TEST_DATABASE_URL, use Neon direct connection string, contrast issue (Phase 7).
+   - Risk flagged to owner: public site uses Eneba's name/logo/404 artwork (trademark/copyright) — owner accepted (D26).
+
+6. All user messages:
+   - (Pasted PROJECT_PLAN.md as a document, no request text; preceded by `/list-agents` command.)
+   - "You are a teamlead agent, and your job is, firstly, to set up agents and do what is written in project_plan for your role, such as saving a log of our conversations (full). Secondly, discuss each phase with me when I ask you (usually before implementing it). You do not run or build anything yourself; I run the agents and build the app."
+   - "yes, go ahead and create all of them"
+   - "Change the logging so each transcript produces two files: a clean log (ai-logs/<name>.md) containing only user messages and assistant text replies, verbatim and timestamped, with each tool call reduced to a one-line stub ([Tool: key argument]) and each tool result reduced to ok or error; and a full log (ai-logs/raw/<name>.full.md) with complete tool inputs and results formatted as readable fenced blocks, no unicode escapes, tool results labelled tool_result. Skip system-reminder and local-command noise in both. Narrow the secret redaction so it doesn't alter documentation examples. Update ai-logs/README.md to explain the two layers"
+   - "update old files using new approach"
+   - Pasted note: create `dev.docs` (api.md, task-backend.md, task-frontend.md, task-tester.md; tasks like B1.1, B/F/T short for agents, first number phase, second task) and `status` folder (backend.md, frontend.md, tester.md); update agents as well.
+   - "check which skills and plugins are installed and can be reached and used by agents in this project"
+   - "Firstly lets add more skills and plugins and then add these rules. Wait for commands for install"
+   - "npm install -g @playwright/cli@latest / playwright-cli --help"
+   - "yes, run them"
+   - "playwright-cli install --skills / playwright-cli install --skills=agents … / playwright-cli install --skills --global …"
+   - "run the first one"
+   - "also run this commands to install ponytail plugin - /plugin marketplace add DietrichGebert/ponytail then /plugin install ponytail@ponytail"
+   - "/plugin install ponytail@ponytail [output: /plugin isn't available in this environment.] ponytail plugin installed, yes, add the skill rules to the agent files"
+   - "no, lets discuss Phase 0"
+   - "1. eia-app-7c4d; 2. https://github.com/Shqdowsky/eia-app-7c4d; 3. I have local postgress; 4. go version go1.27.5; 5. Look in root I created app folder inside which are backend, frontend, testing and shared folders, each agent should work in its folder + shared. So update agents and add setup of shared folder in phase 0 where will be some shared constants, styles, etc."
+   - "Approved, write the Phase 0 files"
+   - "The logging hook wrote nothing when I ran backend-developer as its own session. Diagnose and fix only that. Goal: after every reply in a session, the new lines of that session's transcript are appended to ai-logs/<AGENT_NAME>.md, using the environment variable AGENT_NAME for the file name (and ai-logs/00-orchestrator.md when it isn't set). Call the script through $CLAUDE_PROJECT_DIR instead of a relative path. Don't change the agent definitions or any other file. Tell me the exact steps to test it: how I start the agent, what I check, and where errors would show."
+   - "I exported the conversation with the backend-developer agent and put it in ai-logs/backend-developer.md. It wasn't reported. Can you modify it so that it has an appropriate look, and also save it in the raw folder"
+   - "Phase 0 is done. Check the status folder, docs and DECISIONS.md, and consume what was done. For this phase I omitted running qa-tester, because there is no logic to check here and I checked it manually."
+   - "For each phase branch, I would like to set up a README.md file. It will contain a short description of the phase, what was set up, and a table with the tasks for the backend, frontend and, in some cases, tester agents, which are in dev.docs. So can you write such readme file for current phase"
+   - "App is deployed and live on https://eia-app-7c4d.onrender.com/. I changed my mind to deploy it on paid heroku host and decided use neon+render instead" (meaning: instead of paid Heroku, use Neon + Render)
+   - "yes, write them and delete heroku.yml, however do not write .env.example I created real .env file instead, just in discussion of the next phases tell me which new env dependencies will be needed and I will add them to .env file"
+   - "Let's discuss Phase 1"
+   - "1. yes go use real games; 2. yes; 3. yes follow the plan; 4. keep tessts simple"
+
+7. Pending Tasks:
+   - Deliver the final message to the user summarizing the Phase 1 files just written (openapi.yaml, api.md, task-backend/frontend/tester.md, DECISIONS D36–D46, README), with explanations of what/why, `.env` note (no new variables for Phase 1; seed uses `DATABASE_URL` with Neon direct string; integration tests need `TEST_DATABASE_URL` pointing to a separate disposable database; Phase 5 will need `JWT_SECRET`), run order (B1.1 first; B1.2 ∥ B1.3; B1.4/B1.5 after B1.3; B1.6 last; F1.1/F1.2 first then F1.3–F1.5; T1.1 anytime; T1.2 after B1.3–B1.5; T1.3 after B1.2 + frontend), and reminders (owner creates `feature/phase-1-catalog-store` branch; commit docs; stale Heroku mentions in PROJECT_PLAN.md/Dockerfile comment; `ai-logs/README.md` AGENT_NAME note; stray files `app/t`, `.txt` export).
+   - Later (not yet requested): at the end of Phase 1, review status files, update DECISIONS/timeline/phase note/README for the next phase.
+
+8. Current Work:
+   Immediately before the summary request I had just completed the Phase 1 writes after the owner's answers: edited `api/openapi.yaml` and `dev.docs/api.md`, rewrote the three `dev.docs/task-*.md` files with Phase 1 tasks (B1.1–B1.6, F1.1–F1.5, T1.1–T1.3), appended DECISIONS D36–D46, and rewrote root `README.md` for `feature/phase-1-catalog-store` (all tasks "todo"). All tool calls succeeded; I had not yet written the closing explanation to the user.
+
+9. Optional Next Step:
+   Send the closing message for the Phase 1 setup in line with the user's last instruction ("1. yes go use real games; 2. yes; 3. yes follow the plan; 4. keep tessts simple"): list the files written and why, state that no new `.env` variables are needed for Phase 1 (existing `DATABASE_URL` for seeding Neon via direct connection, existing `TEST_DATABASE_URL` for integration tests), give the run order, and ask whether to proceed/commit — without writing any further files unless the owner approves.
+
+If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: C:\Users\user\.claude\projects\c--Users-user-Desktop-eneba\ba4da6f2-256b-4558-acbf-5cfd29889d31.jsonl
+Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
+
+The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
+
+### [2026-12-10T23:25:31.336Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status -sb | head -40; echo ---; cat status/backend.md; echo ---; cat status/frontend.md; echo ---; cat status/tester.md
+description: Show git state and the three status files
+```
+
+### [2026-12-10T23:25:32.275Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git diff --stat -- DECISIONS.md api dev.docs | tail -15; echo ---; sed -n '/^## D4[6-9]/,$p' DECISIONS.md | head -80; grep -n '^## D' DECISIONS.md | tail -8
+description: Check recent doc diffs and newest decisions
+```
+
+### [2026-12-10T23:25:33.974Z] tool
+
+**tool_result**
+
+```
+## feature/phase-1-catalog-store
+ M DECISIONS.md
+ M README.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/backend-developer.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/health/health.go
+ M app/backend/internal/platform/health/health_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/cmd/seed/
+?? app/backend/internal/catalog/
+?? app/backend/internal/platform/database/migrations/0002_catalog.sql
+?? app/backend/internal/platform/database/migrations/0003_filters.sql
+---
+# Backend status
+
+Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+| B1.1 | done | Migration `0002_catalog.sql` (`products`, `sellers`, `offers`, three indexes, down section); the migration test now checks that the tables exist. | 2026-12-10 | `go vet ./...`, `go build ./...`, `go test -count=1 ./...` (with `TEST_DATABASE_URL`, no skips in `catalog` and `database`) pass; `gofmt -l .` clean. The down section was not run. |
+| B1.2 | done | `cmd/seed`, `internal/catalog/seed.go` and `seed_data.go`: 144 products, 9 sellers, 569 offers, fixed random seed, batched inserts, `-reset`. | 2026-12-10 | Region and popularity are random (fixed seed); release dates and genres are approximate. Checked by running the command on a throwaway schema; the dev database was not seeded. |
+| B1.3 | done | `internal/catalog/query.go` and `repository.go`, with builder unit tests and a database test on a small fixture. | 2026-12-10 | Count and page are two queries without a shared transaction. Database tests use their own schema `catalog_test` in the test database. On a brand-new database without `pg_trgm`, the `catalog` and `database` test packages can collide once when run in parallel (`go test -p 1` avoids it). |
+| B1.4 | done | `GET /api/products`: handler, service, validation, with tests for defaults, each 400 case, clamping and the JSON shape. | 2026-12-10 | An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given. NUL bytes and invalid UTF-8 in a filter value are replaced, so they match nothing instead of causing a 500. |
+| B1.5 | done | `GET /api/filters` with counts and price range, with handler and database tests. | 2026-12-10 | Values are sorted with the database collation (`Racing` before `RPG`). |
+| B1.6 | done | Both routes registered (`NewRouter` takes a small `Catalog` interface), wired in `cmd/server/main.go`; `/healthz` ping timeout 2 s to 5 s, with a test. | 2026-12-10 | Server started against a seeded schema: both endpoints, `/healthz` and the JSON 404 behaved as specified. For the team-lead: `dev.docs/api.md` can mark both endpoints `built`. |
+| B1.7 | done | Owner request: `country`, `product_type` and `os` filters on `GET /api/products`, the same three lists in `GET /api/filters`, migration `0003_filters.sql`, 30 non-game seed products (174 products, 690 offers), `dev.docs/api.md` and `api/openapi.yaml` updated with the owner's approval. | 2026-12-10 | `gofmt`, `go vet`, `go build ./...`, `go test -count=1 ./...` pass. For `DECISIONS.md`: country is derived from region, with a fixed list of 39 countries in `countries.go` (United Kingdom, Norway, Switzerland and Iceland count as Europe); operating systems of games are generated (fixed seed), not real; non-game products have an empty `genre` and some an empty `platform`; response items do not carry `product_type` or operating systems. Replaces "about 150 products" in B1.2. For the team-lead: the frontend and tester tasks do not cover these filters yet. |
+
+Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+---
+# Frontend status
+
+Written by the frontend-developer. Add one row per task from `dev.docs/task-frontend.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| F0.1 | done | Vite + React + strict TS app `eia-app-frontend`, Tailwind v4, ESLint, Vitest with RTL and jsdom, `.editorconfig`, dev proxy, `@shared` alias. | 2026-12-10 | lint, typecheck, 8 tests, build pass; `npm run dev` serves 200. Pinned react-router 7 (8 needs Node 22.22), jsdom 29 (31 needs 22.22) and TypeScript 6 (typescript-eslint does not support 7). Local Node is 22.18. |
+| F0.2 | done | `app/shared/styles/tokens.css` (Tailwind `@theme`) and `docs/design-notes.md`, from eneba.com home, store and product pages at 1440 and 390 px. | 2026-12-10 | No bot check. For DECISIONS.md: the Tailwind spacing step is 5 px, not 4 px, to match Eneba; Metropolis is named in the font stack but not downloaded. `fg-muted` on `surface` is only 3.7:1. |
+| F0.3 | done | Router, `Layout`, `Header`, `Footer`, home placeholder, 404, skip link, focus styles. | 2026-12-10 | Component tests pass. Checked in the browser at 1440 and 390 px. |
+| F0.4 | done | Store, RTK Query `getHealth`, `HealthStatus`, `src/shared.ts`. Code and tests are complete (ok, 503, network error, loading). | 2026-12-10 | Verified against the running backend: footer shows "API: ok". Question for team-lead: `.env.example` (B0.6) is not in the backend commit or on disk. Docker image not built; a root `.dockerignore` is still advisable. Tests shim `Request` because Node rejects relative URLs. |
+| Owner request | done | Replaced the placeholder name `eia-app-7c4d` with the Eneba name, logo, favicon and touch icon; footer says it is a demo and not the real Eneba. | 2026-12-10 | Overrides "no Eneba logos or images" (plan section 1, D22, F0 rules): team-lead to update those and the `openapi.yaml` title. |
+| Owner request | done | Added the Metropolis font (`@fontsource/metropolis`, weights 400, 600, 700, 800), bundled with the app. | 2026-12-10 | New dependency, public domain. Replaces the "do not download fonts" part of F0.2. |
+| Owner request | done | 404 page now matches Eneba's: same text, button, ghost artwork and background. | 2026-12-10 | Copies Eneba text and images, which the plan and D22 forbid: team-lead to update. |
+
+Notes column: test results (lint, typecheck, tests, build), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+---
+# Tester status
+
+Written by the qa-tester. Add one row per task from `dev.docs/task-tester.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+
+Notes column: pass/fail counts, bugs found (with the owning agent and the task ID, for example `bug in B1.2`), blockers.
+```
+
+### [2026-12-10T23:25:34.664Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md              |  11 +++
+ api/openapi.yaml          | 236 ++++++++++++++++++++++++++++++++++++++++++++++
+ dev.docs/api.md           |  67 +++++++++++++
+ dev.docs/task-backend.md  | 130 +++++++++++--------------
+ dev.docs/task-frontend.md |  85 ++++++++---------
+ dev.docs/task-tester.md   |  56 +++++------
+ 6 files changed, 438 insertions(+), 147 deletions(-)
+---
+```
+
+### [2026-12-10T23:25:36.763Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+```
+
+### [2026-12-10T23:25:36.809Z] tool
+
+**tool_result**
+
+````
+1	# API overview
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this to know which endpoints exist and where to fetch data from. The formal contract is `api/openapi.yaml`; this file is the readable summary and must match it. If they differ, `api/openapi.yaml` wins and the team-lead fixes this file.
+4	
+5	## Conventions
+6	
+7	- **Paths:** domain endpoints live under `/api`. `/healthz` and `/ws` are at the root. In development the Vite dev server proxies `/api`, `/ws` and `/healthz` to the Go server (default `http://localhost:8080`). In production one Go server serves everything on one origin, so there is no CORS.
+8	- **Format:** JSON, UTF-8.
+9	- **Errors:** every error response has this shape. `code` is stable, snake_case and meant for code; `message` is meant for people.
+10	
+11	```json
+12	{ "error": { "code": "not_found", "message": "resource not found" } }
+13	```
+14	
+15	- **Unknown API paths:** `/api/<anything unknown>` returns a JSON 404 in the error shape above, never the HTML page. Other unknown GET paths return the SPA `index.html` (the frontend router shows its own 404 page).
+16	- **Lists:** paginated lists use `page` (from 1) and `page_size`, and return `{ "items": [...], "page", "page_size", "total" }`. `total` counts all matches, not just this page.
+17	- **Money:** integer cents plus a currency code (for example `price_cents: 1999`, `currency: "EUR"`).
+18	- **Timestamps:** RFC 3339, UTC.
+19	- **Auth (Phase 5):** JWT in an httpOnly cookie named `eia_session`. The frontend never reads it.
+20	- **Shared constants:** values both sides must agree on (event names, cookie name) live in `app/shared/constants.json`.
+21	
+22	## Endpoints
+23	
+24	Status values: `planned` (agreed, not built), `built` (backend done), `verified` (tested by QA).
+25	
+26	### GET /healthz
+27	- Phase: 0
+28	- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+29	- Auth: public
+30	- Response 200: `{ "status": "ok", "db": "ok" }`
+31	- Response 503: `{ "status": "error", "db": "error" }` (the database ping failed)
+32	- Used by: footer status in the layout ("API: ok"), deploy checks
+33	- Tasks: B0.3, F0.4, T0.1, T0.3
+34	
+35	### GET /api/products
+36	- Phase: 1
+37	- Status: planned
+38	- Auth: public
+39	- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+40	- Query (all optional):
+41	  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+42	  - `product_type`, `os`: same rules. Product types: `Game`, `DLC`, `Software`, `Game points`, `eGift Cards`, `Gaming eCards`, `Subscription`, `Direct Top-up`. Operating systems: `Windows`, `Mac`, `Linux`. A product can have several operating systems or none (console games, cards, top-ups), and matches if it has any of the chosen ones.
+43	  - `country`: products that activate in that country: `Global` everywhere, plus `Europe` in European countries or `United States` in the US. Values come from `/api/filters`. Several countries are OR.
+44	  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+45	  - An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given.
+46	- `genre` is `""` for products that are not a game or DLC, and `platform` is `""` for products tied to no platform (software, eGift cards, top-ups).
+47	  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+48	  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+49	- Response 200:
+50	
+51	```json
+52	{
+53		"items": [
+54			{
+55				"id": 12,
+56				"slug": "the-witcher-3-wild-hunt-steam",
+57				"name": "The Witcher 3: Wild Hunt",
+58				"platform": "Steam",
+59				"region": "Global",
+60				"genre": "RPG",
+61				"cover_url": null,
+62				"release_date": "2015-05-19",
+63				"price_from_cents": 599,
+64				"currency": "EUR",
+65				"offers_count": 4
+66			}
+67		],
+68		"page": 1,
+69		"page_size": 24,
+70		"total": 148
+71	}
+72	```
+73	
+74	- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+75	- Used by: Store page (`/store`)
+76	- Tasks: B1.3, B1.4, F1.2, F1.4, F1.5, T1.2, T1.3
+77	
+78	### GET /api/filters
+79	- Phase: 1
+80	- Status: planned
+81	- Auth: public
+82	- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+83	
+84	```json
+85	{
+86		"platforms": [{ "value": "Steam", "count": 41 }],
+87		"regions": [{ "value": "Global", "count": 90 }],
+88		"genres": [{ "value": "RPG", "count": 22 }],
+89		"countries": [{ "value": "Germany", "count": 120 }],
+90		"product_types": [{ "value": "Game", "count": 144 }],
+91		"operating_systems": [{ "value": "Windows", "count": 90 }],
+92		"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+93	}
+94	```
+95	
+96	- Products with an empty `genre` or `platform` are not counted in those lists. A country's count is the number of products that activate there.
+97	- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+98	- Used by: filter sidebar in the Store page
+99	- Tasks: B1.5, F1.2, F1.3, T1.2
+100	
+101	<!--
+102	Template for each endpoint:
+103	
+104	### GET /api/example
+105	- Phase: N
+106	- Status: planned
+107	- Auth: public | signed-in
+108	- Query: `name` (type, required/optional), ...
+109	- Response 200: `{ "field": "type" }`
+110	- Errors: 400, 404, ...
+111	- Used by: page or component that fetches it
+112	- Tasks: B1.2, F1.3
+113	-->
+114
+````
+
+### [2026-12-10T23:25:37.103Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+```
+
+### [2026-12-10T23:25:37.172Z] tool
+
+**tool_result**
+
+```
+1	# Frontend tasks (frontend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/frontend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `F<phase>.<number>`, for example `F1.1` is task 1 of phase 1. Each task lists what to build, where, which endpoints it uses, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/frontend/` and only in the shared files a task names (none are planned this phase). npm commands run inside `app/frontend/`.
+9	- React, TypeScript (strict), Tailwind CSS with the design tokens, React Router, Redux Toolkit with RTK Query for server data. No TanStack Query.
+10	- Indent with tabs. Few comments: only where the logic is confusing. Write tests for new components. Run lint, typecheck, tests and the build, and report the results in `status/frontend.md`.
+11	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+12	- Never run git commands that change anything.
+13	- Until the backend endpoints exist, mock `fetch` in tests. When the backend is running, check the page against it (`GET /api/products` and `/api/filters`; the owner seeds the database with `go run ./cmd/seed -reset` inside `app/backend`).
+14	
+15	## Phase 1: Catalog and Store
+16	
+17	Contract: `dev.docs/api.md` (`GET /api/products`, `GET /api/filters`) and `api/openapi.yaml`. Money is in cents; show it formatted as euros with `Intl.NumberFormat`.
+18	
+19	Order: F1.1 and F1.2 first, then F1.3, F1.4 and F1.5.
+20	
+21	### F1.1 Store route and URL state
+22	- What:
+23	  - Route `/store` and a "Store" link in the header. On the home page, replace "The store is not open yet." with a short line and a link to `/store`.
+24	  - A hook `useStoreParams` that reads and writes the page state in the URL query string with `useSearchParams`, using the same names as the API: `platform`, `region`, `genre` (repeated), `price_min`, `price_max` (cents), `sort`, `page`. Omit defaults from the URL (`sort=popularity`, `page=1`).
+25	  - Changing any filter or the sort resets `page` to 1. Use the browser history so Back works.
+26	  - Invalid values in the URL (unknown sort, `page=abc`, negative price) fall back to the defaults instead of breaking the page.
+27	- Where: `src/pages/StorePage.tsx`, `src/router/routes.tsx`, `src/components/layout/Header.tsx`, `src/pages/HomePage.tsx`, `src/features/store/useStoreParams.ts`.
+28	- Done when: tests cover reading and writing the URL state, the page reset and the fallbacks; `/store` renders a heading.
+29	
+30	### F1.2 API endpoints and types
+31	- What: add `getProducts` and `getFilters` to the RTK Query `api`. Write the TypeScript types by hand from `api/openapi.yaml` (`ProductSummary`, `ProductList`, `FilterOptions`, `FilterValue`). `getProducts` sends `platform`, `region` and `genre` as repeated parameters and omits empty ones.
+32	- Where: `src/api/api.ts` (or a new file in `src/api/`).
+33	- Done when: tests with a mocked `fetch` check the request URL for a few parameter sets, including repeated values.
+34	
+35	### F1.3 Filter sidebar
+36	- What: a `FilterSidebar` with checkbox groups for platform, region and genre (each option shows its count from `/api/filters`), two price inputs in euros (convert to cents for the URL; apply on Enter or blur, not on every keystroke), and a "Clear all" button. On mobile the sidebar is a collapsible panel opened by a "Filters" button that shows the number of active filters. Everything is keyboard accessible with labels and visible focus.
+37	- Where: `src/features/store/FilterSidebar.tsx`.
+38	- Done when: component tests cover checking and unchecking a value, the price inputs, "Clear all", and the collapsible panel; it looks right at 390 px and desktop width.
+39	
+40	### F1.4 Product card and grid
+41	- What:
+42	  - `ProductCard`: a placeholder cover tile drawn from the name (a color derived from the name plus the title's initials; `cover_url` is empty in this phase, but use it when present), the name, platform / region / genre badges, "From €x.xx" and the number of offers. The card is not clickable (the product page comes in Phase 2).
+43	  - A responsive grid (2 columns on mobile, 3 to 4 on desktop).
+44	  - Loading state (skeleton cards), error state with a "Try again" button, and an empty state ("No games match these filters") with a "Clear filters" button. Keep showing the previous results while a new page is loading.
+45	- Where: `src/features/store/ProductCard.tsx`, `ProductGrid.tsx`.
+46	- Done when: component tests cover the card content and price formatting, the placeholder when `cover_url` is null, and the three states.
+47	
+48	### F1.5 Sort and pagination
+49	- What:
+50	  - A sort select with `Popularity`, `Newest`, `Price: low to high` and `Price: high to low`.
+51	  - Pagination: previous and next buttons plus a window of page numbers, the current page marked, and a "N games" count from `total`. Changing the page updates the URL and scrolls to the top.
+52	  - If the URL has a page past the last page (empty list but `total` above 0), go to the last page.
+53	- Where: `src/features/store/SortSelect.tsx`, `Pagination.tsx`, `StorePage.tsx`.
+54	- Done when: component tests cover sort changes, page buttons (disabled at the ends) and the past-the-end redirect. With the backend running, the whole seeded catalog can be browsed and filtered.
+55
+```
+
+### [2026-12-10T23:25:37.791Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend/internal/catalog && ls; grep -n 'country\|product_type\|os' handler.go | head -40; head -40 countries.go
+description: Inspect catalog handler and countries list
+```
+
+### [2026-12-10T23:25:38.834Z] tool
+
+**tool_result**
+
+```
+countries.go
+countries_test.go
+handler.go
+handler_test.go
+model.go
+query.go
+query_test.go
+repository.go
+repository_test.go
+seed.go
+seed_data.go
+seed_test.go
+service.go
+63:		Countries:        values(q, "country"),
+64:		ProductTypes:     values(q, "product_type"),
+65:		OperatingSystems: values(q, "os"),
+109:		// Postgres rejects NUL bytes and invalid UTF-8; replaced, they simply match nothing.
+package catalog
+
+import (
+	"slices"
+	"strings"
+)
+
+const (
+	regionGlobal = "Global"
+	regionEurope = "Europe"
+	regionUS     = "United States"
+)
+
+// countryRegions says which region, besides Global, activates in each country.
+// An empty region means that only Global products work there.
+var countryRegions = map[string]string{
+	"Austria": regionEurope, "Belgium": regionEurope, "Bulgaria": regionEurope, "Croatia": regionEurope,
+	"Cyprus": regionEurope, "Czechia": regionEurope, "Denmark": regionEurope, "Estonia": regionEurope,
+	"Finland": regionEurope, "France": regionEurope, "Germany": regionEurope, "Greece": regionEurope,
+	"Hungary": regionEurope, "Iceland": regionEurope, "Ireland": regionEurope, "Italy": regionEurope,
+	"Latvia": regionEurope, "Lithuania": regionEurope, "Luxembourg": regionEurope, "Malta": regionEurope,
+	"Netherlands": regionEurope, "Norway": regionEurope, "Poland": regionEurope, "Portugal": regionEurope,
+	"Romania": regionEurope, "Slovakia": regionEurope, "Slovenia": regionEurope, "Spain": regionEurope,
+	"Sweden": regionEurope, "Switzerland": regionEurope, "United Kingdom": regionEurope,
+
+	"United States": regionUS,
+
+	"Australia": "", "Brazil": "", "Canada": "", "India": "", "Japan": "", "Mexico": "", "Turkey": "",
+}
+
+// regionsFor returns the regions that activate in at least one of the countries.
+// It is empty, and so matches nothing, if no country is known.
+func regionsFor(countries []string) []string {
+	regions := []string{}
+	for _, country := range countries {
+		region, known := countryRegions[country]
+		if !known {
+			continue
+		}
+		for _, r := range []string{regionGlobal, region} {
+```
+
+### [2026-12-10T23:25:53.498Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: Contract: `dev.docs/api.md` (`GET /api/products`, `GET /api/filters`) and `api/openapi.yaml`. Money is in cents; show it formatted as euros with `Intl.NumberFormat`.
+new_string:
+Contract: `dev.docs/api.md` (`GET /api/products`, `GET /api/filters`) and `api/openapi.yaml`. Money is in cents; show it formatted as euros with `Intl.NumberFormat`.
+
+The backend is done (B1.1 to B1.7, see `status/backend.md`), so you can build against the real API. Seed the database first (`go run ./cmd/seed -reset` inside `app/backend`): 174 products, of which 30 are not games. Facts from the backend that shape the work:
+- There are six filter groups, not three: `platform`, `region`, `genre`, `country`, `product_type` and `os`. All are repeated parameters; several values of one group are OR, different groups are AND.
+- `/api/filters` returns them as `platforms`, `regions`, `genres`, `countries`, `product_types` and `operating_systems`, plus `price`. Counts are over the whole catalog and do not change with the current selection. Lists are sorted by database collation (`Racing` comes before `RPG`), so show them in the order received.
+- Non-game products (software, eGift cards, top-ups, and so on) have an empty `genre`, and some have an empty `platform`. Never render an empty badge.
+- Items do not carry `product_type` or operating systems, so cards do not show them.
+- `country` and `region` overlap (a country implies a region), and the backend does not link them. Choosing `Europe` and `United States` together is a valid, possibly empty, result. Do not try to keep them in sync.
+- Lists with many values (`countries` has 39) must not push the other groups off the screen.
+```
+
+### [2026-12-10T23:25:54.514Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: `platform`, `region`, `genre` (repeated), `price_min`, `price_max` (cents), `sort`, `page`.
+new_string: `platform`, `region`, `genre`, `country`, `product_type`, `os` (all repeated), `price_min`, `price_max` (cents), `sort`, `page`.
+```
+
+### [2026-12-10T23:25:55.499Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: `getProducts` sends `platform`, `region` and `genre` as repeated parameters and omits empty ones.
+new_string: `FilterOptions` has all six lists and `price`. `getProducts` sends `platform`, `region`, `genre`, `country`, `product_type` and `os` as repeated parameters and omits empty ones.
+```
+
+### [2026-12-10T23:25:57.108Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: - What: a `FilterSidebar` with checkbox groups for platform, region and genre (each option shows its count from `/api/filters`), two price inputs
+new_string: - What: a `FilterSidebar` with checkbox groups for platform, region, genre, country, product type and operating system (each option shows its count from `/api/filters`; hide a group whose list is empty). A group with more than 8 values (country) shows the first 8 and a "Show all" / "Show less" button; checked values stay visible when collapsed. Each group has a heading and uses `fieldset` and `legend`. Add two price inputs
+```
+
+### [2026-12-10T23:25:58.139Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: Done when: component tests cover checking and unchecking a value, the price inputs, "Clear all", and the collapsible panel;
+new_string: Done when: component tests cover checking and unchecking a value, a group with more than 8 values collapsing and expanding, the price inputs, "Clear all", and the collapsible panel;
+```
+
+### [2026-12-10T23:25:58.917Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: the name, platform / region / genre badges, "From €x.xx"
+new_string: the name, platform / region / genre badges (skip a badge whose value is empty), "From €x.xx"
+```
+
+### [2026-12-10T23:25:59.507Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: "No games match these filters"
+new_string: "No products match these filters"
+```
+
+### [2026-12-10T23:26:00.279Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: a "N games" count from `total`.
+new_string: a "N products" count from `total` (the catalog now holds software, gift cards and top-ups, not only games).
+```
+
+### [2026-12-10T23:26:01.136Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+old_string: the card content and price formatting, the placeholder when `cover_url` is null, and the three states.
+new_string: the card content and price formatting, the placeholder when `cover_url` is null, empty badges being skipped, and the three states.
+```
+
+### [2026-12-10T23:26:01.219Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.314Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.365Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.418Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.479Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.527Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.582Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.637Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:01.699Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:26:09.054Z] assistant
+
+I updated only `dev.docs/task-frontend.md`, since that's the file you named. I reviewed the backend and ran nothing.
+
+**What the backend did**
+- **B1.1 to B1.6 are all done and match the plan.**
+  - Both endpoints and `/healthz` were checked against a seeded schema.
+  - The seed has 144 products. `go test` passes, including the database tests.
+- **B1.7 was added during development.** You asked for `country`, `product_type` and `os` filters, so the contract and `dev.docs/api.md` now describe six filter groups instead of three. The backend added 30 non-game products (software, eGift cards, top-ups, and so on), so the catalog now has 174 products. `genre` is empty for non-games, and `platform` is empty for some.
+
+**Changes to the frontend plan**
+- **F1.1:** the URL state now covers all six filter parameters.
+- **F1.2:** the types and the request builder now include all six lists.
+- **F1.3:**
+  - The sidebar has six groups, and a group with no values is hidden.
+  - A group with more than 8 values (country has 39) shows the first 8 plus "Show all". Checked values stay visible when it is collapsed.
+- **F1.4:** a badge with an empty value is skipped. The empty-state text now says "products", not "games".
+- **F1.5:** the count now reads "N products".
+- **Phase intro:** it tells the frontend to build against the real API. It explains that region and country overlap on purpose, that the filter lists should keep the order the API returns them in (database order puts `Racing` before `RPG`), and that items carry no product type or OS.
+
+**What I did not change, and why**
+- **`dev.docs/api.md`:** both endpoints still say `planned`. B1.6 reports they are built. I can flip them once you approve.
+- **`DECISIONS.md`:** the backend notes for it aren't recorded yet:
+  - country is derived from region, using a fixed list of 39 countries;
+  - OS values are generated and not real;
+  - count and page are two queries without a shared transaction, which is a known gap.
+- **`README.md`:** it still lists B1.1 to B1.6 and does not mention B1.7.
+- **Tester tasks (T1.2, T1.3):** they don't cover the three new filters. Do you want one simple test case for each?
+
+**Before you run the frontend agent**
+- You haven't seeded the dev database. Run this once with your `.env`:
+  ```
+  cd app/backend
+  go run ./cmd/seed -reset
+  ```
+- The backend's `catalog` and `database` test packages can collide once on a brand-new database. Use `go test -p 1` if that happens.
+
+Should I update `api.md`, `DECISIONS.md`, `README.md` and the two tester tasks to match?
+
+### [2026-12-10T23:29:29.442Z] user
+
+yes, update all of them
+
+### [2026-12-10T23:29:31.576Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && cat dev.docs/task-tester.md; echo ----; sed -n '/^## D36/,$p' DECISIONS.md | head -60; echo ----; cat README.md
+description: Read tester tasks, latest decisions and README
+```
+
+### [2026-12-10T23:29:32.759Z] tool
+
+**tool_result**
+
+```
+# Tester tasks (qa-tester)
+
+Written by the team-lead after each phase discussion. The qa-tester reads this file, `dev.docs/api.md` and the other agents' status files, and reports progress in `status/tester.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `T<phase>.<number>`, for example `T1.1` is task 1 of phase 1. Each task lists what to test, which backend (`B`) and frontend (`F`) tasks it covers, and when it is done.
+
+General rules for every task:
+- Work in `app/testing/` and only in the shared files a task names. You may add `*_test.go` files in `app/backend/` and edit CI files when a task says so. Never change application code; report bugs with the task ID and owning agent.
+- **Keep the tests simple.** A few clear tests that check the important behavior, table-driven where it fits, small helpers, no clever abstractions. Do not test things that are already covered by the backend's own unit tests.
+- Indent with tabs. YAML files (CI) use spaces because YAML does not allow tabs. Few comments.
+- Tests must be deterministic: no fixed sleeps, wait on conditions.
+- Never copy cookie, storage or secret values into reports or logs.
+
+## Phase 1: Catalog and Store
+
+Order: T1.1 can start right away. T1.2 needs B1.3–B1.5. T1.3 needs B1.2 and the frontend tasks.
+
+### T1.1 CI pipeline (this was T0.2, skipped in Phase 0)
+- Covers: all backend and frontend tasks
+- What: `.github/workflows/ci.yml` with two jobs named exactly `backend` and `frontend` (the owner will use these names as required checks; the `e2e` job is added in T1.3). Triggers: pull requests into `development` and `main`, and pushes to `development`.
+  - `backend`: set up Go from `app/backend/go.mod`; a Postgres 16 service; `TEST_DATABASE_URL` set to it; `go vet ./...` and `go test -count=1 ./...` in `app/backend`.
+  - `frontend`: Node 22; `npm ci`, lint, typecheck, test and build in `app/frontend`.
+  - Pin actions to a major version tag. Do not print secrets; use only throwaway values for the CI database.
+- Done when: the file is complete and reviewed. You cannot run GitHub Actions; say so and list anything you are unsure about. The first push shows whether it works.
+
+### T1.2 API integration tests
+- Covers: B1.3, B1.4, B1.5, B1.6 (and the old T0.1 health test)
+- What: Go tests in `app/backend/internal/catalog` (and one in `internal/platform/health`) against a real database from `TEST_DATABASE_URL` (skip with a clear message if unset). Insert a small fixture of about 10 products with offers inside the test (do not use the full seed) and call the real router with `httptest`:
+  - `GET /api/products`: no filters; each filter alone; several values of one filter (OR); filters combined (AND); price range is inclusive; each of the four sorts, including the tiebreak by id; page 1, a partial last page, and a page past the end (empty `items`, correct `total`); a product whose only offers are inactive or have stock 0 is not listed, and such offers do not change `price_from_cents` or `offers_count`.
+  - Invalid input returns 400 with `error.code` `invalid_parameter`: unknown `sort`, `page=0`, `price_min` above `price_max`, a non-numeric price.
+  - `GET /api/filters`: counts per value and the price bounds match the fixture.
+  - `/healthz`: 200 `{"status":"ok","db":"ok"}` with a working database, and 503 `{"status":"error","db":"error"}` after the pool is closed.
+- Done when: the tests pass locally and in CI.
+
+### T1.3 Playwright setup and Store test
+- Covers: B1.2, B1.6, F1.1–F1.5
+- What:
+  - `app/testing/` with its own `package.json` (npm), `@playwright/test`, and `playwright.config.ts`: base URL from `BASE_URL` (default `http://localhost:8080`), Chromium only, no web server started by the config, trace on first retry. A short `app/testing/README.md` explains how to run it (seed the database, build the frontend, start the backend, run the tests).
+  - `store.spec.ts`, three tests:
+    1. The Store page shows product cards and the pagination, and the footer shows "API: ok".
+    2. Choose a platform filter: the number of games changes, every visible card shows that platform, and the URL contains `platform=<value>`.
+    3. Reload the page with that URL: the filter is still checked and the same results show.
+  - Add the `e2e` job to `ci.yml` (needs `backend` and `frontend`): start a Postgres service, build the frontend, run `go run ./cmd/seed -reset`, start the server with `WEB_DIR` pointing at the build, install the Playwright browser, run the tests, and upload the Playwright report only when the tests fail.
+- Done when: the three tests pass against a locally running app (seeded database, backend serving the built frontend), and CI runs the same command.
+----
+----
+��#   e i a - a p p - 7 c 4 d :   P h a s e   1 ,   C a t a l o g   a n d   S t o r e 
+ 
+ B r a n c h   ` f e a t u r e / p h a s e - 1 - c a t a l o g - s t o r e ` .   A   g a m e - k e y   m a r k e t p l a c e   i n   E n e b a ' s   s t y l e   ( G o   A P I ,   R e a c t   a p p ,   P o s t g r e S Q L ) .   L i v e :   h t t p s : / / e i a - a p p - 7 c 4 d . o n r e n d e r . c o m / 
+ 
+ P h a s e   1   a d d s   t h e   p r o d u c t   c a t a l o g   a n d   t h e   S t o r e   p a g e .   P h a s e   0   ( f o u n d a t i o n )   i s   a l r e a d y   m e r g e d . 
+ 
+ * * G o a l : * *   t h e   w h o l e   s e e d e d   c a t a l o g   c a n   b e   b r o w s e d   a n d   f i l t e r e d   o n   t h e   l i v e   s i t e ,   w i t h   t h e   f i l t e r s ,   s o r t   a n d   p a g e   k e p t   i n   t h e   U R L . 
+ 
+ # #   W h a t   w i l l   b e   b u i l t 
+ 
+ -   * * C a t a l o g   d a t a : * *   t a b l e s   f o r   p r o d u c t s ,   s e l l e r s   a n d   o f f e r s ,   a n d   a   s e e d   c o m m a n d   t h a t   c r e a t e s   a b o u t   1 5 0   p r o d u c t s   n a m e d   a f t e r   r e a l   g a m e s   ( g e n e r a t e d   d e s c r i p t i o n s ,   s e l l e r s ,   p r i c e s   a n d   s t o c k ;   n o   c o v e r   a r t ) . 
+ -   * * A P I : * *   ` G E T   / a p i / p r o d u c t s `   ( f i l t e r s   f o r   p l a t f o r m ,   r e g i o n ,   g e n r e   a n d   p r i c e   r a n g e ;   s o r t   b y   p o p u l a r i t y ,   n e w e s t   o r   p r i c e ;   p a g i n a t i o n )   a n d   ` G E T   / a p i / f i l t e r s `   ( t h e   v a l u e s   t h a t   e x i s t ,   w i t h   c o u n t s ) .   D e t a i l s   i n   [ d e v . d o c s / a p i . m d ] ( d e v . d o c s / a p i . m d ) . 
+ -   * * S t o r e   p a g e * *   ( ` / s t o r e ` ) :   f i l t e r   s i d e b a r ,   s o r t   c o n t r o l ,   p r o d u c t   g r i d   w i t h   p l a c e h o l d e r   c o v e r s ,   p a g i n a t i o n .   F i l t e r   s t a t e   l i v e s   i n   t h e   U R L . 
+ -   * * C a r r i e d   o v e r   f r o m   P h a s e   0 : * *   C I   p i p e l i n e ,   t h e   ` / h e a l t h z `   i n t e g r a t i o n   t e s t ,   a n d   a   l o n g e r   d a t a b a s e   p i n g   t i m e o u t   f o r   t h e   N e o n   f r e e   t i e r . 
+ 
+ # #   T a s k s 
+ 
+ T a s k   d e t a i l s   a r e   i n   ` d e v . d o c s / ` .   R e s u l t s   a r e   r e p o r t e d   i n   ` s t a t u s / ` . 
+ 
+ # # #   B a c k e n d   ( [ t a s k - b a c k e n d . m d ] ( d e v . d o c s / t a s k - b a c k e n d . m d ) ) 
+ 
+ |   T a s k   |   W h a t   |   S t a t u s   | 
+ | - - - | - - - | - - - | 
+ |   B 1 . 1   |   C a t a l o g   t a b l e s   ( m i g r a t i o n   ` 0 0 0 2 ` )   |   t o d o   | 
+ |   B 1 . 2   |   S e e d   c o m m a n d ,   a b o u t   1 5 0   p r o d u c t s   |   t o d o   | 
+ |   B 1 . 3   |   Q u e r y   b u i l d e r   a n d   r e p o s i t o r y   |   t o d o   | 
+ |   B 1 . 4   |   ` G E T   / a p i / p r o d u c t s `   |   t o d o   | 
+ |   B 1 . 5   |   ` G E T   / a p i / f i l t e r s `   |   t o d o   | 
+ |   B 1 . 6   |   R o u t e   w i r i n g   a n d   a   5   s   ` / h e a l t h z `   p i n g   t i m e o u t   |   t o d o   | 
+ 
+ # # #   F r o n t e n d   ( [ t a s k - f r o n t e n d . m d ] ( d e v . d o c s / t a s k - f r o n t e n d . m d ) ) 
+ 
+ |   T a s k   |   W h a t   |   S t a t u s   | 
+ | - - - | - - - | - - - | 
+ |   F 1 . 1   |   S t o r e   r o u t e ,   h e a d e r   l i n k ,   U R L   s t a t e   |   t o d o   | 
+ |   F 1 . 2   |   R T K   Q u e r y   e n d p o i n t s   a n d   t y p e s   |   t o d o   | 
+ |   F 1 . 3   |   F i l t e r   s i d e b a r   |   t o d o   | 
+ |   F 1 . 4   |   P r o d u c t   c a r d   a n d   g r i d   w i t h   l o a d i n g ,   e r r o r   a n d   e m p t y   s t a t e s   |   t o d o   | 
+ |   F 1 . 5   |   S o r t   a n d   p a g i n a t i o n   |   t o d o   | 
+ 
+ # # #   T e s t e r   ( [ t a s k - t e s t e r . m d ] ( d e v . d o c s / t a s k - t e s t e r . m d ) ) 
+ 
+ |   T a s k   |   W h a t   |   S t a t u s   | 
+ | - - - | - - - | - - - | 
+ |   T 1 . 1   |   C I   p i p e l i n e   ( ` b a c k e n d `   a n d   ` f r o n t e n d `   j o b s )   |   t o d o   | 
+ |   T 1 . 2   |   A P I   i n t e g r a t i o n   t e s t s   a n d   t h e   ` / h e a l t h z `   t e s t   |   t o d o   | 
+ |   T 1 . 3   |   P l a y w r i g h t   s e t u p ,   t h r e e   S t o r e   t e s t s ,   ` e 2 e `   C I   j o b   |   t o d o   | 
+ 
+```
+
+### [2026-12-10T23:29:36.009Z] assistant
+
+**tool_use: Bash**
+
+```
+command: file DECISIONS.md README.md dev.docs/*.md api/openapi.yaml; tail -c 1500 DECISIONS.md | iconv -f UTF-16 -t UTF-8 2>/dev/null | tail -12; grep -c '' DECISIONS.md
+description: Check file encodings and the tail of DECISIONS.md
+```
+
+### [2026-12-10T23:29:39.376Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md:              ASCII text, with very long lines (570)
+README.md:                 Unicode text, UTF-16, little-endian text
+dev.docs/api.md:           ASCII text, with very long lines (337)
+dev.docs/task-backend.md:  ASCII text, with very long lines (729)
+dev.docs/task-frontend.md: Unicode text, UTF-8 text, with very long lines (721)
+dev.docs/task-tester.md:   Unicode text, UTF-8 text, with very long lines (421)
+api/openapi.yaml:          ASCII text
+畴㨠晡捥瑥搠捯畮瑳⁷潵汤⁮敥搠潮攠煵敲礠灥爠晩汴敲⁧牯異⸠簊簠䐴〠簠ㄠ簠周攠獥敤⁵獥猠牥慬⁧慭攠瑩瑬敳⁡猠湡浥猠潮汹㬠摥獣物灴楯湳Ⱐ獥汬敲猬⁰物捥猬⁳瑯捫⁡湤⁰潰畬慲楴礠慲攠来湥牡瑥搮⁠捯癥牟畲池⁳瑡祳⁥浰瑹⁡湤⁴桥⁦牯湴敮搠摲慷猠愠灬慣敨潬摥爠瑩汥⸠周攠獥敤⁩猠摥瑥牭楮楳瑩挠慮搠湥敤猠怭牥獥瑠⁴漠牥灬慣攠數楳瑩湧⁤慴愠簠乡浥猠慲攠灬慩渠晡捴猠慮搠浡步⁴桥⁐桡獥″⁴祰漠瑥獴⁲敡汩獴楣⸠偵扬楳桥牳✠捯癥爠慲琠楳⁣潰祲楧桴敤⸠䙩硥搠摡瑡⁭慫敳⁴敳瑳⁲数敡瑡扬攮⁼੼⁄㐱⁼‱⁼⁏湥⁣畲牥湣礠⡠䕕剠⤠楮⁴桥⁤慴愠慮搠瑨攠䅐䤠景爠湯眠簠䄠獨潲瑣畴㨠瑨攠獣桥浡⁫敥灳⁡⁠捵牲敮捹怠捯汵浮Ⱐ獯⁭潲攠捵牲敮捩敳⁣慮⁢攠慤摥搠污瑥爮⁼੼⁄㐲⁼‱⁼⁔桥⁓瑯牥⁕剌⁣慲物敳⁴桥⁁偉❳⁯睮⁰慲慭整敲⁮慭敳Ⱐ睩瑨⁰物捥猠楮⁣敮瑳 恰物捥彭楮㴱〰だ⤠簠卩浰汥獴⁭慰灩湧⁢整睥敮⁕剌Ⱐ獴慴攠慮搠牥煵敳琮⁅畲潳⁡牥⁳桯睮⁯湬礠楮⁴桥⁩湰畴献⁼੼⁄㐳⁼‱⁼⁐牯摵捴⁣慲摳⁡牥⁮潴⁣汩捫慢汥⁵湴楬⁐桡獥′⁼⁔桥牥⁩猠湯⁰牯摵捴⁰慧攠祥琻⁮漠摥慤⁬楮歳⸠簊簠䐴㐠簠ㄠ簠佦晳整⁰慧楮慴楯渠⡠灡来怬⁠灡来彳楺敠Ⱐ浡硩浵洠㘰⤠睩瑨⁡⁳数慲慴攠瑯瑡氠捯畮琠簠䅢潵琠ㄵ〠灲潤畣瑳㬠步祳整⁰慧楮慴楯渠楳⁮潴⁮敥摥搮⁼੼⁄㐵⁼‱⁼⁔桥⁣慴慬潧⁴慢汥猠慤搠恵湩煵攠⡰牯摵捴彩搬⁳敬汥牟楤⥠⁯渠潦晥牳⁡湤⁡渠楮摥砠潮⁠灲潤畣瑳⡧敮牥⥠⁼⁏湥⁯晦敲⁰敲⁳敬汥爠灥爠灲潤畣琬⁡湤⁴桥⁧敮牥⁦楬瑥爠楳⁵獥搠潮⁥癥特⁓瑯牥⁲敱略獴⸠簊簠䐴㘠簠ㄠ簠偨慳攠ㄠ允⁳瑡祳⁳浡汬㨠䍉Ⱐ䅐䤠楮瑥杲慴楯渠瑥獴猠潮⁡⁳浡汬⁦楸瑵牥Ⱐ慮搠瑨牥攠偬慹睲楧桴⁴敳瑳⸠周攠獫楰灥搠偨慳攠〠允 䐳〩⁩猠景汤敤⁩渠慳⁔ㄮㄠ慮搠瑨攠桥慬瑨⁴敳琠楮⁔ㄮ㈠簠周攠潷湥爠慳步搠景爠獩浰汥⁴敳瑳⸠簊52
+```
+
+### [2026-12-10T23:29:41.575Z] assistant
+
+**tool_use: Bash**
+
+```
+command: head -8 DECISIONS.md | cut -c1-300; echo ...; tail -13 DECISIONS.md
+description: Show DECISIONS.md header and last rows
+```
+
+### [2026-12-10T23:29:42.277Z] tool
+
+**tool_result**
+
+```
+# Decisions
+
+Every decision, shortcut and cut scope, with a short reason. Written by the team-lead. Agents report shortcuts in their status files; the team-lead adds them here.
+
+| # | Phase | Decision | Why |
+|---|---|---|---|
+| D1 | 0 | Go instead of PHP; REST instead of GraphQL | Go is the chosen backend language. REST fits the simple resource-style endpoints here and is easy to explain and test. |
+| D2 | 0 | Standard Go project layout with `internal/` only, no `pkg/` | Nothing in this project is meant to be reused by other projects, and `internal/` makes the compiler enforce that. |
+...
+| D34 | 0 | A missing `/assets/*` file returns a JSON 404 instead of `index.html`; paths with `..` or a backslash return 404; non-GET/HEAD requests to static paths return 405 | Stops a broken asset link from silently serving HTML as JavaScript or CSS. |
+| D35 | 0 | Known limit: the `fg-muted` color on the `surface` color is 3.7:1, below 4.5:1 for small text | Use `fg-secondary` on `surface`. To be fixed in the Phase 7 accessibility pass. |
+| D36 | 1 | `products.popularity` is a seeded integer column | A shortcut. Phase 4 computes best sellers from sales; until then the Store's "popularity" sort needs some number. |
+| D37 | 1 | A product's price is its cheapest active in-stock offer (`price_from_cents`); products with no such offer are not listed in the Store | One number per card, and the price filter and sort use it. Out-of-stock display belongs to the Phase 2 product page. |
+| D38 | 1 | Platform, region and genre are stored as display text (`Steam`, `Global`, `RPG`); `GET /api/filters` returns the values that exist, with counts | One source of truth in the database, so the frontend needs no value lists. |
+| D39 | 1 | Several values of one filter are OR, different filters are AND. Filter counts cover the whole catalog and do not change with the current selection | A shortcut: faceted counts would need one query per filter group. |
+| D40 | 1 | The seed uses real game titles as names only; descriptions, sellers, prices, stock and popularity are generated. `cover_url` stays empty and the frontend draws a placeholder tile. The seed is deterministic and needs `-reset` to replace existing data | Names are plain facts and make the Phase 3 typo test realistic. Publishers' cover art is copyrighted. Fixed data makes tests repeatable. |
+| D41 | 1 | One currency (`EUR`) in the data and the API for now | A shortcut: the schema keeps a `currency` column, so more currencies can be added later. |
+| D42 | 1 | The Store URL carries the API's own parameter names, with prices in cents (`price_min=1000`) | Simplest mapping between URL, state and request. Euros are shown only in the inputs. |
+| D43 | 1 | Product cards are not clickable until Phase 2 | There is no product page yet; no dead links. |
+| D44 | 1 | Offset pagination (`page`, `page_size`, maximum 60) with a separate total count | About 150 products; keyset pagination is not needed. |
+| D45 | 1 | The catalog tables add `unique (product_id, seller_id)` on offers and an index on `products(genre)` | One offer per seller per product, and the genre filter is used on every Store request. |
+| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+```
+
+### [2026-12-10T23:29:51.089Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string: | D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+new_string:
+| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+| D47 | 1 | Owner request during Phase 1 (B1.7): three more filters, `country`, `product_type` and `os`, in `GET /api/products` and `GET /api/filters`. The seed grows to 174 products with 30 non-game ones (software, eGift cards, top-ups, and so on). This replaces "about 150 products" in D40 | The owner wanted a Store closer to Eneba's. Non-games have an empty `genre`, and some an empty `platform`; they are left out of those counts. |
+| D48 | 1 | `country` is derived from `region`, not stored: a fixed list of 39 countries in `countries.go`, each mapped to a region (United Kingdom, Norway, Switzerland and Iceland count as Europe). A country matches `Global` products plus products of its region | A shortcut: no per-country availability data. The list needs a code change to grow. |
+| D49 | 1 | The operating systems of games are generated by the seed (fixed seed), not real. Items in `GET /api/products` carry neither `product_type` nor operating systems | A shortcut: Phase 2's product page can add them if needed. Cards only need what they show. |
+| D50 | 1 | Known limits in the catalog query: the count and the page are two queries without a shared transaction, so `total` can differ from the page by one in a rare race; filter lists are sorted in database collation order (`Racing` before `RPG`); an empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given; NUL bytes and invalid UTF-8 in a filter value are replaced so they match nothing | Acceptable for a read-only demo catalog. A transaction or a fixed collation can be added if it ever matters. |
+```
+
+### [2026-12-10T23:29:51.923Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -i 's/^- Status: planned$/- Status: built (B1.6 done, 2026-12-10; no QA test yet)/' dev.docs/api.md && grep -n 'Status:' dev.docs/api.md
+description: Mark the two Phase 1 endpoints as built in api.md
+```
+
+### [2026-12-10T23:29:53.038Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\DECISIONS.md has been updated successfully.
+```
+
+### [2026-12-10T23:29:53.676Z] tool
+
+**tool_result**
+
+```
+28:- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+37:- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+80:- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+106:- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+[This command modified 1 file you've previously read: dev.docs\api.md. Call Read before editing.]
+```
+
+### [2026-12-10T23:29:56.812Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -i '106s/.*/- Status: planned/' dev.docs/api.md && sed -i 's/^- Tasks: B1\.3, B1\.4, F1\.2/- Tasks: B1.3, B1.4, B1.7, F1.2/; s/^- Tasks: B1\.5, F1\.2/- Tasks: B1.5, B1.7, F1.2/' dev.docs/api.md && sed -n '104,108p;76p;99p' dev.docs/api.md
+description: Restore template line and add B1.7 to task lists
+```
+
+### [2026-12-10T23:29:57.883Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string:   - Invalid input returns 400
+new_string:
+  - The three newer filters, one case each: `country=Germany` returns `Global` and `Europe` products but not `United States` ones; `product_type=Software` returns only software; `os=Linux` returns only products that list Linux.
+  - Invalid input returns 400
+```
+
+### [2026-12-10T23:29:58.979Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string:   - `GET /api/filters`: counts per value and the price bounds match the fixture.
+new_string:   - `GET /api/filters`: counts per value (all six lists) and the price bounds match the fixture. The fixture includes one non-game product with an empty `genre`, which must not appear in the genre list.
+```
+
+### [2026-12-10T23:30:00.212Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string: - Covers: B1.3, B1.4, B1.5, B1.6 (and the old T0.1 health test)
+new_string: - Covers: B1.3, B1.4, B1.5, B1.6, B1.7 (and the old T0.1 health test). The backend already has its own tests (`status/backend.md`); add only what they lack, and check first so nothing is duplicated.
+```
+
+### [2026-12-10T23:30:00.885Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string: the number of games changes, every visible card shows that platform
+new_string: the number of products changes, every visible card shows that platform
+```
+
+### [2026-12-10T23:30:01.686Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string:   - `store.spec.ts`, three tests:
+new_string:   - `store.spec.ts`, three tests (the seeded catalog has 174 products, so the first page is full and there are several pages):
+```
+
+### [2026-12-10T23:30:04.955Z] tool
+
+**tool_result**
+
+```
+- Tasks: B1.3, B1.4, B1.7, F1.2, F1.4, F1.5, T1.2, T1.3
+- Tasks: B1.5, B1.7, F1.2, F1.3, T1.2
+### GET /api/example
+- Phase: N
+- Status: planned
+- Auth: public | signed-in
+- Query: `name` (type, required/optional), ...
+[This command modified 1 file you've previously read: dev.docs\api.md. Call Read before editing.]
+```
+
+### [2026-12-10T23:30:05.036Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:05.118Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:05.189Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:05.254Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:05.331Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-10T23:30:07.485Z] assistant
+
+Updating the docs to match the backend; the Phase 1 README is the last one.
+
+### [2026-12-10T23:30:07.780Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+limit: 3
+```
+
+### [2026-12-10T23:30:07.812Z] tool
+
+**tool_result**
+
+```
+1	# eia-app-7c4d: Phase 1, Catalog and Store
+2	
+3	Branch `feature/phase-1-catalog-store`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+```
+
+### [2026-12-10T23:30:13.958Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+content:
+# eia-app-7c4d: Phase 1, Catalog and Store
+
+Branch `feature/phase-1-catalog-store`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+
+Phase 1 adds the product catalog and the Store page. Phase 0 (foundation) is already merged.
+
+**Goal:** the whole seeded catalog can be browsed and filtered on the live site, with the filters, sort and page kept in the URL.
+
+## What will be built
+
+- **Catalog data:** tables for products, sellers and offers, and a seed command that creates 174 products (144 named after real games, 30 non-game products such as software, eGift cards and top-ups) with generated descriptions, sellers, prices and stock; no cover art.
+- **API:** `GET /api/products` (filters for platform, region, genre, country, product type, operating system and price range; sort by popularity, newest or price; pagination) and `GET /api/filters` (the values that exist, with counts). Details in [dev.docs/api.md](dev.docs/api.md).
+- **Store page** (`/store`): filter sidebar, sort control, product grid with placeholder covers, pagination. Filter state lives in the URL.
+- **Carried over from Phase 0:** CI pipeline, the `/healthz` integration test, and a longer database ping timeout for the Neon free tier.
+
+## Tasks
+
+Task details are in `dev.docs/`. Results are reported in `status/`.
+
+### Backend ([task-backend.md](dev.docs/task-backend.md))
+
+| Task | What | Status |
+|---|---|---|
+| B1.1 | Catalog tables (migration `0002`) | done |
+| B1.2 | Seed command, real game titles | done |
+| B1.3 | Query builder and repository | done |
+| B1.4 | `GET /api/products` | done |
+| B1.5 | `GET /api/filters` | done |
+| B1.6 | Route wiring and a 5 s `/healthz` ping timeout | done |
+| B1.7 | Owner request: `country`, `product_type` and `os` filters, non-game seed products (migration `0003`) | done |
+
+### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+
+| Task | What | Status |
+|---|---|---|
+| F1.1 | Store route, header link, URL state | todo |
+| F1.2 | RTK Query endpoints and types | todo |
+| F1.3 | Filter sidebar (six groups, price range) | todo |
+| F1.4 | Product card and grid with loading, error and empty states | todo |
+| F1.5 | Sort and pagination | todo |
+
+### Tester ([task-tester.md](dev.docs/task-tester.md))
+
+| Task | What | Status |
+|---|---|---|
+| T1.1 | CI pipeline (`backend` and `frontend` jobs) | todo |
+| T1.2 | API integration tests and the `/healthz` test | todo |
+| T1.3 | Playwright setup, three Store tests, `e2e` CI job | todo |
+
+```
+
+### [2026-12-10T23:30:14.941Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-10T23:30:21.225Z] assistant
+
+I updated all five files. I haven't run or built anything.
+
+- **`dev.docs/api.md`:**
+  - Both Phase 1 endpoints are now `built`, with a note that B1.6 is done and no QA test has run yet.
+  - B1.7 is added to both endpoints' task lists.
+  - I restored the template's `planned` line, which a bulk edit changed by mistake.
+- **`DECISIONS.md`:** D47–D50 record the backend's B1.7 notes.
+  - D47: the three new filters, which you requested, and the 174-product seed.
+  - D48: country is derived from region, using a fixed list of 39 countries.
+  - D49: the operating systems are generated, and items carry no product type or OS.
+  - D50: known limits. Count and page are two separate queries, lists use database sort order, and empty parameters count as not given.
+- **`dev.docs/task-tester.md`:**
+  - T1.2 adds one case each for `country`, `product_type` and `os`.
+  - T1.2 also adds a fixture product with an empty `genre`, which must stay out of the genre list.
+  - T1.2 tells QA to check what the backend tests already cover before adding more.
+  - T1.3 now says "products" and notes there are 174 products, so pagination is visible.
+- **`README.md`:** B1.1–B1.7 are marked done, and the frontend and tester rows are still `todo`. I wrote it as UTF-8. The old file was UTF-16, which some tools and GitHub render poorly.
+- **`dev.docs/task-frontend.md`:** done in my previous message.
+
+**Not changed**
+- **`ai-logs/timeline.md`** has no row for the backend's Phase 1 run. I'll add it with the other runs when the phase closes.
+- **Stale Heroku mentions** are still in `PROJECT_PLAN.md`, the Dockerfile comment and `ai-logs/README.md`. The `AGENT_NAME` note is also missing there.
+
+**Next step.** Seed your dev database (`cd app/backend; go run ./cmd/seed -reset`), then run the frontend agent on F1.1–F1.5. T1.1 (CI) can run now alongside it. T1.2 and T1.3 follow the frontend.
+
+### [2026-12-10T23:32:19.183Z] user
+
+we moved to phase 1, backend part is already implemented, you can see last commit in feature/phase-1-catalog-store branch. Your tasks already in dev.docs read them and implement
+
+### [2026-12-10T23:32:23.817Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git branch --show-current && git log --oneline -5 && git status --short && git diff --stat HEAD~1 HEAD | tail -50
+description: Show branch, recent commits and changes
+```
+
+### [2026-12-10T23:32:24.206Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+```
+
+### [2026-12-10T23:32:24.230Z] tool
+
+**tool_result**
+
+```
+1	# Frontend tasks (frontend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/frontend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `F<phase>.<number>`, for example `F1.1` is task 1 of phase 1. Each task lists what to build, where, which endpoints it uses, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/frontend/` and only in the shared files a task names (none are planned this phase). npm commands run inside `app/frontend/`.
+9	- React, TypeScript (strict), Tailwind CSS with the design tokens, React Router, Redux Toolkit with RTK Query for server data. No TanStack Query.
+10	- Indent with tabs. Few comments: only where the logic is confusing. Write tests for new components. Run lint, typecheck, tests and the build, and report the results in `status/frontend.md`.
+11	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+12	- Never run git commands that change anything.
+13	- Until the backend endpoints exist, mock `fetch` in tests. When the backend is running, check the page against it (`GET /api/products` and `/api/filters`; the owner seeds the database with `go run ./cmd/seed -reset` inside `app/backend`).
+14	
+15	## Phase 1: Catalog and Store
+16	
+17	Contract: `dev.docs/api.md` (`GET /api/products`, `GET /api/filters`) and `api/openapi.yaml`. Money is in cents; show it formatted as euros with `Intl.NumberFormat`.
+18	
+19	The backend is done (B1.1 to B1.7, see `status/backend.md`), so you can build against the real API. Seed the database first (`go run ./cmd/seed -reset` inside `app/backend`): 174 products, of which 30 are not games. Facts from the backend that shape the work:
+20	- There are six filter groups, not three: `platform`, `region`, `genre`, `country`, `product_type` and `os`. All are repeated parameters; several values of one group are OR, different groups are AND.
+21	- `/api/filters` returns them as `platforms`, `regions`, `genres`, `countries`, `product_types` and `operating_systems`, plus `price`. Counts are over the whole catalog and do not change with the current selection. Lists are sorted by database collation (`Racing` comes before `RPG`), so show them in the order received.
+22	- Non-game products (software, eGift cards, top-ups, and so on) have an empty `genre`, and some have an empty `platform`. Never render an empty badge.
+23	- Items do not carry `product_type` or operating systems, so cards do not show them.
+24	- `country` and `region` overlap (a country implies a region), and the backend does not link them. Choosing `Europe` and `United States` together is a valid, possibly empty, result. Do not try to keep them in sync.
+25	- Lists with many values (`countries` has 39) must not push the other groups off the screen.
+26	
+27	Order: F1.1 and F1.2 first, then F1.3, F1.4 and F1.5.
+28	
+29	### F1.1 Store route and URL state
+30	- What:
+31	  - Route `/store` and a "Store" link in the header. On the home page, replace "The store is not open yet." with a short line and a link to `/store`.
+32	  - A hook `useStoreParams` that reads and writes the page state in the URL query string with `useSearchParams`, using the same names as the API: `platform`, `region`, `genre`, `country`, `product_type`, `os` (all repeated), `price_min`, `price_max` (cents), `sort`, `page`. Omit defaults from the URL (`sort=popularity`, `page=1`).
+33	  - Changing any filter or the sort resets `page` to 1. Use the browser history so Back works.
+34	  - Invalid values in the URL (unknown sort, `page=abc`, negative price) fall back to the defaults instead of breaking the page.
+35	- Where: `src/pages/StorePage.tsx`, `src/router/routes.tsx`, `src/components/layout/Header.tsx`, `src/pages/HomePage.tsx`, `src/features/store/useStoreParams.ts`.
+36	- Done when: tests cover reading and writing the URL state, the page reset and the fallbacks; `/store` renders a heading.
+37	
+38	### F1.2 API endpoints and types
+39	- What: add `getProducts` and `getFilters` to the RTK Query `api`. Write the TypeScript types by hand from `api/openapi.yaml` (`ProductSummary`, `ProductList`, `FilterOptions`, `FilterValue`). `FilterOptions` has all six lists and `price`. `getProducts` sends `platform`, `region`, `genre`, `country`, `product_type` and `os` as repeated parameters and omits empty ones.
+40	- Where: `src/api/api.ts` (or a new file in `src/api/`).
+41	- Done when: tests with a mocked `fetch` check the request URL for a few parameter sets, including repeated values.
+42	
+43	### F1.3 Filter sidebar
+44	- What: a `FilterSidebar` with checkbox groups for platform, region, genre, country, product type and operating system (each option shows its count from `/api/filters`; hide a group whose list is empty). A group with more than 8 values (country) shows the first 8 and a "Show all" / "Show less" button; checked values stay visible when collapsed. Each group has a heading and uses `fieldset` and `legend`. Add two price inputs in euros (convert to cents for the URL; apply on Enter or blur, not on every keystroke), and a "Clear all" button. On mobile the sidebar is a collapsible panel opened by a "Filters" button that shows the number of active filters. Everything is keyboard accessible with labels and visible focus.
+45	- Where: `src/features/store/FilterSidebar.tsx`.
+46	- Done when: component tests cover checking and unchecking a value, a group with more than 8 values collapsing and expanding, the price inputs, "Clear all", and the collapsible panel; it looks right at 390 px and desktop width.
+47	
+48	### F1.4 Product card and grid
+49	- What:
+50	  - `ProductCard`: a placeholder cover tile drawn from the name (a color derived from the name plus the title's initials; `cover_url` is empty in this phase, but use it when present), the name, platform / region / genre badges (skip a badge whose value is empty), "From €x.xx" and the number of offers. The card is not clickable (the product page comes in Phase 2).
+51	  - A responsive grid (2 columns on mobile, 3 to 4 on desktop).
+52	  - Loading state (skeleton cards), error state with a "Try again" button, and an empty state ("No products match these filters") with a "Clear filters" button. Keep showing the previous results while a new page is loading.
+53	- Where: `src/features/store/ProductCard.tsx`, `ProductGrid.tsx`.
+54	- Done when: component tests cover the card content and price formatting, the placeholder when `cover_url` is null, empty badges being skipped, and the three states.
+55	
+56	### F1.5 Sort and pagination
+57	- What:
+58	  - A sort select with `Popularity`, `Newest`, `Price: low to high` and `Price: high to low`.
+59	  - Pagination: previous and next buttons plus a window of page numbers, the current page marked, and a "N products" count from `total` (the catalog now holds software, gift cards and top-ups, not only games). Changing the page updates the URL and scrolls to the top.
+60	  - If the URL has a page past the last page (empty list but `total` above 0), go to the last page.
+61	- Where: `src/features/store/SortSelect.tsx`, `Pagination.tsx`, `StorePage.tsx`.
+62	- Done when: component tests cover sort changes, page buttons (disabled at the ends) and the past-the-end redirect. With the backend running, the whole seeded catalog can be browsed and filtered.
+63
+```
+
+### [2026-12-10T23:32:24.265Z] tool
+
+**tool_result (error)**
+
+```
+PreToolUse:Bash hook error: [powershell -NoProfile -ExecutionPolicy Bypass -Command '& (Join-Path $env:CLAUDE_PROJECT_DIR scripts/log-hook.ps1) -Mode BlockGit; exit $LASTEXITCODE']: Blocked: agents must not run git or gh commands that change anything. The owner does all git work. Read-only git status/diff/log are allowed.
+```
+
+### [2026-12-10T23:32:24.522Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\dev.docs\api.md
+```
+
+### [2026-12-10T23:32:24.557Z] tool
+
+**tool_result**
+
+````
+1	# API overview
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this to know which endpoints exist and where to fetch data from. The formal contract is `api/openapi.yaml`; this file is the readable summary and must match it. If they differ, `api/openapi.yaml` wins and the team-lead fixes this file.
+4	
+5	## Conventions
+6	
+7	- **Paths:** domain endpoints live under `/api`. `/healthz` and `/ws` are at the root. In development the Vite dev server proxies `/api`, `/ws` and `/healthz` to the Go server (default `http://localhost:8080`). In production one Go server serves everything on one origin, so there is no CORS.
+8	- **Format:** JSON, UTF-8.
+9	- **Errors:** every error response has this shape. `code` is stable, snake_case and meant for code; `message` is meant for people.
+10	
+11	```json
+12	{ "error": { "code": "not_found", "message": "resource not found" } }
+13	```
+14	
+15	- **Unknown API paths:** `/api/<anything unknown>` returns a JSON 404 in the error shape above, never the HTML page. Other unknown GET paths return the SPA `index.html` (the frontend router shows its own 404 page).
+16	- **Lists:** paginated lists use `page` (from 1) and `page_size`, and return `{ "items": [...], "page", "page_size", "total" }`. `total` counts all matches, not just this page.
+17	- **Money:** integer cents plus a currency code (for example `price_cents: 1999`, `currency: "EUR"`).
+18	- **Timestamps:** RFC 3339, UTC.
+19	- **Auth (Phase 5):** JWT in an httpOnly cookie named `eia_session`. The frontend never reads it.
+20	- **Shared constants:** values both sides must agree on (event names, cookie name) live in `app/shared/constants.json`.
+21	
+22	## Endpoints
+23	
+24	Status values: `planned` (agreed, not built), `built` (backend done), `verified` (tested by QA).
+25	
+26	### GET /healthz
+27	- Phase: 0
+28	- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+29	- Auth: public
+30	- Response 200: `{ "status": "ok", "db": "ok" }`
+31	- Response 503: `{ "status": "error", "db": "error" }` (the database ping failed)
+32	- Used by: footer status in the layout ("API: ok"), deploy checks
+33	- Tasks: B0.3, F0.4, T0.1, T0.3
+34	
+35	### GET /api/products
+36	- Phase: 1
+37	- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+38	- Auth: public
+39	- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+40	- Query (all optional):
+41	  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+42	  - `product_type`, `os`: same rules. Product types: `Game`, `DLC`, `Software`, `Game points`, `eGift Cards`, `Gaming eCards`, `Subscription`, `Direct Top-up`. Operating systems: `Windows`, `Mac`, `Linux`. A product can have several operating systems or none (console games, cards, top-ups), and matches if it has any of the chosen ones.
+43	  - `country`: products that activate in that country: `Global` everywhere, plus `Europe` in European countries or `United States` in the US. Values come from `/api/filters`. Several countries are OR.
+44	  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+45	  - An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given.
+46	- `genre` is `""` for products that are not a game or DLC, and `platform` is `""` for products tied to no platform (software, eGift cards, top-ups).
+47	  - `sort`: `popularity` (default, highest first), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+48	  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+49	- Response 200:
+50	
+51	```json
+52	{
+53		"items": [
+54			{
+55				"id": 12,
+56				"slug": "the-witcher-3-wild-hunt-steam",
+57				"name": "The Witcher 3: Wild Hunt",
+58				"platform": "Steam",
+59				"region": "Global",
+60				"genre": "RPG",
+61				"cover_url": null,
+62				"release_date": "2015-05-19",
+63				"price_from_cents": 599,
+64				"currency": "EUR",
+65				"offers_count": 4
+66			}
+67		],
+68		"page": 1,
+69		"page_size": 24,
+70		"total": 148
+71	}
+72	```
+73	
+74	- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+75	- Used by: Store page (`/store`)
+76	- Tasks: B1.3, B1.4, B1.7, F1.2, F1.4, F1.5, T1.2, T1.3
+77	
+78	### GET /api/filters
+79	- Phase: 1
+80	- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+81	- Auth: public
+82	- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+83	
+84	```json
+85	{
+86		"platforms": [{ "value": "Steam", "count": 41 }],
+87		"regions": [{ "value": "Global", "count": 90 }],
+88		"genres": [{ "value": "RPG", "count": 22 }],
+89		"countries": [{ "value": "Germany", "count": 120 }],
+90		"product_types": [{ "value": "Game", "count": 144 }],
+91		"operating_systems": [{ "value": "Windows", "count": 90 }],
+92		"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+93	}
+94	```
+95	
+96	- Products with an empty `genre` or `platform` are not counted in those lists. A country's count is the number of products that activate there.
+97	- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+98	- Used by: filter sidebar in the Store page
+99	- Tasks: B1.5, B1.7, F1.2, F1.3, T1.2
+100	
+101	<!--
+102	Template for each endpoint:
+103	
+104	### GET /api/example
+105	- Phase: N
+106	- Status: planned
+107	- Auth: public | signed-in
+108	- Query: `name` (type, required/optional), ...
+109	- Response 200: `{ "field": "type" }`
+110	- Errors: 400, 404, ...
+111	- Used by: page or component that fetches it
+112	- Tasks: B1.2, F1.3
+113	-->
+114
+````
+
+### [2026-12-10T23:32:24.838Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\api\openapi.yaml
+```
+
+### [2026-12-10T23:32:24.872Z] tool
+
+**tool_result**
+
+```
+1	openapi: 3.0.3
+2	info:
+3	  title: eia-app-7c4d API
+4	  version: 0.1.0
+5	  description: |
+6	    API contract between backend and frontend. This file is the source of truth;
+7	    dev.docs/api.md is the readable summary.
+8	
+9	    Conventions
+10	    - Domain endpoints live under /api. /healthz and /ws are at the root.
+11	    - JSON, UTF-8. Money is an integer number of cents plus a currency code.
+12	    - Timestamps are RFC 3339 in UTC.
+13	    - Every error response uses the ApiError shape.
+14	    - An unknown /api/* path returns a JSON 404 (ApiError), never index.html.
+15	servers:
+16	  - url: /
+17	tags:
+18	  - name: platform
+19	    description: Technical endpoints (health)
+20	  - name: catalog
+21	    description: Store listing and filter values
+22	paths:
+23	  /healthz:
+24	    get:
+25	      operationId: getHealth
+26	      tags: [platform]
+27	      summary: Liveness and database check
+28	      description: Pings the database. Used by the frontend footer and by deploy checks.
+29	      responses:
+30	        "200":
+31	          description: The server and the database are healthy.
+32	          content:
+33	            application/json:
+34	              schema:
+35	                $ref: "#/components/schemas/Health"
+36	              example:
+37	                status: ok
+38	                db: ok
+39	        "503":
+40	          description: The server is running but the database ping failed.
+41	          content:
+42	            application/json:
+43	              schema:
+44	                $ref: "#/components/schemas/Health"
+45	              example:
+46	                status: error
+47	                db: error
+48	  /api/products:
+49	    get:
+50	      operationId: listProducts
+51	      tags: [catalog]
+52	      summary: List store products with filters, sorting and pagination
+53	      description: |
+54	        Lists products that have at least one active offer in stock. A product's price
+55	        (price_from_cents) is the cheapest such offer.
+56	
+57	        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+58	        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+59	        Products with equal sort keys are ordered by id. A page past the last one returns
+60	        an empty list with the correct total.
+61	      parameters:
+62	        - name: platform
+63	          in: query
+64	          description: Repeat the parameter for several values.
+65	          schema:
+66	            type: array
+67	            items:
+68	              type: string
+69	          style: form
+70	          explode: true
+71	          example: [Steam, Xbox]
+72	        - name: region
+73	          in: query
+74	          schema:
+75	            type: array
+76	            items:
+77	              type: string
+78	          style: form
+79	          explode: true
+80	        - name: genre
+81	          in: query
+82	          schema:
+83	            type: array
+84	            items:
+85	              type: string
+86	          style: form
+87	          explode: true
+88	        - name: country
+89	          in: query
+90	          description: >-
+91	            Products that activate in the country (Global everywhere, plus Europe in European
+92	            countries or United States in the US). Values come from /api/filters.
+93	          schema:
+94	            type: array
+95	            items:
+96	              type: string
+97	          style: form
+98	          explode: true
+99	          example: [Germany]
+100	        - name: product_type
+101	          in: query
+102	          schema:
+103	            type: array
+104	            items:
+105	              type: string
+106	          style: form
+107	          explode: true
+108	          example: [Game, DLC]
+109	        - name: os
+110	          in: query
+111	          description: Matches products that run on any of the given systems.
+112	          schema:
+113	            type: array
+114	            items:
+115	              type: string
+116	          style: form
+117	          explode: true
+118	          example: [Windows, Mac]
+119	        - name: price_min
+120	          in: query
+121	          description: Minimum price_from_cents, inclusive.
+122	          schema:
+123	            type: integer
+124	            minimum: 0
+125	        - name: price_max
+126	          in: query
+127	          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+128	          schema:
+129	            type: integer
+130	            minimum: 0
+131	        - name: sort
+132	          in: query
+133	          schema:
+134	            type: string
+135	            enum: [popularity, newest, price_asc, price_desc]
+136	            default: popularity
+137	        - name: page
+138	          in: query
+139	          schema:
+140	            type: integer
+141	            minimum: 1
+142	            default: 1
+143	        - name: page_size
+144	          in: query
+145	          description: Values above 60 are reduced to 60.
+146	          schema:
+147	            type: integer
+148	            minimum: 1
+149	            maximum: 60
+150	            default: 24
+151	      responses:
+152	        "200":
+153	          description: One page of products.
+154	          content:
+155	            application/json:
+156	              schema:
+157	                $ref: "#/components/schemas/ProductList"
+158	        "400":
+159	          description: A parameter is invalid (code invalid_parameter; the message names it).
+160	          content:
+161	            application/json:
+162	              schema:
+163	                $ref: "#/components/schemas/ApiError"
+164	  /api/filters:
+165	    get:
+166	      operationId: getFilters
+167	      tags: [catalog]
+168	      summary: Available filter values for the Store sidebar
+169	      description: |
+170	        Values and counts are over all listed products (the same ones /api/products can
+171	        return). Counts do not change with the user's current selection.
+172	        Lists are sorted alphabetically by value.
+173	      responses:
+174	        "200":
+175	          description: Filter options.
+176	          content:
+177	            application/json:
+178	              schema:
+179	                $ref: "#/components/schemas/FilterOptions"
+180	components:
+181	  schemas:
+182	    ProductSummary:
+183	      type: object
+184	      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+185	      properties:
+186	        id:
+187	          type: integer
+188	          format: int64
+189	        slug:
+190	          type: string
+191	          example: the-witcher-3-wild-hunt-steam
+192	        name:
+193	          type: string
+194	        platform:
+195	          type: string
+196	          description: Empty for products tied to no platform (software, eGift cards, top-ups).
+197	          example: Steam
+198	        region:
+199	          type: string
+200	          example: Global
+201	        genre:
+202	          type: string
+203	          description: Empty for products that are not a game or DLC.
+204	          example: RPG
+205	        cover_url:
+206	          type: string
+207	          nullable: true
+208	          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+209	        release_date:
+210	          type: string
+211	          format: date
+212	        price_from_cents:
+213	          type: integer
+214	          description: Cheapest active in-stock offer, in cents.
+215	        currency:
+216	          type: string
+217	          example: EUR
+218	        offers_count:
+219	          type: integer
+220	          description: Number of active in-stock offers.
+221	    ProductList:
+222	      type: object
+223	      required: [items, page, page_size, total]
+224	      properties:
+225	        items:
+226	          type: array
+227	          items:
+228	            $ref: "#/components/schemas/ProductSummary"
+229	        page:
+230	          type: integer
+231	        page_size:
+232	          type: integer
+233	        total:
+234	          type: integer
+235	          description: Number of products matching the filters, across all pages.
+236	    FilterValue:
+237	      type: object
+238	      required: [value, count]
+239	      properties:
+240	        value:
+241	          type: string
+242	        count:
+243	          type: integer
+244	    FilterOptions:
+245	      type: object
+246	      required: [platforms, regions, genres, countries, product_types, operating_systems, price]
+247	      properties:
+248	        platforms:
+249	          type: array
+250	          items:
+251	            $ref: "#/components/schemas/FilterValue"
+252	        regions:
+253	          type: array
+254	          items:
+255	            $ref: "#/components/schemas/FilterValue"
+256	        genres:
+257	          type: array
+258	          items:
+259	            $ref: "#/components/schemas/FilterValue"
+260	        countries:
+261	          type: array
+262	          items:
+263	            $ref: "#/components/schemas/FilterValue"
+264	        product_types:
+265	          type: array
+266	          items:
+267	            $ref: "#/components/schemas/FilterValue"
+268	        operating_systems:
+269	          type: array
+270	          items:
+271	            $ref: "#/components/schemas/FilterValue"
+272	        price:
+273	          type: object
+274	          required: [min_cents, max_cents, currency]
+275	          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+276	          properties:
+277	            min_cents:
+278	              type: integer
+279	            max_cents:
+280	              type: integer
+281	            currency:
+282	              type: string
+283	              example: EUR
+284	    Health:
+285	      type: object
+286	      required: [status, db]
+287	      properties:
+288	        status:
+289	          type: string
+290	          enum: [ok, error]
+291	        db:
+292	          type: string
+293	          enum: [ok, error]
+294	    ApiError:
+295	      type: object
+296	      required: [error]
+297	      properties:
+298	        error:
+299	          type: object
+300	          required: [code, message]
+301	          properties:
+302	            code:
+303	              type: string
+304	              description: Stable machine-readable code in snake_case, for example not_found.
+305	              example: not_found
+306	            message:
+307	              type: string
+308	              description: Human-readable message. Never contains secrets or internal details.
+309	              example: resource not found
+310
+```
+
+### [2026-12-10T23:32:27.275Z] assistant
+
+The guard hook blocked that command because it contained `git branch`. I'll stick to `status` and `log`.
+
+### [2026-12-10T23:32:28.925Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status && git log --oneline -5 && git log --stat -2 | head -90; cat status/frontend.md status/backend.md; ls app/frontend app/frontend/src -R | grep -v node_modules | head -60; ls docs docs/phase-notes DECISIONS.md; curl -s -m 3 "http://localhost:8080/api/products?page_size=2"; echo; curl -s -m 3 http://localhost:8080/api/filters | head -c 1200; echo; curl -s -m 3 -o /dev/null -w "vite %{http_code}\n" http://localhost:5173/
+description: Review repo state and probe the API
+```
+
+### [2026-12-10T23:32:37.033Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 7
+On branch feature/phase-1-catalog-store
+Your branch is up to date with 'origin/feature/phase-1-catalog-store'.
+
+nothing to commit, working tree clean
+1c0c515 ready backend part for phase 1
+c38e474 Final changes in phase 0
+6842cfa Feature/phase 0 foundation
+ba030c5 added readme file
+b1ee222 Phase 0 frontend side, foundation
+commit 1c0c51582828fcae673e18fbc3948db9aaf9bb79
+Author: Alex <leshapugach@gmail.com>
+Date:   Fri Dec 11 01:31:07 2026 +0200
+
+    ready backend part for phase 1
+
+ DECISIONS.md                                       |   15 +
+ README.md                                          |  Bin 5454 -> 5062 bytes
+ ai-logs/00-orchestrator.md                         | 1312 +++
+ ai-logs/backend-developer.md                       |   85 +
+ ai-logs/raw/00-orchestrator.full.md                | 8638 ++++++++++++++++++++
+ api/openapi.yaml                                   |  236 +
+ app/backend/cmd/seed/main.go                       |   55 +
+ app/backend/cmd/server/main.go                     |    4 +-
+ app/backend/internal/catalog/countries.go          |   65 +
+ app/backend/internal/catalog/countries_test.go     |   47 +
+ app/backend/internal/catalog/handler.go            |  129 +
+ app/backend/internal/catalog/handler_test.go       |  157 +
+ app/backend/internal/catalog/model.go              |   62 +
+ app/backend/internal/catalog/query.go              |   91 +
+ app/backend/internal/catalog/query_test.go         |   74 +
+ app/backend/internal/catalog/repository.go         |   85 +
+ app/backend/internal/catalog/repository_test.go    |  200 +
+ app/backend/internal/catalog/seed.go               |  201 +
+ app/backend/internal/catalog/seed_data.go          |  249 +
+ app/backend/internal/catalog/seed_test.go          |  102 +
+ app/backend/internal/catalog/service.go            |   46 +
+ .../internal/platform/database/database_test.go    |    9 +
+ .../platform/database/migrations/0002_catalog.sql  |   40 +
+ .../platform/database/migrations/0003_filters.sql  |    9 +
+ app/backend/internal/platform/health/health.go     |    2 +-
+ .../internal/platform/health/health_test.go        |   18 +
+ app/backend/internal/platform/server/server.go     |   11 +-
+ .../internal/platform/server/server_test.go        |   19 +-
+ dev.docs/api.md                                    |   67 +
+ dev.docs/task-backend.md                           |  130 +-
+ dev.docs/task-frontend.md                          |   93 +-
+ dev.docs/task-tester.md                            |   57 +-
+ status/backend.md                                  |    7 +
+ 33 files changed, 12161 insertions(+), 154 deletions(-)
+
+commit c38e47496b730e5a247766ff5252851a933c1a38
+Author: Alex <leshapugach@gmail.com>
+Date:   Thu Dec 10 22:09:21 2026 +0200
+
+    Final changes in phase 0
+
+ .claude/agents/backend-developer.md    |   5 +-
+ DECISIONS.md                           |  19 +-
+ README.md                              | Bin 5126 -> 5454 bytes
+ ai-logs/00-orchestrator.md             | 195 +++++++++++++
+ ai-logs/raw/00-orchestrator.full.md    | 499 +++++++++++++++++++++++++++++++++
+ ai-logs/timeline.md                    |   3 +
+ dev.docs/api.md                        |   2 +-
+ docs/phase-notes/phase-0-foundation.md |  69 +++++
+ heroku.yml                             |   3 -
+ 9 files changed, 785 insertions(+), 10 deletions(-)
+# Frontend status
+
+Written by the frontend-developer. Add one row per task from `dev.docs/task-frontend.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| F0.1 | done | Vite + React + strict TS app `eia-app-frontend`, Tailwind v4, ESLint, Vitest with RTL and jsdom, `.editorconfig`, dev proxy, `@shared` alias. | 2026-12-10 | lint, typecheck, 8 tests, build pass; `npm run dev` serves 200. Pinned react-router 7 (8 needs Node 22.22), jsdom 29 (31 needs 22.22) and TypeScript 6 (typescript-eslint does not support 7). Local Node is 22.18. |
+| F0.2 | done | `app/shared/styles/tokens.css` (Tailwind `@theme`) and `docs/design-notes.md`, from eneba.com home, store and product pages at 1440 and 390 px. | 2026-12-10 | No bot check. For DECISIONS.md: the Tailwind spacing step is 5 px, not 4 px, to match Eneba; Metropolis is named in the font stack but not downloaded. `fg-muted` on `surface` is only 3.7:1. |
+| F0.3 | done | Router, `Layout`, `Header`, `Footer`, home placeholder, 404, skip link, focus styles. | 2026-12-10 | Component tests pass. Checked in the browser at 1440 and 390 px. |
+| F0.4 | done | Store, RTK Query `getHealth`, `HealthStatus`, `src/shared.ts`. Code and tests are complete (ok, 503, network error, loading). | 2026-12-10 | Verified against the running backend: footer shows "API: ok". Question for team-lead: `.env.example` (B0.6) is not in the backend commit or on disk. Docker image not built; a root `.dockerignore` is still advisable. Tests shim `Request` because Node rejects
+
+... [2613 characters truncated] ...
+
+T/HEAD requests return 405. |
+| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+| B1.1 | done | Migration `0002_catalog.sql` (`products`, `sellers`, `offers`, three indexes, down section); the migration test now checks that the tables exist. | 2026-12-10 | `go vet ./...`, `go build ./...`, `go test -count=1 ./...` (with `TEST_DATABASE_URL`, no skips in `catalog` and `database`) pass; `gofmt -l .` clean. The down section was not run. |
+| B1.2 | done | `cmd/seed`, `internal/catalog/seed.go` and `seed_data.go`: 144 products, 9 sellers, 569 offers, fixed random seed, batched inserts, `-reset`. | 2026-12-10 | Region and popularity are random (fixed seed); release dates and genres are approximate. Checked by running the command on a throwaway schema; the dev database was not seeded. |
+| B1.3 | done | `internal/catalog/query.go` and `repository.go`, with builder unit tests and a database test on a small fixture. | 2026-12-10 | Count and page are two queries without a shared transaction. Database tests use their own schema `catalog_test` in the test database. On a brand-new database without `pg_trgm`, the `catalog` and `database` test packages can collide once when run in parallel (`go test -p 1` avoids it). |
+| B1.4 | done | `GET /api/products`: handler, service, validation, with tests for defaults, each 400 case, clamping and the JSON shape. | 2026-12-10 | An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given. NUL bytes and invalid UTF-8 in a filter value are replaced, so they match nothing instead of causing a 500. |
+| B1.5 | done | `GET /api/filters` with counts and price range, with handler and database tests. | 2026-12-10 | Values are sorted with the database collation (`Racing` before `RPG`). |
+| B1.6 | done | Both routes registered (`NewRouter` takes a small `Catalog` interface), wired in `cmd/server/main.go`; `/healthz` ping timeout 2 s to 5 s, with a test. | 2026-12-10 | Server started against a seeded schema: both endpoints, `/healthz` and the JSON 404 behaved as specified. For the team-lead: `dev.docs/api.md` can mark both endpoints `built`. |
+| B1.7 | done | Owner request: `country`, `product_type` and `os` filters on `GET /api/products`, the same three lists in `GET /api/filters`, migration `0003_filters.sql`, 30 non-game seed products (174 products, 690 offers), `dev.docs/api.md` and `api/openapi.yaml` updated with the owner's approval. | 2026-12-10 | `gofmt`, `go vet`, `go build ./...`, `go test -count=1 ./...` pass. For `DECISIONS.md`: country is derived from region, with a fixed list of 39 countries in `countries.go` (United Kingdom, Norway, Switzerland and Iceland count as Europe); operating systems of games are generated (fixed seed), not real; non-game products have an empty `genre` and some an empty `platform`; response items do not carry `product_type` or operating systems. Replaces "about 150 products" in B1.2. For the team-lead: the frontend and tester tasks do not cover these filters yet. |
+
+Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+app/frontend:
+dist
+eslint.config.js
+index.html
+package.json
+package-lock.json
+public
+src
+tsconfig.json
+vite.config.ts
+
+app/frontend/dist:
+apple-touch-icon.png
+assets
+favicon.ico
+index.html
+
+app/frontend/dist/assets:
+eneba-logo-CxQP1Fsx.svg
+index-CDLljmPf.css
+index-ORzPjJwS.js
+metropolis-latin-400-normal-CQL1l97W.woff
+metropolis-latin-400-normal-DKepXnDq.woff2
+metropolis-latin-600-normal-CCsJ_uBM.woff
+metropolis-latin-600-normal-D_dLm6Ff.woff2
+metropolis-latin-700-normal-BZLKi5Gb.woff2
+metropolis-latin-700-normal-DkmpsX1S.woff
+metropolis-latin-800-normal-CRkYf3qf.woff2
+metropolis-latin-800-normal-DMucbtmj.woff
+not-found-background-CiBnuzxL.png
+not-found-ghosts-CoUumaRO.png
+
+@adobe
+@asamuzakjp
+@babel
+@bramus
+@cacheable
+@csstools
+@eslint
+@eslint-community
+@exodus
+@fontsource
+@humanfs
+@humanwhocodes
+@isaacs
+@jridgewell
+@keyv
+@oxc-project
+@reduxjs
+@rolldown
+@standard-schema
+@tailwindcss
+@testing-library
+@types
+@typescript-eslint
+@vitejs
+@vitest
+acorn
+acorn-jsx
+ajv
+DECISIONS.md
+
+docs:
+design-notes.md
+phase-notes
+
+docs/phase-notes:
+phase-0-foundation.md
+
+
+vite 000
+```
+
+### [2026-12-10T23:32:41.182Z] assistant
+
+**tool_use: Bash**
+
+```
+command: tail -22 DECISIONS.md; cat docs/phase-notes/phase-0-foundation.md; cat app/frontend/src/{App.tsx,api/api.ts,router/routes.tsx,test/render.tsx,test/setup.ts,index.css}; cat app/frontend/src/components/layout/{Header,Layout}.tsx app/frontend/src/pages/HomePage.tsx app/frontend/src/components/layout/Layout.test.tsx
+description: Read decisions, phase notes and current frontend code
+```
+
+### [2026-12-10T23:32:42.096Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && cat internal/catalog/model.go internal/catalog/handler.go internal/catalog/service.go internal/catalog/query.go; cat cmd/seed/main.go; echo "DATABASE_URL set: $(grep -c '^DATABASE_URL=.' ../../.env)"
+description: Read backend catalog behaviour
+```
+
+### [2026-12-10T23:32:43.432Z] tool
+
+**tool_result**
+
+````
+| D29 | 0 | Frontend dependencies pinned below the newest: React Router 7, jsdom 29, TypeScript 6 | Router 8 and jsdom 31 need Node 22.22 or later (local Node is 22.18), and typescript-eslint does not support TypeScript 7. |
+| D30 | 0 | Phase 0 QA tasks T0.1 (health integration test), T0.2 (CI) and T0.3 (Playwright smoke) were not run. The owner checked the phase by hand | Phase 0 has almost no logic. Consequence: there is no CI yet, so no required checks and no "deploy after CI passes". T0.2 should be done early in Phase 1. |
+| D31 | 0 | Code gets few comments: only where the main idea of an implementation is not obvious, otherwise none | Owner's rule for the agents. Replaces the plan's "short comments where Go differs from JS". |
+| D32 | 0 | The backend has an extra package `internal/platform/server` (router, server, shutdown), and migrations use goose `NewProvider` instead of the global `goose.Up` | It keeps `main.go` tiny and lets the router be tested; the provider has no global state. |
+| D33 | 0 | `.env.example` is not committed; the owner keeps a real git-ignored `.env`. New variables are listed in each phase discussion | The owner prefers one real file. The Dockerfile and `heroku.yml` need no example file. |
+| D34 | 0 | A missing `/assets/*` file returns a JSON 404 instead of `index.html`; paths with `..` or a backslash return 404; non-GET/HEAD requests to static paths return 405 | Stops a broken asset link from silently serving HTML as JavaScript or CSS. |
+| D35 | 0 | Known limit: the `fg-muted` color on the `surface` color is 3.7:1, below 4.5:1 for small text | Use `fg-secondary` on `surface`. To be fixed in the Phase 7 accessibility pass. |
+| D36 | 1 | `products.popularity` is a seeded integer column | A shortcut. Phase 4 computes best sellers from sales; until then the Store's "popularity" sort needs some number. |
+| D37 | 1 | A product's price is its cheapest active in-stock offer (`price_from_cents`); products with no such offer are not listed in the Store | One number per card, and the price filter and sort use it. Out-of-stock display belongs to the Phase 2 product page. |
+| D38 | 1 | Platform, region and genre are stored as display text (`Steam`, `Global`, `RPG`); `GET /api/filters` returns the values that exist, with counts | One source of truth in the database, so the frontend needs no value lists. |
+| D39 | 1 | Several values of one filter are OR, different filters are AND. Filter counts cover the whole catalog and do not change with the current selection | A shortcut: faceted counts would need one query per filter group. |
+| D40 | 1 | The seed uses real game titles as names only; descriptions, sellers, prices, stock and popularity are generated. `cover_url` stays empty and the frontend draws a placeholder tile. The seed is deterministic and needs `-reset` to replace existing data | Names are plain facts and make the Phase 3 typo test realistic. Publishers' cover art is copyrighted. Fixed data makes tests repeatable. |
+| D41 | 1 | One currency (`EUR`) in the data and the API for now | A shortcut: the schema keeps a `currency` column, so more currencies can be added later. |
+| D42 | 1 | The Store URL carries the API's own parameter names, with prices in cents (`price_min=1000`) | Simplest mapping between URL, state and request. Euros are shown only in the inputs. |
+| D43 | 1 | Product cards are not clickable until Phase 2 | There is no product page yet; no dead links. |
+| D44 | 1 | Offset pagination (`page`, `page_size`, maximum 60) with a separate total count | About 150 products; keyset pagination is not needed. |
+| D45 | 1 | The catalog tables add `unique (product_id, seller_id)` on offers and an index on `products(genre)` | One offer per seller per product, and the genre filter is used on every Store request. |
+| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+| D47 | 1 | Owner request during Phase 1 (B1.7): three more filters, `country`, `product_type` and `os`, in `GET /api/products` and `GET /api/filters`. The seed grows to 174 products with 30 non-game ones (software, eGift cards, top-ups, and so on). This replaces "about 150 products" in D40 | The owner wanted a Store closer to Eneba's. Non-games have an empty `genre`, and some an empty `platform`; they are left out of those counts. |
+| D48 | 1 | `country` is derived from `region`, not stored: a fixed list of 39 countries in `countries.go`, each mapped to a region (United Kingdom, Norway, Switzerland and Iceland count as Europe). A country matches `Global` products plus products of its region | A shortcut: no per-country availability data. The list needs a code change to grow. |
+| D49 | 1 | The operating systems of games are generated by the seed (fixed seed), not real. Items in `GET /api/products` carry neither `product_type` nor operating systems | A shortcut: Phase 2's product page can add them if needed. Cards only need what they show. |
+| D50 | 1 | Known limits in the catalog query: the count and the page are two queries without a shared transaction, so `total` can differ from the page by one in a rare race; filter lists are sorted in database collation order (`Racing` before `RPG`); an empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given; NUL bytes and invalid UTF-8 in a filter value are replaced so they match nothing | Acceptable for a read-only demo catalog. A transaction or a fixed collation can be added if it ever matters. |
+# Phase 0: Foundation: handoff note
+
+Branch `feature/phase-0-foundation`. Written by the team-lead on 2026-12-10.
+
+## Goal
+
+The live URL shows the app shell, and the frontend successfully calls the live `/healthz`.
+
+## What changed
+
+- **Backend** (`app/backend`): Go module, config from environment variables (plus `.env` in development), `slog` logging, pgx pool, embedded goose migrations run at start (`0001` enables `pg_trgm`), chi router, `GET /healthz` (database ping, 503 on failure), JSON error and panic handling, graceful shutdown, static serving of the built frontend with SPA fallback, shared constants with a drift test.
+- **Frontend** (`app/frontend`): Vite, React, strict TypeScript, Tailwind v4, ESLint, Vitest. Router, layout shell (header, footer, home placeholder, 404 page), Redux Toolkit with RTK Query, "API: ok" status in the footer. Design tokens in `app/shared/styles/tokens.css` and `docs/design-notes.md`.
+- **Deployment:** `build/package/Dockerfile`. Live on Render with Neon PostgreSQL. `heroku.yml` was removed.
+- **Docs:** `api/openapi.yaml`, `dev.docs/`, `DECISIONS.md` (D1–D35), `status/`, `README.md`.
+
+Commits so far: `b70a184` (backend), `b1ee222` (frontend). This note and the documentation updates are not committed yet.
+
+## Acceptance criteria
+
+| Criterion | Status |
+|---|---|
+| The live URL shows the app shell | Met. https://eia-app-7c4d.onrender.com/ returns the page. |
+| The frontend calls the live `/healthz` | Met by hand. `GET /healthz` returns `{"status":"ok","db":"ok"}` (checked 2026-12-10, 0.8 s). The "API: ok" footer text was not checked in a browser by the team-lead. |
+| Unknown `/api/*` returns a JSON 404 | Met. Checked on the live site. |
+| Unknown client route returns the SPA page | Met. Checked on the live site. |
+| CI pipeline (Phase 0 QA) | **Not met.** T0.2 was not run (D30). |
+
+## Test results
+
+As reported by the agents; the team-lead did not rerun them.
+
+- Backend: `go vet`, `go build ./...` and `go test -count=1 ./...` pass; `gofmt` clean. `TestMigrate` skips without `TEST_DATABASE_URL`, so run it once against a real database to cover it.
+- Frontend: lint, typecheck, 8 tests and the build pass. Checked in a browser at 1440 px and 390 px.
+- QA tester: not run. T0.1 (health integration test), T0.2 (CI) and T0.3 (Playwright smoke) are open.
+
+## Changes from the plan
+
+- Code lives under `app/` (D3, D4).
+- Render and Neon instead of Heroku (D25).
+- Eneba's name, logo, favicon and 404 page text and artwork are used; Metropolis font is bundled (D26, D27).
+- Few code comments (D31). No committed `.env.example` (D33).
+
+## Open items for Phase 1
+
+1. Run T0.2 (CI) first, so required checks and "deploy after CI passes" can be set up.
+2. Raise the `/healthz` database ping timeout from 2 s to about 5 s, because a suspended Neon database can take longer to wake up (D25).
+3. Use Neon's direct connection string, not the pooled one (D25).
+4. Run `TestMigrate` once with `TEST_DATABASE_URL` set.
+5. Accessibility: `fg-muted` on `surface` is 3.7:1 (D35).
+
+## Suggested commit message
+
+```
+Phase 0: documentation, handoff note and hosting change
+
+Record the move from Heroku to Render + Neon, remove heroku.yml,
+add decisions D25-D35, the Phase 0 README and handoff note, and
+the few-comments rule for the backend agent.
+```
+
+## Draft PR description
+
+**Phase 0: Foundation** (`feature/phase-0-foundation` into `development`)
+
+Sets up the base for all later phases: a Go API (config, logging, PostgreSQL with embedded migrations, `/healthz`, static serving with SPA fallback), a React + Tailwind app shell with RTK Query and a live API status in the footer, shared constants and design tokens, and a Docker image.
+
+Live: https://eia-app-7c4d.onrender.com/ (Render + Neon). `/healthz` returns `{"status":"ok","db":"ok"}`.
+
+Not done: QA tasks T0.1–T0.3 (including CI); the owner checked the phase by hand. See `DECISIONS.md` D25–D35 and `docs/phase-notes/phase-0-foundation.md` for changes from the plan and open items.
+import { Provider } from 'react-redux';
+import { createBrowserRouter, RouterProvider } from 'react-router';
+import { routes } from './router/routes';
+import { makeStore } from './store/store';
+
+const store = makeStore();
+const router = createBrowserRouter(routes);
+
+export default function App() {
+	return (
+		<Provider store={store}>
+			<RouterProvider router={router} />
+		</Provider>
+	);
+}
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+
+export interface Health {
+	status: 'ok' | 'error';
+	db: 'ok' | 'error';
+}
+
+export const api = createApi({
+	reducerPath: 'api',
+	baseQuery: fetchBaseQuery({ baseUrl: '/' }),
+	endpoints: (build) => ({
+		getHealth: build.query<Health, void>({
+			query: () => 'healthz',
+		}),
+	}),
+});
+
+export const { useGetHealthQuery } = api;
+import type { RouteObject } from 'react-router';
+import Layout from '../components/layout/Layout';
+import HomePage from '../pages/HomePage';
+import NotFoundPage from '../pages/NotFoundPage';
+
+export const routes: RouteObject[] = [
+	{
+		element: <Layout />,
+		children: [
+			{ path: '/', element: <HomePage /> },
+			{ path: '*', element: <NotFoundPage /> },
+		],
+	},
+];
+import { render } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { routes } from '../router/routes';
+import { makeStore } from '../store/store';
+
+export function renderRoute(path = '/') {
+	return render(
+		<Provider store={makeStore()}>
+			<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+		</Provider>,
+	);
+}
+import '@testing-library/jest-dom/vitest';
+import { cleanup } from '@testing-library/react';
+import { afterEach, vi } from 'vitest';
+
+// Node's Request rejects relative URLs such as "/healthz"; browsers resolve them.
+const NodeRequest = Request;
+globalThis.Request = class extends NodeRequest {
+	constructor(input: RequestInfo | URL, init?: RequestInit) {
+		super(typeof input === 'string' ? new URL(input, window.location.origin) : input, init);
+	}
+};
+
+// Testing Library only cleans up by itself when Vitest globals are on.
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
+@import 'tailwindcss';
+@import '@fontsource/metropolis/400.css';
+@import '@fontsource/metropolis/600.css';
+@import '@fontsource/metropolis/700.css';
+@import '@fontsource/metropolis/800.css';
+@import '../../shared/styles/tokens.css';
+
+@layer base {
+	:root {
+		color-scheme: dark;
+	}
+
+	body {
+		background-color: var(--color-page);
+		color: var(--color-fg);
+		font-family: var(--font-sans);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+}
+import { Link } from 'react-router';
+import logo from '../../assets/eneba-logo.svg';
+
+export default function Header() {
+	return (
+		<header className="border-b border-line">
+			<div className="mx-auto flex h-(--header-height) max-w-page items-center px-4">
+				<Link to="/">
+					<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
+				</Link>
+			</div>
+		</header>
+	);
+}
+import { Outlet } from 'react-router';
+import Footer from './Footer';
+import Header from './Header';
+
+export default function Layout() {
+	return (
+		<div className="relative isolate flex min-h-dvh flex-col">
+			<a
+				href="#main"
+				className="sr-only bg-accent font-extrabold text-on-accent focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:px-4 focus:py-2"
+			>
+				Skip to content
+			</a>
+			<Header />
+			<main id="main" tabIndex={-1} className="mx-auto w-full max-w-page flex-1 px-4 py-8 outline-none">
+				<Outlet />
+			</main>
+			<Footer />
+		</div>
+	);
+}
+export default function HomePage() {
+	return (
+		<>
+			<h1 className="text-2xl font-bold lg:text-4xl">Digital game keys</h1>
+			<p className="mt-2 text-fg-secondary">The store is not open yet.</p>
+		</>
+	);
+}
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { renderRoute } from '../../test/render';
+
+beforeEach(() => {
+	vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+});
+
+test('renders the landmarks and the wordmark', () => {
+	renderRoute();
+	expect(screen.getByRole('banner')).toBeInTheDocument();
+	expect(screen.getByRole('main')).toBeInTheDocument();
+	expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Eneba' })).toHaveAttribute('href', '/');
+});
+
+test('the skip link is the first tab stop and points at main', async () => {
+	renderRoute();
+	await userEvent.tab();
+	const skip = screen.getByRole('link', { name: 'Skip to content' });
+	expect(skip).toHaveFocus();
+	expect(skip).toHaveAttribute('href', `#${screen.getByRole('main').id}`);
+});
+
+test('an unknown path shows the 404 page, which links home', async () => {
+	renderRoute('/no/such/page');
+	expect(screen.getByRole('heading', { name: 'Highscore! 404' })).toBeInTheDocument();
+	await userEvent.click(screen.getByRole('link', { name: 'Continue browsing' }));
+	expect(screen.getByRole('heading', { name: 'Digital game keys' })).toBeInTheDocument();
+});
+````
+
+### [2026-12-10T23:32:44.104Z] tool
+
+**tool_result**
+
+```
+// Package catalog is the store listing: products, their offers and the filter values.
+package catalog
+
+const currencyEUR = "EUR"
+
+// Params are the already validated query parameters of GET /api/products.
+// A nil price means that the bound was not given.
+type Params struct {
+	Platforms        []string
+	Regions          []string
+	Genres           []string
+	Countries        []string
+	ProductTypes     []string
+	OperatingSystems []string
+	PriceMin         *int
+	PriceMax         *int
+	Sort             string
+	Page             int
+	PageSize         int
+}
+
+type Product struct {
+	ID             int64   `json:"id"`
+	Slug           string  `json:"slug"`
+	Name           string  `json:"name"`
+	Platform       string  `json:"platform"`
+	Region         string  `json:"region"`
+	Genre          string  `json:"genre"`
+	CoverURL       *string `json:"cover_url"`
+	ReleaseDate    string  `json:"release_date"`
+	PriceFromCents int     `json:"price_from_cents"`
+	Currency       string  `json:"currency"`
+	OffersCount    int     `json:"offers_count"`
+}
+
+type ProductList struct {
+	Items    []Product `json:"items"`
+	Page     int       `json:"page"`
+	PageSize int       `json:"page_size"`
+	Total    int       `json:"total"`
+}
+
+type FilterValue struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+type PriceRange struct {
+	MinCents int    `json:"min_cents"`
+	MaxCents int    `json:"max_cents"`
+	Currency string `json:"currency"`
+}
+
+type FilterOptions struct {
+	Platforms        []FilterValue `json:"platforms"`
+	Regions          []FilterValue `json:"regions"`
+	Genres           []FilterValue `json:"genres"`
+	Countries        []FilterValue `json:"countries"`
+	ProductTypes     []FilterValue `json:"product_types"`
+	OperatingSystems []FilterValue `json:"operating_systems"`
+	Price            PriceRange    `json:"price"`
+}
+package catalog
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const (
+	defaultPageSize = 24
+	maxPageSize     = 60
+)
+
+type Handler struct {
+	service *Service
+	logger  *slog.Logger
+}
+
+func NewHandler(service *Service, logger *slog.Logger) *Handler {
+	return &Handler{service: service, logger: logger}
+}
+
+func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
+	params, err := parseParams(r.URL.Query())
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", err.Error())
+		return
+	}
+	list, err := h.service.List(r.Context(), params)
+	if err != nil {
+		h.internalError(w, "list products", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, list)
+}
+
+func (h *Handler) Filters(w http.ResponseWriter, r *http.Request) {
+	options, err := h.service.Filters(r.Context())
+	if err != nil {
+		h.internalError(w, "load filters", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, options)
+}
+
+func (h *Handler) internalError(w http.ResponseWriter, action string, err error) {
+	h.logger.Error(action, "error", err)
+	httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+}
+
+// parseParams validates the query string. An empty value counts as not given.
+func parseParams(q url.Values) (Params, error) {
+	p := Params{
+		Platforms:        values(q, "platform"),
+		Regions:          values(q, "region"),
+		Genres:           values(q, "genre"),
+		Countries:        values(q, "country"),
+		ProductTypes:     values(q, "product_type"),
+		OperatingSystems: values(q, "os"),
+		Sort:             defaultSort,
+		Page:             1,
+		PageSize:         defaultPageSize,
+	}
+
+	if sort := strings.TrimSpace(q.Get("sort")); sort != "" {
+		if _, ok := orderBy[sort]; !ok {
+			return Params{}, errors.New("sort must be popularity, newest, price_asc or price_desc")
+		}
+		p.Sort = sort
+	}
+
+	var err error
+	if p.PriceMin, err = number(q, "price_min", 0); err != nil {
+		return Params{}, err
+	}
+	if p.PriceMax, err = number(q, "price_max", 0); err != nil {
+		return Params{}, err
+	}
+	if p.PriceMin != nil && p.PriceMax != nil && *p.PriceMin > *p.PriceMax {
+		return Params{}, errors.New("price_min must not be greater than price_max")
+	}
+
+	page, err := number(q, "page", 1)
+	if err != nil {
+		return Params{}, err
+	}
+	if page != nil {
+		p.Page = *page
+	}
+	pageSize, err := number(q, "page_size", 1)
+	if err != nil {
+		return Params{}, err
+	}
+	if pageSize != nil {
+		p.PageSize = min(*pageSize, maxPageSize)
+	}
+	return p, nil
+}
+
+func values(q url.Values, name string) []string {
+	var result []string
+	for _, v := range q[name] {
+		// Postgres rejects NUL bytes and invalid UTF-8; replaced, they simply match nothing.
+		v = strings.ReplaceAll(strings.ToValidUTF8(v, "�"), "\x00", "�")
+		if v = strings.TrimSpace(v); v != "" {
+			result = append(result, v)
+		}
+	}
+	return result
+}
+
+// number returns nil if the parameter is not given.
+func number(q url.Values, name string, lowest int) (*int, error) {
+	text := strings.TrimSpace(q.Get(name))
+	if text == "" {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < lowest {
+		return nil, fmt.Errorf("%s must be a whole number, at least %d", name, lowest)
+	}
+	return &n, nil
+}
+package catalog
+
+import "context"
+
+type Repository interface {
+	Products(ctx context.Context, p Params) ([]Product, int, error)
+	Filters(ctx context.Context) (FilterOptions, error)
+}
+
+type Service struct {
+	repo Repository
+}
+
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
+}
+
+func (s *Service) List(ctx context.Context, p Params) (ProductList, error) {
+	products, total, err := s.repo.Products(ctx, p)
+	if err != nil {
+		return ProductList{}, err
+	}
+	return ProductList{Items: orEmpty(products), Page: p.Page, PageSize: p.PageSize, Total: total}, nil
+}
+
+func (s *Service) Filters(ctx context.Context) (FilterOptions, error) {
+	options, err := s.repo.Filters(ctx)
+	if err != nil {
+		return FilterOptions{}, err
+	}
+	options.Platforms = orEmpty(options.Platforms)
+	options.Regions = orEmpty(options.Regions)
+	options.Genres = orEmpty(options.Genres)
+	options.Countries = orEmpty(countryCounts(options.Regions))
+	options.ProductTypes = orEmpty(options.ProductTypes)
+	options.OperatingSystems = orEmpty(options.OperatingSystems)
+	return options, nil
+}
+
+// orEmpty makes a nil slice encode as [] in JSON instead of null.
+func orEmpty[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
+package catalog
+
+import (
+	"fmt"
+	"math"
+	"strings"
+)
+
+// listedProducts is the "listed in the store" rule: only products with an active offer in stock.
+const listedProducts = `
+FROM products p
+JOIN (
+	SELECT product_id, min(price_cents) AS price_from_cents, min(currency) AS currency, count(*) AS offers_count
+	FROM offers
+	WHERE active AND stock_count > 0
+	GROUP BY product_id
+) o ON o.product_id = p.id`
+
+const defaultSort = "popularity"
+
+var orderBy = map[string]string{
+	defaultSort:  "p.popularity DESC, p.id",
+	"newest":     "p.release_date DESC, p.id",
+	"price_asc":  "o.price_from_cents, p.id",
+	"price_desc": "o.price_from_cents DESC, p.id",
+}
+
+type query struct {
+	sql  string
+	args []any
+}
+
+// buildQuery returns the query for one page and the query that counts all matches.
+// User input only ever goes into args, never into the SQL text.
+func buildQuery(p Params) (page, count query) {
+	var conditions []string
+	var args []any
+	// add appends one condition; %d becomes the number of its placeholder.
+	add := func(condition string, arg any) {
+		args = append(args, arg)
+		conditions = append(conditions, fmt.Sprintf(condition, len(args)))
+	}
+
+	if len(p.Platforms) > 0 {
+		add("p.platform = ANY($%d)", p.Platforms)
+	}
+	if len(p.Regions) > 0 {
+		add("p.region = ANY($%d)", p.Regions)
+	}
+	if len(p.Genres) > 0 {
+		add("p.genre = ANY($%d)", p.Genres)
+	}
+	if len(p.Countries) > 0 {
+		add("p.region = ANY($%d)", regionsFor(p.Countries))
+	}
+	if len(p.ProductTypes) > 0 {
+		add("p.product_type = ANY($%d)", p.ProductTypes)
+	}
+	if len(p.OperatingSystems) > 0 {
+		// && is true if the two arrays share a value.
+		add("p.operating_systems && $%d", p.OperatingSystems)
+	}
+	// The casts keep a very large price from overflowing the integer column type.
+	if p.PriceMin != nil {
+		add("o.price_from_cents >= $%d::bigint", *p.PriceMin)
+	}
+	if p.PriceMax != nil {
+		add("o.price_from_cents <= $%d::bigint", *p.PriceMax)
+	}
+
+	from := listedProducts
+	if len(conditions) > 0 {
+		from += "\nWHERE " + strings.Join(conditions, " AND ")
+	}
+	count = query{sql: "SELECT count(*)" + from, args: args}
+
+	order, ok := orderBy[p.Sort]
+	if !ok {
+		order = orderBy[defaultSort]
+	}
+	// Capping the page number keeps the offset from overflowing.
+	offset := int64(min(p.Page-1, math.MaxInt32)) * int64(p.PageSize)
+
+	page = query{
+		sql: `SELECT p.id, p.slug, p.name, p.platform, p.region, p.genre, NULLIF(p.cover_url, ''),
+	to_char(p.release_date, 'YYYY-MM-DD'), o.price_from_cents, o.currency, o.offers_count` +
+			from + fmt.Sprintf("\nORDER BY %s\nLIMIT $%d OFFSET $%d", order, len(args)+1, len(args)+2),
+		args: append(args[:len(args):len(args)], p.PageSize, offset),
+	}
+	return page, count
+}
+// Command seed fills the database with generated catalog data.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+)
+
+func main() {
+	reset := flag.Bool("reset", false, "delete the existing catalog before seeding")
+	flag.Parse()
+
+	if err := run(*reset); err != nil {
+		fmt.Fprintln(os.Stderr, "fatal:", err)
+		os.Exit(1)
+	}
+}
+
+func run(reset bool) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if err := database.Migrate(ctx, pool); err != nil {
+		return err
+	}
+
+	counts, err := catalog.Seed(ctx, pool, reset)
+	if errors.Is(err, catalog.ErrAlreadySeeded) {
+		return errors.New("products already exist, nothing was changed (use -reset to replace them)")
+	}
+	if err != nil {
+		return fmt.Errorf("seed: %w", err)
+	}
+	fmt.Printf("created %d products, %d sellers, %d offers\n", counts.Products, counts.Sellers, counts.Offers)
+	return nil
+}
+DATABASE_URL set: 1
+```
+
+### [2026-12-10T23:33:33.087Z] assistant
+
+The team-lead has already recorded the logo and text overrides (D26, D27), and the backend gives me six filter groups to build against. I'll mark F1.1 to F1.5 as started, then write the code.
+
+### [2026-12-10T23:34:16.975Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba
+sed -i '/^| Owner request | done | 404 page/a | F1.1 | in progress | | 2026-12-11 | |\n| F1.2 | in progress | | 2026-12-11 | |\n| F1.3 | in progress | | 2026-12-11 | |\n| F1.4 | in progress | | 2026-12-11 | |\n| F1.5 | in progress | | 2026-12-11 | |' status/frontend.md
+cd app/frontend && mkdir -p src/features/store
+
+cat > src/api/catalog.ts <<'EOF'
+export const LIST_KEYS = ['platform', 'region', 'genre', 'country', 'product_type', 'os'] as const;
+export const SORTS = ['popularity', 'newest', 'price_asc', 'price_desc'] as const;
+
+export type ListKey = (typeof LIST_KEYS)[number];
+export type Sort = (typeof SORTS)[number];
+
+export type StoreParams = Record<ListKey, string[]> & {
+	price_min?: number;
+	price_max?: number;
+	sort: Sort;
+	page: number;
+};
+
+export interface ProductSummary {
+	id: number;
+	slug: string;
+	name: string;
+	platform: string;
+	region: string;
+	genre: string;
+	cover_url: string | null;
+	release_date: string;
+	price_from_cents: number;
+	currency: string;
+	offers_count: number;
+}
+
+export interface ProductList {
+	items: ProductSummary[];
+	page: number;
+	page_size: number;
+	total: number;
+}
+
+export interface FilterValue {
+	value: string;
+	count: number;
+}
+
+export interface FilterOptions {
+	platforms: FilterValue[];
+	regions: FilterValue[];
+	genres: FilterValue[];
+	countries: FilterValue[];
+	product_types: FilterValue[];
+	operating_systems: FilterValue[];
+	price: { min_cents: number; max_cents: number; currency: string };
+}
+
+// The page URL and the API request use the same names, so both are built here.
+export function toSearchParams(params: StoreParams) {
+	const search = new URLSearchParams();
+	for (const key of LIST_KEYS) {
+		for (const value of params[key]) search.append(key, value);
+	}
+	if (params.price_min !== undefined) search.set('price_min', String(params.price_min));
+	if (params.price_max !== undefined) search.set('price_max', String(params.price_max));
+	if (params.sort !== 'popularity') search.set('sort', params.sort);
+	if (params.page > 1) search.set('page', String(params.page));
+	return search;
+}
+EOF
+
+cat > src/api/api.ts <<'EOF'
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import { toSearchParams, type FilterOptions, type ProductList, type StoreParams } from './catalog';
+
+export interface Health {
+	status: 'ok' | 'error';
+	db: 'ok' | 'error';
+}
+
+export const api = createApi({
+	reducerPath: 'api',
+	baseQuery: fetchBaseQuery({ baseUrl: '/' }),
+	endpoints: (build) => ({
+		getHealth: build.query<Health, void>({
+			query: () => 'healthz',
+		}),
+		getProducts: build.query<ProductList, StoreParams>({
+			query: (params) => {
+				const search = toSearchParams(params).toString();
+				return search ? `api/products?${search}` : 'api/products';
+			},
+		}),
+		getFilters: build.query<FilterOptions, void>({
+			query: () => 'api/filters',
+		}),
+	}),
+});
+
+export const { useGetHealthQuery, useGetProductsQuery, useGetFiltersQuery } = api;
+EOF
+
+cat > src/features/store/useStoreParams.ts <<'EOF'
+import { useSearchParams, type NavigateOptions } from 'react-router';
+import { LIST_KEYS, SORTS, toSearchParams, type ListKey, type StoreParams } from '../../api/catalog';
+
+function wholeNumber(text: string | null) {
+	const number = text && /^\d+$/.test(text) ? Number(text) : undefined;
+	return Number.isSafeInteger(number) ? number : undefined;
+}
+
+export function parseStoreParams(search: URLSearchParams): StoreParams {
+	const lists = Object.fromEntries(
+		LIST_KEYS.map((key) => [key, search.getAll(key).filter((value) => value.trim())]),
+	) as Record<ListKey, string[]>;
+
+	let price_min = wholeNumber(search.get('price_min'));
+	let price_max = wholeNumber(search.get('price_max'));
+	// The API rejects a reversed range, so read it the other way round.
+	if (price_min !== undefined && price_max !== undefined && price_min > price_max) {
+		[price_min, price_max] = [price_max, price_min];
+	}
+
+	return {
+		...lists,
+		price_min,
+		price_max,
+		sort: SORTS.find((sort) => sort === search.get('sort')) ?? 'popularity',
+		page: wholeNumber(search.get('page')) || 1,
+	};
+}
+
+export function useStoreParams() {
+	const [search, setSearch] = useSearchParams();
+	const params = parseStoreParams(search);
+
+	// Anything but a page change goes back to page 1.
+	function update(patch: Partial<StoreParams>, options?: NavigateOptions) {
+		setSearch(toSearchParams({ ...params, page: 1, ...patch }), options);
+	}
+
+	function clearFilters() {
+		const empty = Object.fromEntries(LIST_KEYS.map((key) => [key, []]));
+		update({ ...empty, price_min: undefined, price_max: undefined });
+	}
+
+	const activeFilters =
+		LIST_KEYS.reduce((sum, key) => sum + params[key].length, 0) +
+		(params.price_min === undefined ? 0 : 1) +
+		(params.price_max === undefined ? 0 : 1);
+
+	return { params, update, clearFilters, activeFilters };
+}
+EOF
+
+cat > src/features/store/PriceInput.tsx <<'EOF'
+import { useEffect, useRef } from 'react';
+
+interface Props {
+	label: string;
+	cents: number | undefined;
+	placeholderCents: number | undefined;
+	onCommit: (cents: number | undefined) => void;
+}
+
+const toEuros = (cents: number | undefined) => (cents === undefined ? '' : String(cents / 100));
+
+export default function PriceInput({ label, cents, placeholderCents, onCommit }: Props) {
+	const ref = useRef<HTMLInputElement>(null);
+
+	// Written through the ref, not remounted, so the field keeps focus after Enter.
+	useEffect(() => {
+		ref.current!.value = toEuros(cents);
+	}, [cents]);
+
+	function commit() {
+		const text = ref.current!.value.trim().replace(',', '.');
+		if (text && !/^\d+(\.\d{0,2})?$/.test(text)) {
+			ref.current!.value = toEuros(cents);
+			return;
+		}
+		const next = text ? Math.round(Number(text) * 100) : undefined;
+		if (next !== cents) onCommit(next);
+	}
+
+	return (
+		<label className="min-w-0 flex-1 text-xs text-fg-secondary">
+			{label}
+			<input
+				ref={ref}
+				type="text"
+				inputMode="decimal"
+				placeholder={toEuros(placeholderCents)}
+				onBlur={commit}
+				onKeyDown={(event) => event.key === 'Enter' && commit()}
+				className="mt-1 h-8 w-full bg-black/20 px-2 text-base font-semibold text-fg shadow-field placeholder:text-fg-secondary/60"
+			/>
+		</label>
+	);
+}
+EOF
+
+cat > src/features/store/FilterGroup.tsx <<'EOF'
+import { useState } from 'react';
+import type { FilterValue } from '../../api/catalog';
+
+const COLLAPSED = 8;
+
+interface Props {
+	title: string;
+	options: FilterValue[];
+	selected: string[];
+	onChange: (selected: string[]) => void;
+}
+
+export default function FilterGroup({ title, options, selected, onChange }: Props) {
+	const [expanded, setExpanded] = useState(false);
+	const shown = expanded
+		? options
+		: options.filter((option, index) => index < COLLAPSED || selected.includes(option.value));
+
+	return (
+		<fieldset className="border-b-2 border-page bg-surface px-4 py-3">
+			<legend className="float-left w-full pb-2">
+				<h2 className="font-extrabold">{title}</h2>
+			</legend>
+			<ul className="clear-both max-h-60 overflow-y-auto">
+				{shown.map(({ value, count }) => (
+					<li key={value}>
+						<label className="flex cursor-pointer items-center gap-3 py-1 text-sm font-semibold">
+							<input
+								type="checkbox"
+								checked={selected.includes(value)}
+								onChange={(event) =>
+									onChange(
+										event.target.checked ? [...selected, value] : selected.filter((item) => item !== value),
+									)
+								}
+								className="m-0.5 size-3 shrink-0 accent-accent"
+							/>
+							<span className="flex-1">{value}</span>
+							<span className="text-fg-secondary">{count}</span>
+						</label>
+					</li>
+				))}
+			</ul>
+			{options.length > COLLAPSED && (
+				<button
+					type="button"
+					aria-expanded={expanded}
+					onClick={() => setExpanded(!expanded)}
+					className="mt-2 cursor-pointer text-sm font-extrabold text-accent"
+				>
+					{expanded ? 'Show less' : 'Show all'}
+					<span className="sr-only"> {title} options</span>
+				</button>
+			)}
+		</fieldset>
+	);
+}
+EOF
+
+cat > src/features/store/FilterSidebar.tsx <<'EOF'
+import { useState } from 'react';
+import { useGetFiltersQuery } from '../../api/api';
+import FilterGroup from './FilterGroup';
+import PriceInput from './PriceInput';
+import { useStoreParams } from './useStoreParams';
+
+const GROUPS = [
+	['country', 'countries', 'Country'],
+	['product_type', 'product_types', 'Product type'],
+	['os', 'operating_systems', 'Operating system'],
+	['platform', 'platforms', 'Platform'],
+	['genre', 'genres', 'Genre'],
+	['region', 'regions', 'Region'],
+] as const;
+
+export default function FilterSidebar() {
+	const [open, setOpen] = useState(false);
+	const { data, isError, refetch } = useGetFiltersQuery();
+	const { params, update, clearFilters, activeFilters } = useStoreParams();
+
+	return (
+		<aside aria-label="Filters">
+			<button
+				type="button"
+				aria-expanded={open}
+				aria-controls="filter-panel"
+				onClick={() => setOpen(!open)}
+				className="cursor-pointer rounded-pill bg-surface-deep px-4 py-2 font-extrabold lg:hidden"
+			>
+				Filters{activeFilters > 0 && ` (${activeFilters})`}
+			</button>
+			<div id="filter-panel" className={`mt-3 lg:mt-0 lg:block ${open ? '' : 'hidden'}`}>
+				<fieldset className="border-b-2 border-page bg-surface px-4 py-3">
+					<legend className="float-left w-full pb-2">
+						<h2 className="font-extrabold">Price range (EUR)</h2>
+					</legend>
+					<div className="clear-both flex gap-2">
+						<PriceInput
+							label="From"
+							cents={params.price_min}
+							placeholderCents={data?.price.min_cents}
+							onCommit={(price_min) => update({ price_min })}
+						/>
+						<PriceInput
+							label="To"
+							cents={params.price_max}
+							placeholderCents={data?.price.max_cents}
+							onCommit={(price_max) => update({ price_max })}
+						/>
+					</div>
+				</fieldset>
+
+				{data &&
+					GROUPS.map(
+						([param, list, title]) =>
+							data[list].length > 0 && (
+								<FilterGroup
+									key={param}
+									title={title}
+									options={data[list]}
+									selected={params[param]}
+									onChange={(selected) => update({ [param]: selected })}
+								/>
+							),
+					)}
+				{!data && !isError && <p className="bg-surface px-4 py-3 text-sm">Loading filters…</p>}
+				{isError && (
+					<div className="bg-surface px-4 py-3 text-sm">
+						<p>Filters could not be loaded.</p>
+						<button type="button" onClick={refetch} className="cursor-pointer font-extrabold text-accent">
+							Reload filters
+						</button>
+					</div>
+				)}
+
+				{activeFilters > 0 && (
+					<button
+						type="button"
+						onClick={clearFilters}
+						className="mt-3 h-7 w-full cursor-pointer border border-fg text-sm font-extrabold hover:bg-fg/10"
+					>
+						Clear all
+					</button>
+				)}
+			</div>
+		</aside>
+	);
+}
+EOF
+
+cat > src/features/store/formatPrice.ts <<'EOF'
+export function formatPrice(cents: number, currency: string) {
+	return new Intl.NumberFormat('en-IE', { style: 'currency', currency }).format(cents / 100);
+}
+EOF
+
+cat > src/features/store/ProductCard.tsx <<'EOF'
+import type { ProductSummary } from '../../api/catalog';
+import { formatPrice } from './formatPrice';
+
+function hue(name: string) {
+	return [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 0);
+}
+
+function initials(name: string) {
+	return (name.match(/\b[\p{L}\p{N}]/gu) ?? []).slice(0, 3).join('').toUpperCase();
+}
+
+export default function ProductCard({ product }: { product: ProductSummary }) {
+	const { name, platform, region, genre, cover_url, price_from_cents, currency, offers_count } = product;
+
+	return (
+		<article className="flex h-full flex-col border border-badge bg-card">
+			<div className="relative aspect-3/4">
+				{cover_url ? (
+					<img src={cover_url} alt="" loading="lazy" className="size-full object-cover" />
+				) : (
+					<div
+						aria-hidden="true"
+						className="flex size-full items-center justify-center text-4xl font-extrabold"
+						style={{ backgroundColor: `hsl(${hue(name)} 45% 30%)` }}
+					>
+						{initials(name)}
+					</div>
+				)}
+				{platform && (
+					<p className="absolute inset-x-0 bottom-0 bg-black/55 py-1 text-center text-xs font-extrabold">
+						{platform}
+					</p>
+				)}
+			</div>
+			<div className="flex flex-1 flex-col items-start gap-1 p-3 text-xs font-extrabold">
+				<h2 className="line-clamp-2" title={name}>
+					{name}
+				</h2>
+				{region && <p className="text-region uppercase">{region}</p>}
+				{genre && <p className="rounded-pill border border-fg-muted px-2 text-fg-secondary">{genre}</p>}
+				<p className="mt-auto pt-1 text-fg-muted">From</p>
+				<p className="text-2xl">{formatPrice(price_from_cents, currency)}</p>
+				<p className="text-fg-secondary">
+					{offers_count} {offers_count === 1 ? 'offer' : 'offers'}
+				</p>
+			</div>
+		</article>
+	);
+}
+EOF
+
+cat > src/features/store/ProductGrid.tsx <<'EOF'
+import type { ProductList } from '../../api/catalog';
+import ProductCard from './ProductCard';
+
+const GRID = 'grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4 lg:grid-cols-4';
+
+interface Props {
+	data: ProductList | undefined;
+	isFetching: boolean;
+	isError: boolean;
+	onRetry: () => void;
+	onClear: () => void;
+}
+
+const buttonClass = 'mt-4 h-7 cursor-pointer bg-accent px-6 text-sm font-extrabold text-on-accent';
+
+export default function ProductGrid({ data, isFetching, isError, onRetry, onClear }: Props) {
+	if (isError && !isFetching) {
+		return (
+			<div role="alert" className="bg-card p-6">
+				<p>Products could not be loaded.</p>
+				<button type="button" onClick={onRetry} className={buttonClass}>
+					Try again
+				</button>
+			</div>
+		);
+	}
+
+	if (data && data.items.length === 0 && data.total === 0 && !isFetching) {
+		return (
+			<div className="bg-card p-6">
+				<p>No products match these filters</p>
+				<button type="button" onClick={onClear} className={buttonClass}>
+					Clear filters
+				</button>
+			</div>
+		);
+	}
+
+	if (!data?.items.length) {
+		return (
+			<div className={GRID} role="status" aria-label="Loading products">
+				{Array.from({ length: 8 }, (_, index) => (
+					<div key={index} className="aspect-1/2 animate-pulse bg-card motion-reduce:animate-none" />
+				))}
+			</div>
+		);
+	}
+
+	return (
+		<ul className={`${GRID} ${isFetching ? 'opacity-60' : ''}`} aria-busy={isFetching}>
+			{data.items.map((product) => (
+				<li key={product.id}>
+					<ProductCard product={product} />
+				</li>
+			))}
+		</ul>
+	);
+}
+EOF
+
+cat > src/features/store/SortSelect.tsx <<'EOF'
+import type { Sort } from '../../api/catalog';
+
+const LABELS: Record<Sort, string> = {
+	popularity: 'Popularity',
+	newest: 'Newest',
+	price_asc: 'Price: low to high',
+	price_desc: 'Price: high to low',
+};
+
+export default function SortSelect({ value, onChange }: { value: Sort; onChange: (sort: Sort) => void }) {
+	return (
+		<label className="flex items-center gap-2 text-sm">
+			Sort by
+			<select
+				value={value}
+				onChange={(event) => onChange(event.target.value as Sort)}
+				className="h-8 cursor-pointer bg-surface-deep px-2 font-extrabold"
+			>
+				{Object.entries(LABELS).map(([sort, label]) => (
+					<option key={sort} value={sort}>
+						{label}
+					</option>
+				))}
+			</select>
+		</label>
+	);
+}
+EOF
+
+cat > src/features/store/Pagination.tsx <<'EOF'
+const WINDOW = 5;
+
+interface Props {
+	page: number;
+	pageCount: number;
+	onChange: (page: number) => void;
+}
+
+const buttonClass =
+	'h-8 min-w-8 cursor-pointer border border-fg px-2 text-sm font-extrabold hover:bg-fg/10 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
+
+export default function Pagination({ page, pageCount, onChange }: Props) {
+	if (pageCount <= 1) return null;
+
+	const first = Math.max(1, Math.min(page - Math.floor(WINDOW / 2), pageCount - WINDOW + 1));
+	const pages = Array.from({ length: Math.min(WINDOW, pageCount) }, (_, index) => first + index);
+
+	return (
+		<nav aria-label="Pagination" className="mt-6 flex flex-wrap justify-center gap-2">
+			<button type="button" className={buttonClass} disabled={page <= 1} onClick={() => onChange(page - 1)}>
+				Previous
+			</button>
+			{pages.map((number) => (
+				<button
+					key={number}
+					type="button"
+					aria-label={`Page ${number}`}
+					aria-current={number === page ? 'page' : undefined}
+					onClick={() => onChange(number)}
+					className={`${buttonClass} aria-[current=page]:border-accent aria-[current=page]:bg-accent aria-[current=page]:text-on-accent`}
+				>
+					{number}
+				</button>
+			))}
+			<button type="button" className={buttonClass} disabled={page >= pageCount} onClick={() => onChange(page + 1)}>
+				Next
+			</button>
+		</nav>
+	);
+}
+EOF
+
+cat > src/pages/StorePage.tsx <<'EOF'
+import { useEffect } from 'react';
+import { useGetProductsQuery } from '../api/api';
+import FilterSidebar from '../features/store/FilterSidebar';
+import Pagination from '../features/store/Pagination';
+import ProductGrid from '../features/store/ProductGrid';
+import SortSelect from '../features/store/SortSelect';
+import { useStoreParams } from '../features/store/useStoreParams';
+
+export default function StorePage() {
+	const { params, update, clearFilters } = useStoreParams();
+	const { data, currentData, isFetching, isError, refetch } = useGetProductsQuery(params);
+	const pageCount = data ? Math.ceil(data.total / data.page_size) : 0;
+
+	// currentData, not data: data may still hold the previous request's result.
+	const lastPage =
+		currentData && currentData.items.length === 0 && currentData.total > 0
+			? Math.ceil(currentData.total / currentData.page_size)
+			: undefined;
+
+	useEffect(() => {
+		if (lastPage !== undefined && lastPage < params.page) update({ page: lastPage }, { replace: true });
+	});
+
+	function changePage(page: number) {
+		update({ page });
+		window.scrollTo(0, 0);
+	}
+
+	return (
+		<>
+			<h1 className="mb-6 text-2xl font-bold lg:text-4xl">Store</h1>
+			<div className="grid items-start gap-4 lg:grid-cols-[13.75rem_1fr]">
+				<FilterSidebar />
+				<div className="min-w-0">
+					<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+						<p aria-live="polite" className="text-sm font-semibold">
+							{data && !isError && `${data.total} ${data.total === 1 ? 'product' : 'products'}`}
+						</p>
+						<SortSelect value={params.sort} onChange={(sort) => update({ sort })} />
+					</div>
+					<ProductGrid
+						data={data}
+						isFetching={isFetching}
+						isError={isError}
+						onRetry={refetch}
+						onClear={clearFilters}
+					/>
+					{!isError && <Pagination page={params.page} pageCount={pageCount} onChange={changePage} />}
+				</div>
+			</div>
+		</>
+	);
+}
+EOF
+
+cat > src/router/routes.tsx <<'EOF'
+import type { RouteObject } from 'react-router';
+import Layout from '../components/layout/Layout';
+import HomePage from '../pages/HomePage';
+import NotFoundPage from '../pages/NotFoundPage';
+import StorePage from '../pages/StorePage';
+
+export const routes: RouteObject[] = [
+	{
+		element: <Layout />,
+		children: [
+			{ path: '/', element: <HomePage /> },
+			{ path: '/store', element: <StorePage /> },
+			{ path: '*', element: <NotFoundPage /> },
+		],
+	},
+];
+EOF
+
+cat > src/components/layout/Header.tsx <<'EOF'
+import { Link, NavLink } from 'react-router';
+import logo from '../../assets/eneba-logo.svg';
+
+export default function Header() {
+	return (
+		<header className="border-b border-line">
+			<div className="mx-auto flex h-(--header-height) max-w-page items-center px-4">
+				<Link to="/">
+					<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
+				</Link>
+			</div>
+			<nav aria-label="Main" className="bg-black/25">
+				<div className="mx-auto flex h-10 max-w-page items-center px-4">
+					<NavLink to="/store" className="py-2 hover:text-accent aria-[current=page]:font-extrabold">
+						Store
+					</NavLink>
+				</div>
+			</nav>
+		</header>
+	);
+}
+EOF
+
+cat > src/pages/HomePage.tsx <<'EOF'
+import { Link } from 'react-router';
+
+export default function HomePage() {
+	return (
+		<>
+			<h1 className="text-2xl font-bold lg:text-4xl">Digital game keys</h1>
+			<p className="mt-2 text-fg-secondary">Compare offers on games, software and gift cards.</p>
+			<Link to="/store" className="mt-6 inline-block bg-accent px-6 py-2 text-sm font-extrabold text-on-accent">
+				Browse the store
+			</Link>
+		</>
+	);
+}
+EOF
+npm run lint; npm run typecheck
+description: Write Store page, filters, grid, sort, pagination
+timeout: 180000
+```
+
+### [2026-12-10T23:35:15.184Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+[This command modified 1 file you've previously read: ..\..\status\frontend.md. Call Read before editing.]
+```
+
+### [2026-12-10T23:35:18.232Z] assistant
+
+Lint and typecheck pass. Now the tests, with a fake API that records every request URL.
+
+### [2026-12-10T23:35:50.015Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/frontend
+
+cat > src/test/render.tsx <<'EOF'
+import { render } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { routes } from '../router/routes';
+import { makeStore } from '../store/store';
+
+export function renderRoute(path = '/') {
+	const router = createMemoryRouter(routes, { initialEntries: [path] });
+	return {
+		router,
+		...render(
+			<Provider store={makeStore()}>
+				<RouterProvider router={router} />
+			</Provider>,
+		),
+	};
+}
+EOF
+
+cat > src/test/mockApi.ts <<'EOF'
+import { vi } from 'vitest';
+import type { FilterOptions, ProductList, ProductSummary } from '../api/catalog';
+
+export function product(overrides: Partial<ProductSummary> = {}): ProductSummary {
+	return {
+		id: 1,
+		slug: 'star-farm',
+		name: 'Star Farm',
+		platform: 'Steam',
+		region: 'Global',
+		genre: 'RPG',
+		cover_url: null,
+		release_date: '2020-01-01',
+		price_from_cents: 599,
+		currency: 'EUR',
+		offers_count: 4,
+		...overrides,
+	};
+}
+
+const values = (...names: string[]) => names.map((value, index) => ({ value, count: index + 1 }));
+
+export const filters: FilterOptions = {
+	platforms: values('Steam', 'Xbox'),
+	regions: values('Europe', 'Global'),
+	genres: values('Racing', 'RPG'),
+	countries: values(...Array.from({ length: 10 }, (_, index) => `Country ${index + 1}`)),
+	product_types: values('Game'),
+	operating_systems: [],
+	price: { min_cents: 199, max_cents: 6999, currency: 'EUR' },
+};
+
+export const page = (items: ProductSummary[], total = items.length): ProductList => ({
+	items,
+	page: 1,
+	page_size: 24,
+	total,
+});
+
+const json = (body: unknown, status = 200) =>
+	new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+// Stubs fetch and returns the product request URLs, in order.
+export function mockApi(products: (url: URL) => ProductList | number = () => page([product()])) {
+	const requests: URL[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const url = new URL(request.url);
+		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
+		requests.push(url);
+		const result = products(url);
+		return typeof result === 'number' ? json({}, result) : json(result);
+	});
+	return requests;
+}
+EOF
+
+cat > src/features/store/useStoreParams.test.tsx <<'EOF'
+import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MemoryRouter, useLocation } from 'react-router';
+import { expect, test } from 'vitest';
+import { useStoreParams } from './useStoreParams';
+
+function renderParams(url: string) {
+	return renderHook(() => ({ ...useStoreParams(), search: useLocation().search }), {
+		wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>,
+	});
+}
+
+test('reads every value from the URL', () => {
+	const { result } = renderParams(
+		'/store?platform=Steam&platform=Xbox&os=Mac&price_min=100&price_max=900&sort=newest&page=3',
+	);
+	expect(result.current.params).toMatchObject({
+		platform: ['Steam', 'Xbox'],
+		os: ['Mac'],
+		genre: [],
+		price_min: 100,
+		price_max: 900,
+		sort: 'newest',
+		page: 3,
+	});
+	expect(result.current.activeFilters).toBe(5);
+});
+
+test.each(['sort=cheap', 'page=abc', 'page=0', 'price_min=-5', 'price_max=1.5', 'genre='])(
+	'falls back to the default for %s',
+	(query) => {
+		const { result } = renderParams(`/store?${query}`);
+		expect(result.current.params).toMatchObject({
+			genre: [],
+			price_min: undefined,
+			price_max: undefined,
+			sort: 'popularity',
+			page: 1,
+		});
+	},
+);
+
+test('reads a reversed price range the other way round', () => {
+	const { result } = renderParams('/store?price_min=900&price_max=100');
+	expect(result.current.params).toMatchObject({ price_min: 100, price_max: 900 });
+});
+
+test('a filter or sort change resets the page and omits defaults', () => {
+	const { result } = renderParams('/store?page=4&sort=newest');
+	act(() => result.current.update({ genre: ['RPG'] }));
+	expect(result.current.search).toBe('?genre=RPG&sort=newest');
+	act(() => result.current.update({ sort: 'popularity' }));
+	expect(result.current.search).toBe('?genre=RPG');
+	act(() => result.current.update({ page: 2 }));
+	expect(result.current.search).toBe('?genre=RPG&page=2');
+	act(() => result.current.clearFilters());
+	expect(result.current.search).toBe('');
+});
+EOF
+
+cat > src/api/api.test.ts <<'EOF'
+import { expect, test } from 'vitest';
+import { parseStoreParams } from '../features/store/useStoreParams';
+import { makeStore } from '../store/store';
+import { mockApi } from '../test/mockApi';
+import { api } from './api';
+
+test.each([
+	['', ''],
+	['sort=popularity&page=1', ''],
+	['platform=Steam&platform=Xbox&genre=RPG', '?platform=Steam&platform=Xbox&genre=RPG'],
+	[
+		'country=United+States&product_type=eGift+Cards&os=Windows&os=Mac&region=Global',
+		'?region=Global&country=United+States&product_type=eGift+Cards&os=Windows&os=Mac',
+	],
+	['price_min=0&price_max=1000&sort=price_asc&page=2', '?price_min=0&price_max=1000&sort=price_asc&page=2'],
+])('getProducts turns "%s" into /api/products%s', async (query, expected) => {
+	const requests = mockApi();
+	await makeStore().dispatch(api.endpoints.getProducts.initiate(parseStoreParams(new URLSearchParams(query))));
+	expect(requests[0].pathname + requests[0].search).toBe(`/api/products${expected}`);
+});
+EOF
+
+cat > src/features/store/FilterSidebar.test.tsx <<'EOF'
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test } from 'vitest';
+import { mockApi } from '../../test/mockApi';
+import { renderRoute } from '../../test/render';
+
+async function renderSidebar(url = '/store') {
+	const requests = mockApi();
+	const view = renderRoute(url);
+	await screen.findByRole('group', { name: 'Platform' });
+	return { ...view, requests, search: () => view.router.state.location.search };
+}
+
+test('checking and unchecking a value updates the URL and the request', async () => {
+	const { search, requests } = await renderSidebar('/store?page=2');
+	const steam = screen.getByRole('checkbox', { name: /Steam/ });
+
+	await userEvent.click(steam);
+	expect(search()).toBe('?platform=Steam');
+	expect(steam).toBeChecked();
+	await waitFor(() => expect(requests.at(-1)?.search).toBe('?platform=Steam'));
+
+	await userEvent.click(steam);
+	expect(search()).toBe('');
+});
+
+test('hides a group with no values', async () => {
+	await renderSidebar();
+	expect(screen.queryByRole('group', { name: 'Operating system' })).not.toBeInTheDocument();
+});
+
+test('a long group collapses to 8 values but keeps checked ones', async () => {
+	await renderSidebar('/store?country=Country+10');
+	const group = screen.getByRole('group', { name: 'Country' });
+	expect(within(group).getAllByRole('checkbox')).toHaveLength(9);
+
+	await userEvent.click(within(group).getByRole('button', { name: /Show all/ }));
+	expect(within(group).getAllByRole('checkbox')).toHaveLength(10);
+
+	await userEvent.click(within(group).getByRole('button', { name: /Show less/ }));
+	expect(within(group).getAllByRole('checkbox')).toHaveLength(9);
+});
+
+test('price inputs apply in cents on Enter or blur, not while typing', async () => {
+	const { search } = await renderSidebar();
+	const from = screen.getByRole('textbox', { name: 'From' });
+
+	await userEvent.type(from, '10,5');
+	expect(search()).toBe('');
+	await userEvent.keyboard('{Enter}');
+	expect(search()).toBe('?price_min=1050');
+	expect(from).toHaveFocus();
+
+	await userEvent.type(screen.getByRole('textbox', { name: 'To' }), '30');
+	await userEvent.tab();
+	expect(search()).toBe('?price_min=1050&price_max=3000');
+});
+
+test('a price that is not a number is undone', async () => {
+	const { search } = await renderSidebar('/store?price_min=500');
+	const from = screen.getByRole('textbox', { name: 'From' });
+	await userEvent.type(from, 'abc{Enter}');
+	expect(from).toHaveValue('5');
+	expect(search()).toBe('?price_min=500');
+});
+
+test('Clear all removes every filter, keeps the sort and empties the inputs', async () => {
+	const { search } = await renderSidebar('/store?genre=RPG&price_max=900&sort=newest');
+	await userEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+	expect(search()).toBe('?sort=newest');
+	expect(screen.getByRole('textbox', { name: 'To' })).toHaveValue('');
+	expect(screen.queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument();
+});
+
+test('the Filters button counts active filters and opens the panel', async () => {
+	await renderSidebar('/store?genre=RPG&genre=Racing&price_max=900');
+	const button = screen.getByRole('button', { name: 'Filters (3)' });
+	const panel = document.getElementById(button.getAttribute('aria-controls')!);
+
+	expect(button).toHaveAttribute('aria-expanded', 'false');
+	expect(panel).toHaveClass('hidden');
+	await userEvent.click(button);
+	expect(button).toHaveAttribute('aria-expanded', 'true');
+	expect(panel).not.toHaveClass('hidden');
+});
+EOF
+
+cat > src/features/store/ProductCard.test.tsx <<'EOF'
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { product } from '../../test/mockApi';
+import ProductCard from './ProductCard';
+
+test('shows the name, badges, price and offer count, with no link', () => {
+	render(<ProductCard product={product()} />);
+	expect(screen.getByRole('heading', { name: 'Star Farm' })).toBeInTheDocument();
+	for (const text of ['Steam', 'Global', 'RPG', '€5.99', '4 offers']) {
+		expect(screen.getByText(text)).toBeInTheDocument();
+	}
+	expect(screen.queryByRole('link')).not.toBeInTheDocument();
+});
+
+test('draws initials when there is no cover, and uses the cover when there is one', () => {
+	const { container, rerender } = render(<ProductCard product={product()} />);
+	expect(screen.getByText('SF')).toBeInTheDocument();
+	expect(container.querySelector('img')).toBeNull();
+
+	rerender(<ProductCard product={product({ cover_url: '/cover.png' })} />);
+	expect(container.querySelector('img')).toHaveAttribute('src', '/cover.png');
+	expect(screen.queryByText('SF')).not.toBeInTheDocument();
+});
+
+test('renders no empty badge', () => {
+	const { container } = render(<ProductCard product={product({ platform: '', genre: '', offers_count: 1 })} />);
+	const empty = [...container.querySelectorAll('p')].filter((element) => !element.textContent);
+	expect(empty).toHaveLength(0);
+	expect(screen.getByText('1 offer')).toBeInTheDocument();
+});
+EOF
+
+cat > src/features/store/ProductGrid.test.tsx <<'EOF'
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { mockApi, page, product } from '../../test/mockApi';
+import { renderRoute } from '../../test/render';
+
+test('shows skeletons while loading', () => {
+	vi.stubGlobal('fetch', () => new Promise(() => {}));
+	renderRoute('/store');
+	expect(screen.getByRole('status', { name: 'Loading products' })).toBeInTheDocument();
+});
+
+test('shows an error and tries again', async () => {
+	let fail = true;
+	mockApi(() => (fail ? 500 : page([product()])));
+	renderRoute('/store');
+
+	expect(await screen.findByRole('alert')).toHaveTextContent('Products could not be loaded');
+	fail = false;
+	await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+	expect(await screen.findByRole('heading', { name: 'Star Farm' })).toBeInTheDocument();
+});
+
+test('shows the empty state and clears the filters', async () => {
+	mockApi((url) => page(url.search ? [] : [product()]));
+	const { router } = renderRoute('/store?genre=RPG');
+
+	expect(await screen.findByText('No products match these filters')).toBeInTheDocument();
+	await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+	expect(router.state.location.search).toBe('');
+	expect(await screen.findByRole('heading', { name: 'Star Farm' })).toBeInTheDocument();
+});
+EOF
+
+cat > src/features/store/Pagination.test.tsx <<'EOF'
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { mockApi, page, product } from '../../test/mockApi';
+import { renderRoute } from '../../test/render';
+
+const scrollTo = vi.fn();
+
+beforeEach(() => {
+	scrollTo.mockClear();
+	vi.stubGlobal('scrollTo', scrollTo);
+});
+
+// 100 products make 5 pages.
+const fivePages = () => mockApi(() => page([product()], 100));
+
+test('changes the page, scrolls to the top and disables the ends', async () => {
+	const requests = fivePages();
+	const { router } = renderRoute('/store');
+
+	expect(await screen.findByText('100 products')).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+	expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page');
+
+	await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+	expect(router.state.location.search).toBe('?page=2');
+	expect(scrollTo).toHaveBeenCalledWith(0, 0);
+	await waitFor(() => expect(requests.at(-1)?.search).toBe('?page=2'));
+
+	await userEvent.click(screen.getByRole('button', { name: 'Page 5' }));
+	expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+});
+
+test('a sort change updates the URL and goes back to page 1', async () => {
+	const requests = fivePages();
+	const { router } = renderRoute('/store?page=3');
+
+	await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'Price: low to high');
+	expect(router.state.location.search).toBe('?sort=price_asc');
+	await waitFor(() => expect(requests.at(-1)?.search).toBe('?sort=price_asc'));
+});
+
+test('a page past the end goes to the last page, replacing the history entry', async () => {
+	mockApi((url) => page(url.searchParams.get('page') === '9' ? [] : [product()], 50));
+	const { router } = renderRoute('/store?page=9');
+
+	await waitFor(() => expect(router.state.location.search).toBe('?page=3'));
+	expect(router.state.historyAction).toBe('REPLACE');
+	expect(await screen.findByRole('heading', { name: 'Star Farm' })).toBeInTheDocument();
+});
+EOF
+
+sed -i "s|^test('an unknown path|test('the header and the home page link to the store', () => {\n\trenderRoute();\n\texpect(screen.getByRole('link', { name: 'Store' })).toHaveAttribute('href', '/store');\n\texpect(screen.getByRole('link', { name: 'Browse the store' })).toHaveAttribute('href', '/store');\n});\n\n&|" src/components/layout/Layout.test.tsx
+npm test 2>&1 | tail -80
+description: Write tests and run them
+timeout: 240000
+```
+
+### [2026-12-10T23:36:33.570Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 test
+> vitest run
+
+
+ RUN  v5.1.2 C:/Users/user/Desktop/eneba/app/frontend
+
+
+ Test Files  9 passed (9)
+      Tests  39 passed (39)
+   Start at  01:36:02
+   Duration  31.39s (environment 79%, setup 16%, import 3%, tests 1%, transform 1%)
+```
+
+### [2026-12-10T23:36:37.306Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && echo "local: $(grep -cE '^DATABASE_URL=.*@(localhost|127\.0\.0\.1)[:/]' .env)"; curl -s -m 3 -w " [%{http_code}]\n" "http://localhost:8080/api/products?page_size=1" || true
+description: Check database is local and server state
+```
+
+### [2026-12-10T23:36:40.334Z] tool
+
+**tool_result**
+
+```
+local: 1
+ [000]
+```
+
+### [2026-12-10T23:36:42.435Z] assistant
+
+The database is local, so I'll start the backend and see whether it has data.
+
+### [2026-12-10T23:36:43.507Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && go build -o "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/server.exe" ./cmd/server && "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/server.exe"
+description: Build and run the Go server
+run_in_background: true
+```
+
+### [2026-12-10T23:36:44.222Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && npm run dev -- --port 5173 --strictPort
+description: Start Vite dev server
+run_in_background: true
+```
+
+### [2026-12-10T23:36:45.557Z] assistant
+
+**tool_use: Bash**
+
+```
+command: curl -s -m 5 --retry 15 --retry-connrefused --retry-delay 2 "http://localhost:8080/api/products?page_size=2"; echo; curl -s -m 5 http://localhost:8080/api/filters | head -c 900; echo; curl -s -m 5 --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null -w "vite %{http_code}\n" http://localhost:5173/store
+description: Probe the running API and dev server
+timeout: 120000
+```
+
+### [2026-12-10T23:36:46.640Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: bbl49csrb. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\f352c3d7-25da-450c-b3d6-75906ccee8c4\tasks\bbl49csrb.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+Session cwd remains C:\Users\user\Desktop\eneba; directory changes made by the backgrounded command do not apply to subsequent commands.
+```
+
+### [2026-12-10T23:36:47.159Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: bh7bfj6it. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\f352c3d7-25da-450c-b3d6-75906ccee8c4\tasks\bh7bfj6it.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+Session cwd remains C:\Users\user\Desktop\eneba; directory changes made by the backgrounded command do not apply to subsequent commands.
+```
+
+### [2026-12-10T23:36:50.101Z] tool
+
+**tool_result**
+
+```
+{"items":[{"id":338,"slug":"cities-skylines-steam","name":"Cities: Skylines","platform":"Steam","region":"Global","genre":"Simulation","cover_url":null,"release_date":"2015-03-10","price_from_cents":4939,"currency":"EUR","offers_count":5},{"id":339,"slug":"euro-truck-simulator-2-steam","name":"Euro Truck Simulator 2","platform":"Steam","region":"Europe","genre":"Simulation","cover_url":null,"release_date":"2012-10-18","price_from_cents":2905,"currency":"EUR","offers_count":4}],"page":1,"page_size":2,"total":174}
+
+{"platforms":[{"value":"EA App","count":21},{"value":"Epic Games","count":15},{"value":"Nintendo","count":21},{"value":"PlayStation","count":27},{"value":"Steam","count":49},{"value":"Xbox","count":28}],"regions":[{"value":"Europe","count":61},{"value":"Global","count":49},{"value":"United States","count":64}],"genres":[{"value":"Action","count":26},{"value":"Adventure","count":19},{"value":"Indie","count":11},{"value":"Puzzle","count":9},{"value":"Racing","count":10},{"value":"RPG","count":27},{"value":"Shooter","count":18},{"value":"Simulation","count":8},{"value":"Sports","count":8},{"value":"Strategy","count":13}],"countries":[{"value":"Australia","count":49},{"value":"Austria","count":110},{"value":"Belgium","count":110},{"value":"Brazil","count":49},{"value":"Bulgaria","count":110},{"value":"Canada","count":49},{"value":"Croatia","count":110},{"value":"Cyprus","count":110},{"value"
+vite 200
+```
+
+### [2026-12-10T23:36:51.873Z] assistant
+
+The local database is already seeded with 174 products. Now checking the page in the browser at both widths, including filtering, Back, keyboard use and the past-the-end redirect.
+
+### [2026-12-10T23:36:58.687Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > .playwright-cli/store.js <<'EOF'
+async page => {
+	const out = {};
+	const errors = [];
+	page.on('console', message => message.type() === 'error' && errors.push(message.text()));
+	page.on('pageerror', error => errors.push(error.message));
+	const count = () => page.locator('[aria-live]').innerText();
+	const settle = async () => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(300); };
+	const url = () => page.url().replace('http://localhost:5173', '');
+	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('http://localhost:5173/store');
+	await settle();
+	out.start = await count();
+	await page.screenshot({ path: '.playwright-cli/store-desktop.png' });
+	await page.getByRole('checkbox', { name: /^Steam/ }).check();
+	await page.getByRole('checkbox', { name: /^RPG/ }).check();
+	await settle();
+	out.filtered = [url(), await count()];
+	await page.goBack();
+	await settle();
+	out.back = [url(), await count()];
+	await page.getByRole('textbox', { name: 'To' }).fill('20');
+	await page.keyboard.press('Enter');
+	await page.getByRole('combobox').selectOption('price_desc');
+	await settle();
+	out.priced = [url(), await count(), (await page.locator('article p.text-2xl').allInnerTexts()).slice(0, 4)];
+	await page.getByRole('button', { name: 'Clear all' }).click();
+	await page.getByRole('button', { name: 'Show all Country options' }).click();
+	await page.screenshot({ path: '.playwright-cli/store-desktop-expanded.png', fullPage: true });
+	await page.goto('http://localhost:5173/store?page=99');
+	await settle();
+	out.pastEnd = [url(), await page.locator('article').count()];
+	await page.goto('http://localhost:5173/store?product_type=eGift+Cards');
+	await settle();
+	out.giftCards = [await count(), (await page.locator('article').first().innerText()).replace(/\n/g, ' | ')];
+	await page.goto('http://localhost:5173/store?genre=Nope');
+	await settle();
+	out.unknown = await page.locator('.bg-card').first().innerText();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('http://localhost:5173/store');
+	await settle();
+	await page.screenshot({ path: '.playwright-cli/store-mobile.png' });
+	out.overflowMobile = await overflow();
+	await page.getByRole('button', { name: /^Filters/ }).focus();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Tab');
+	out.focusAfterOpen = await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80));
+	await page.screenshot({ path: '.playwright-cli/store-mobile-filters.png' });
+	out.overflowOpen = await overflow();
+	await page.setViewportSize({ width: 1024, height: 800 });
+	out.overflow1024 = await overflow();
+	out.errors = errors;
+	return out;
+}
+EOF
+playwright-cli -s=app open http://localhost:5173/ >/dev/null && playwright-cli -s=app --raw run-code --filename=.playwright-cli/store.js; playwright-cli -s=app close
+description: Drive the Store page against the real API
+timeout: 180000
+```
+
+### [2026-12-10T23:37:10.857Z] tool
+
+**tool_result**
+
+```
+### Error
+locator.check: Clicking the checkbox did not change its state
+Call log:
+[2m  - waiting for getByRole('checkbox', { name: /^Steam/ })[22m
+[2m    - locator resolved to <input type="checkbox" class="m-0.5 size-3 shrink-0 accent-accent"/>[22m
+[2m  - attempting click action[22m
+[2m    - waiting for element to be visible, enabled and stable[22m
+[2m    - element is visible, enabled and stable[22m
+[2m    - scrolling into view if needed[22m
+[2m    - done scrolling[22m
+[2m    - performing click action[22m
+[2m    - click action done[22m
+[2m    - waiting for scheduled navigations to finish[22m
+[2m    - navigations have finished[22m
+
+Browser 'app' closed
+```
+
+### [2026-12-10T23:37:17.988Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && sed -i "s|import { createBrowserRouter, RouterProvider } from 'react-router';|import { createBrowserRouter } from 'react-router';\nimport { RouterProvider } from 'react-router/dom';|" src/App.tsx && sed -i "s|\t\tsetSearch(toSearchParams({ ...params, page: 1, ...patch }), options);|\t\t// flushSync, or a clicked checkbox shows its old state until the router's transition ends.\n\t\tsetSearch(toSearchParams({ ...params, page: 1, ...patch }), { flushSync: true, ...options });|" src/features/store/useStoreParams.ts && cd ../.. && playwright-cli -s=app open http://localhost:5173/ >/dev/null && playwright-cli -s=app --raw run-code --filename=.playwright-cli/store.js; playwright-cli -s=app close
+description: Fix delayed checkbox state and rerun checks
+timeout: 180000
+```
+
+### [2026-12-10T23:37:31.704Z] tool
+
+**tool_result**
+
+```
+{"start":"174 products","filtered":["/store?platform=Steam&genre=RPG","10 products"],"back":["/store?platform=Steam","49 products"],"priced":["/store?platform=Steam&price_max=2000&sort=price_desc","14 products",["€19.81","€15.51","€15.46","€13.25"]],"pastEnd":["/store?page=8",6],"giftCards":["4 products","SGC | Spotify Gift Card |  | EUROPE |  | From |  | €28.34 |  | 5 offers"],"unknown":"No products match these filters\n\nClear filters","overflowMobile":0,"focusAfterOpen":"<input inputmode=\"decimal\" placeholder=\"3.84\" class=\"mt-1 h-8 w-full bg-black/20","overflowOpen":0,"overflow1024":0,"errors":["flushSync was called from inside a lifecycle method. React cannot flush when React is already rendering. Consider moving this call to a scheduler task or micro task."]}
+Browser 'app' closed
+```
+
+### [2026-12-10T23:37:34.978Z] assistant
+
+Everything behaves. The one console warning comes from the redirect, which runs inside an effect where a synchronous update isn't allowed, so I'll turn it off there.
+
+### [2026-12-10T23:37:36.359Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && sed -i 's|update({ page: lastPage }, { replace: true });|update({ page: lastPage }, { replace: true, flushSync: false });|' src/pages/StorePage.tsx && cd ../.. && playwright-cli -s=app open http://localhost:5173/ >/dev/null && playwright-cli -s=app --raw run-code --filename=.playwright-cli/store.js; playwright-cli -s=app close
+description: Fix redirect warning and rerun browser checks
+timeout: 180000
+```
+
+### [2026-12-10T23:37:36.723Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\store-desktop.png
+```
+
+### [2026-12-10T23:37:37.149Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\store-mobile.png
+```
+
+### [2026-12-10T23:37:37.475Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\store-mobile-filters.png
+```
+
+### [2026-12-10T23:37:37.819Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\store-desktop-expanded.png
+```
+
+### [2026-12-10T23:37:47.867Z] tool
+
+**tool_result**
+
+```
+{"start":"174 products","filtered":["/store?platform=Steam&genre=RPG","10 products"],"back":["/store?platform=Steam","49 products"],"priced":["/store?platform=Steam&price_max=2000&sort=price_desc","14 products",["€19.81","€15.51","€15.46","€13.25"]],"pastEnd":["/store?page=8",6],"giftCards":["4 products","SGC | Spotify Gift Card |  | EUROPE |  | From |  | €28.34 |  | 5 offers"],"unknown":"No products match these filters\n\nClear filters","overflowMobile":0,"focusAfterOpen":"<input inputmode=\"decimal\" placeholder=\"3.84\" class=\"mt-1 h-8 w-full bg-black/20","overflowOpen":0,"overflow1024":0,"errors":[]}
+Browser 'app' closed
+```
+
+### [2026-12-10T23:37:47.913Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-10T23:37:47.918Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-10T23:37:47.920Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-10T23:37:47.969Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-10T23:38:00.431Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/frontend && cat > "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/fix.cjs" <<'EOF'
+const fs = require('fs');
+const edit = (file, from, to) => {
+	const text = fs.readFileSync(file, 'utf8');
+	if (!text.includes(from)) throw new Error('not found in ' + file);
+	fs.writeFileSync(file, text.replace(from, () => to));
+};
+edit('src/features/store/ProductCard.tsx',
+	"function initials(name: string) {\n\treturn (name.match(/\\b[\\p{L}\\p{N}]/gu) ?? []).slice(0, 3).join('').toUpperCase();\n}",
+	"function initials(name: string) {\n\tconst firsts = name.split(/[\\s:-]+/).map((word) => word.match(/[\\p{L}\\p{N}]/u)?.[0] ?? '');\n\treturn firsts.join('').slice(0, 3).toUpperCase();\n}");
+edit('src/features/store/ProductCard.test.tsx',
+	"test('renders no empty badge'",
+	"test('takes one initial per word, also with accents and apostrophes', () => {\n\trender(<ProductCard product={product({ name: \"Pokémon: Assassin's Arceus\" })} />);\n\texpect(screen.getByText('PAA')).toBeInTheDocument();\n});\n\ntest('renders no empty badge'");
+EOF
+node "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/fix.cjs" && npm run lint && npm run typecheck && npm test 2>&1 | tail -8 && npm run build 2>&1 | tail -6
+description: Fix cover initials and run all checks
+timeout: 240000
+```
+
+### [2026-12-10T23:38:00.648Z] assistant
+
+**tool_use: TaskStop**
+
+```
+task_id: bh7bfj6it
+```
+
+### [2026-12-10T23:38:00.848Z] assistant
+
+**tool_use: TaskStop**
+
+```
+task_id: bbl49csrb
+```
+
+### [2026-12-10T23:40:33.304Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 8 passed (9)
+      Tests  1 failed | 39 passed (40)
+   Start at  01:39:33
+   Duration  54.96s (environment 81%, setup 15%, import 3%, tests 1%, transform 1%)
+
+dist/assets/metropolis-latin-700-normal-DkmpsX1S.woff    29.91 kB
+dist/assets/not-found-background-CiBnuzxL.png            35.85 kB
+dist/assets/index-7jdL-h3A.css                           18.52 kB │ gzip:   4.84 kB
+dist/assets/index-Dhos93aM.js                           413.92 kB │ gzip: 131.97 kB
+
+[32m✓ built in 1.83s[39m
+```
+
+### [2026-12-10T23:40:33.325Z] tool
+
+**tool_result**
+
+```
+{"message":"Successfully stopped task: bh7bfj6it (cd /c/Users/user/Desktop/eneba/app/frontend && npm run dev -- --port 5173 --strictPort)","task_id":"bh7bfj6it","task_type":"local_bash","command":"cd /c/Users/user/Desktop/eneba/app/frontend && npm run dev -- --port 5173 --strictPort"}
+```
+
+### [2026-12-10T23:40:33.333Z] tool
+
+**tool_result**
+
+```
+{"message":"Successfully stopped task: bbl49csrb (cd /c/Users/user/Desktop/eneba/app/backend && go build -o \"C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/server.exe\" ./cmd/server && \"C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/server.exe\")","task_id":"bbl49csrb","task_type":"local_bash","command":"cd /c/Users/user/Desktop/eneba/app/backend && go build -o \"C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/server.exe\" ./cmd/server && \"C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/server.exe\""}
+```
+
+### [2026-12-10T23:40:36.065Z] assistant
+
+**tool_use: Bash**
+
+```
+command: npx vitest run 2>&1 | head -60; npx vitest run 2>&1 | tail -8
+description: Find the failing test and check stability
+timeout: 400000
+```
+
+### [2026-12-10T23:40:53.319Z] tool
+
+**tool_result**
+
+```
+RUN  v5.1.2 C:/Users/user/Desktop/eneba/app/frontend
+
+stderr | src/App.test.tsx > renders the app
+Error handled by React Router default ErrorBoundary: TypeError: Cannot destructure property 'basename' of 'React.useContext(...)' as it is null.
+    at LinkWithRef (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-router\dist\development\chunk-6VUODQWR.js:401:11)
+    at Object.react_stack_bottom_frame (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:28571:20)
+    at renderWithHooks (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:8030:22)
+    at updateForwardRef (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:10123:19)
+    at beginWork (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:12536:18)
+    at runWithFiberInDEV (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:1048:13)
+    at performUnitOfWork (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:19176:22)
+    at workLoopSync (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:19004:41)
+    at renderRootSync (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:18985:11)
+    at performWorkOnRoot (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:18015:11)
+Error handled by React Router default ErrorBoundary: TypeError: Cannot destructure property 'basename' of 'React.useContext(...)' as it is null.
+    at LinkWithRef (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-router\dist\development\chunk-6VUODQWR.js:401:11)
+    at Object.react_stack_bottom_frame (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:28571:20)
+    at renderWithHooks (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:8030:22)
+    at updateForwardRef (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:10123:19)
+    at beginWork (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:12536:18)
+    at runWithFiberInDEV (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:1048:13)
+    at performUnitOfWork (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:19176:22)
+    at workLoopSync (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:19004:41)
+    at renderRootSync (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:18985:11)
+    at performWorkOnRoot (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:18094:35)
+TypeError: Cannot destructure property 'basename' of 'React.useContext(...)' as it is null.
+    at LinkWithRef (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-router\dist\development\chunk-6VUODQWR.js:401:11)
+    at Object.react_stack_bottom_frame (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:28571:20)
+    at renderWithHooks (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:8030:22)
+    at updateForwardRef (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:10123:19)
+    at beginWork (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:12536:18)
+    at runWithFiberInDEV (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:1048:13)
+    at performUnitOfWork (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:19176:22)
+    at workLoopSync (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:19004:41)
+    at renderRootSync (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:18985:11)
+    at performWorkOnRoot (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:18094:35) {
+  [stack]: [Getter/Setter],
+  [message]: "Cannot destructure property 'basename' of 'React.useContext(...)' as it is null."
+}
+
+The above error occurred in the <Link> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, RenderErrorBoundary.
+
+React Router caught the following error during render TypeError: Cannot destructure property 'basename' of 'React.useContext(...)' as it is null.
+    at LinkWithRef (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-router\dist\development\chunk-6VUODQWR.js:401:11)
+    at Object.react_stack_bottom_frame (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:28571:20)
+    at renderWithHooks (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:8030:22)
+    at updateForwardRef (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:10123:19)
+    at beginWork (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:12536:18)
+    at runWithFiberInDEV (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:1048:13)
+    at performUnitOfWork (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:19176:22)
+    at workLoopSync (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:19004:41)
+    at renderRootSync (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:18985:11)
+    at performWorkOnRoot (C:\Users\user\Desktop\eneba\app\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:18094:35)
+
+ ❯ src/App.test.tsx (1 test | 1 failed) 174ms
+   × renders the app 173ms
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 8 passed (9)
+      Tests  1 failed | 39 passed (40)
+   Start at  01:40:48
+   Duration  4.28s (environment 69%, tests 15%, setup 11%, import 4%, transform 1%)
+```
+
+### [2026-12-10T23:41:00.920Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -i "s|\t\tsetupFiles: './src/test/setup.ts',|\t\tsetupFiles: './src/test/setup.ts',\n\t\t// Otherwise \`react-router/dom\` loads a second copy of the router context.\n\t\tserver: { deps: { inline: ['react-router'] } },|" vite.config.ts && npm run lint && npm run typecheck && npm test 2>&1 | tail -8 && npm run build 2>&1 | tail -3
+description: Inline the router in tests and rerun checks
+timeout: 300000
+```
+
+### [2026-12-10T23:41:01.634Z] assistant
+
+**tool_use: Bash**
+
+```
+command: npx vite preview --port 4173 --strictPort
+description: Serve the production build
+run_in_background: true
+```
+
+### [2026-12-10T23:41:02.981Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && curl -s -o /dev/null --retry 15 --retry-connrefused --retry-delay 1 http://localhost:4173/; playwright-cli -s=app open http://localhost:4173/ >/dev/null && sleep 2; playwright-cli -s=app --raw eval "JSON.stringify({h1: document.querySelector('h1')?.textContent, nav: document.querySelector('nav')?.textContent})"; playwright-cli -s=app close
+description: Check the production build renders
+timeout: 90000
+```
+
+### [2026-12-10T23:41:15.826Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 8 passed (9)
+      Tests  1 failed | 39 passed (40)
+   Start at  01:41:09
+   Duration  4.70s (environment 61%, tests 13%, import 10%, setup 9%, transform 6%)
+
+dist/assets/index-CXVlvZPA.js                           413.92 kB │ gzip: 131.97 kB
+
+[32m✓ built in 275ms[39m
+```
+
+### [2026-12-10T23:41:16.330Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: bu8cp0pzc. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\f352c3d7-25da-450c-b3d6-75906ccee8c4\tasks\bu8cp0pzc.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+```
+
+### [2026-12-10T23:41:23.260Z] tool
+
+**tool_result**
+
+```
+"{\"h1\":\"Digital game keys\",\"nav\":\"Store\"}"
+Browser 'app' closed
+```
+
+### [2026-12-10T23:41:25.783Z] assistant
+
+The production build renders correctly, so only the test setup is affected. Inlining wasn't enough, so I'll look at how the package maps its entry points.
+
+### [2026-12-10T23:41:26.055Z] assistant
+
+**tool_use: TaskStop**
+
+```
+task_id: bu8cp0pzc
+```
+
+### [2026-12-10T23:41:26.067Z] tool
+
+**tool_result**
+
+```
+{"message":"Successfully stopped task: bu8cp0pzc (npx vite preview --port 4173 --strictPort)","task_id":"bu8cp0pzc","task_type":"local_bash","command":"npx vite preview --port 4173 --strictPort"}
+```
+
+### [2026-12-10T23:41:26.966Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && node -e "const p=require('./node_modules/react-router/package.json');console.log(p.version, JSON.stringify({'.':p.exports['.'],dom:p.exports['./dom']},null,1))"; ls node_modules/react-router/dist/development | head -30
+description: Inspect react-router entry points
+```
+
+### [2026-12-10T23:41:27.717Z] tool
+
+**tool_result**
+
+```
+7.18.7 {
+ ".": {
+  "react-server": {
+   "module": "./dist/development/index-react-server.mjs",
+   "default": "./dist/development/index-react-server.js"
+  },
+  "node": {
+   "types": "./dist/development/index.d.ts",
+   "module": "./dist/development/index.mjs",
+   "module-sync": "./dist/development/index.mjs",
+   "default": "./dist/development/index.js"
+  },
+  "module": {
+   "types": "./dist/development/index.d.mts",
+   "default": "./dist/development/index.mjs"
+  },
+  "import": {
+   "types": "./dist/development/index.d.mts",
+   "default": "./dist/development/index.mjs"
+  },
+  "default": {
+   "types": "./dist/development/index.d.ts",
+   "default": "./dist/development/index.js"
+  }
+ },
+ "dom": {
+  "node": {
+   "types": "./dist/development/dom-export.d.ts",
+   "module": "./dist/development/dom-export.mjs",
+   "module-sync": "./dist/development/dom-export.mjs",
+   "default": "./dist/development/dom-export.js"
+  },
+  "module": {
+   "types": "./dist/development/dom-export.d.mts",
+   "default": "./dist/development/dom-export.mjs"
+  },
+  "import": {
+   "types": "./dist/development/dom-export.d.mts",
+   "default": "./dist/development/dom-export.mjs"
+  },
+  "default": {
+   "types": "./dist/development/dom-export.d.ts",
+   "default": "./dist/development/dom-export.js"
+  }
+ }
+}
+browser-QWJf_b8Q.d.ts
+browser-yuOIt-hO.d.mts
+chunk-6VUODQWR.js
+chunk-EYW3HBBI.js
+chunk-FLL7MJ4N.js
+chunk-IXMWVLYF.mjs
+chunk-Z7SQORRT.mjs
+context-BbKau8k8.d.mts
+data-BfpvlkTw.d.mts
+data-DNyB6ouY.d.ts
+dom-export.d.mts
+dom-export.d.ts
+dom-export.js
+dom-export.mjs
+index.d.mts
+index.d.ts
+index.js
+index.mjs
+index-react-server.d.mts
+index-react-server.d.ts
+index-react-server.js
+index-react-server.mjs
+index-react-server-client.d.mts
+index-react-server-client.d.ts
+index-react-server-client.js
+index-react-server-client.mjs
+index-react-server-client-DF1LPF_n.d.mts
+index-react-server-client-DxC4rwQS.d.ts
+instrumentation-z0GQ7yJ2.d.ts
+lib
+```
+
+### [2026-12-10T23:41:32.759Z] assistant
+
+There's a simpler fix. `react-router/dom` only hands React's `flushSync` to the normal `RouterProvider`, so I can pass it myself and drop the test-config workaround.
+
+### [2026-12-10T23:41:34.802Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -i "/second copy of the router context/d; /server: { deps: { inline: \['react-router'\] } },/d" vite.config.ts && sed -i "s|import { createBrowserRouter } from 'react-router';|import { flushSync } from 'react-dom';\nimport { createBrowserRouter, RouterProvider } from 'react-router';|; /import { RouterProvider } from 'react-router\/dom';/d; s|<RouterProvider router={router} />|<RouterProvider router={router} flushSync={flushSync} />|" src/App.tsx && cat src/App.tsx && npm run lint && npm run typecheck && npm test 2>&1 | tail -8 && npm run build 2>&1 | tail -3; git -C ../.. diff --stat -- app/frontend/vite.config.ts
+description: Pass flushSync directly and rerun all checks
+timeout: 300000
+```
+
+### [2026-12-10T23:41:35.590Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/server.exe"
+description: Restart the Go server
+run_in_background: true
+```
+
+### [2026-12-10T23:41:36.307Z] assistant
+
+**tool_use: Bash**
+
+```
+command: npm run dev -- --port 5173 --strictPort
+description: Restart Vite dev server
+run_in_background: true
+```
+
+### [2026-12-10T23:41:37.601Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && curl -s -o /dev/null --retry 15 --retry-connrefused --retry-delay 1 http://localhost:8080/healthz; curl -s -o /dev/null --retry 15 --retry-connrefused --retry-delay 1 http://localhost:5173/; playwright-cli -s=app open http://localhost:5173/ >/dev/null && playwright-cli -s=app --raw run-code --filename=.playwright-cli/store.js; playwright-cli -s=app close
+description: Repeat browser checks on the final code
+timeout: 180000
+```
+
+### [2026-12-10T23:41:43.463Z] tool
+
+**tool_result**
+
+```
+import { Provider } from 'react-redux';
+import { flushSync } from 'react-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router';
+import { routes } from './router/routes';
+import { makeStore } from './store/store';
+
+const store = makeStore();
+const router = createBrowserRouter(routes);
+
+export default function App() {
+	return (
+		<Provider store={store}>
+			<RouterProvider router={router} flushSync={flushSync} />
+		</Provider>
+	);
+}
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+src/App.tsx(13,36): error TS2322: Type '<R>(fn: () => R) => R' is not assignable to type '(fn: () => unknown) => undefined'.
+  Type 'unknown' is not assignable to type 'undefined'.
+```
+
+### [2026-12-10T23:41:43.906Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: bnd1q8ga3. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\f352c3d7-25da-450c-b3d6-75906ccee8c4\tasks\bnd1q8ga3.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+Session cwd remains C:\Users\user\Desktop\eneba\app\frontend; directory changes made by the backgrounded command do not apply to subsequent commands.
+```
+
+### [2026-12-10T23:41:44.358Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: bp3xk2xzi. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\f352c3d7-25da-450c-b3d6-75906ccee8c4\tasks\bp3xk2xzi.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+```
+
+### [2026-12-10T23:43:13.918Z] tool
+
+**tool_result**
+
+```
+### Error
+locator.check: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('checkbox', { name: /^Steam/ })[22m
+
+Browser 'app' closed
+```
+
+### [2026-12-10T23:43:18.513Z] assistant
+
+Two type and startup problems to sort out: React's `flushSync` needs a small wrapper to satisfy the type, and both servers failed to restart. I'll check why.
+
+### [2026-12-10T23:43:20.165Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && sed -i 's|flushSync={flushSync}|flushSync={(callback) => void flushSync(callback)}|' src/App.tsx; t="/c/Users/user/AppData/Local/Temp/claude/56cfd8873a8ae91f/f352c3d7-25da-450c-b3d6-75906ccee8c4/tasks"; head -5 $t/bnd1q8ga3.output; head -8 $t/bp3xk2xzi.output; curl -s -m 3 -w " [%{http_code}] 8080\n" http://localhost:8080/healthz; curl -s -m 3 -o /dev/null -w "%{http_code} 5173\n" http://localhost:5173/
+description: Fix the type and read server errors
+```
+
+### [2026-12-10T23:43:23.983Z] tool
+
+**tool_result**
+
+```
+/usr/bin/bash: line 1: C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/server.exe: Permission denied
+
+[exited with code 126]
+
+> eia-app-frontend@0.0.0 dev
+> vite --port 5173 --strictPort
+
+[31merror when starting dev server:
+  Plugin: [35mvite:command-lock[31m
+  Error: Found another Vite dev process for this project at http://localhost:5173/ (PID 31572).
+  Pass --bypass-lock to bypass this check.
+ [000] 8080
+200 5173
+```
+
+### [2026-12-10T23:43:30.026Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='server.exe'" | Where-Object { $_.CommandLine -match 'vite|server\.exe' } | Select-Object ProcessId, ParentProcessId, Name, CreationDate, CommandLine | Format-List; Get-Date; Test-Path "$env:LOCALAPPDATA\Temp\claude\s\521349515027\scratchpad\server.exe"
+description: Identify running dev server processes
+```
+
+### [2026-12-10T23:43:31.735Z] tool
+
+**tool_result**
+
+```
+ProcessId       : 31572
+ParentProcessId : 31552
+Name            : node.exe
+CreationDate    : 12/11/2026 1:36:47 AM
+CommandLine     : "node"   "C:\Users\user\Desktop\eneba\app\frontend\node_modules\.bin\\..\vite\bin\vite.js" --port 
+                  5173 --strictPort
+
+ProcessId       : 33436
+ParentProcessId : 32520
+Name            : node.exe
+CreationDate    : 12/11/2026 1:41:17 AM
+CommandLine     : "node"   "C:\Users\user\Desktop\eneba\app\frontend\node_modules\.bin\\..\vite\bin\vite.js" preview 
+                  --port 4173 --strictPort
+
+
+
+
+Friday, December 11, 2026 1:43:31 AM
+False
+```
+
+### [2026-12-10T23:43:35.409Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: Stop-Process -Id 31572, 33436 -Confirm:$false
+description: Stop my two leftover Vite processes
+```
+
+### [2026-12-10T23:43:35.995Z] assistant
+
+**tool_use: Bash**
+
+```
+command: npm run lint && npm run typecheck && npm test 2>&1 | tail -8 && npm run build 2>&1 | tail -3
+description: Run all checks on final code
+timeout: 300000
+```
+
+### [2026-12-10T23:43:36.629Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && go run ./cmd/server
+description: Run the Go server
+run_in_background: true
+```
+
+### [2026-12-10T23:43:37.300Z] assistant
+
+**tool_use: Bash**
+
+```
+command: npm run dev -- --port 5173 --strictPort
+description: Start Vite dev server
+run_in_background: true
+```
+
+### [2026-12-10T23:43:38.673Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && curl -s --retry 30 --retry-connrefused --retry-delay 2 -w " [%{http_code}]\n" http://localhost:8080/healthz; curl -s -o /dev/null --retry 15 --retry-connrefused --retry-delay 1 http://localhost:5173/; playwright-cli -s=app open http://localhost:5173/ >/dev/null && playwright-cli -s=app --raw run-code --filename=.playwright-cli/store.js; playwright-cli -s=app close
+description: Repeat browser checks on the final code
+timeout: 240000
+```
+
+### [2026-12-10T23:43:41.473Z] tool
+
+**tool_result**
+
+```
+(PowerShell completed with no output)
+```
+
+### [2026-12-10T23:43:54.471Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+ RUN  v5.1.2 C:/Users/user/Desktop/eneba/app/frontend
+
+
+ Test Files  9 passed (9)
+      Tests  40 passed (40)
+   Start at  01:43:48
+   Duration  4.47s (environment 68%, tests 15%, setup 11%, import 4%, transform 2%)
+
+dist/assets/index-CYK6WKk_.js                           413.88 kB │ gzip: 131.96 kB
+
+[32m✓ built in 265ms[39m
+```
+
+### [2026-12-10T23:43:54.983Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: br2kd0i2o. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\f352c3d7-25da-450c-b3d6-75906ccee8c4\tasks\br2kd0i2o.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+Session cwd remains C:\Users\user\Desktop\eneba\app\frontend; directory changes made by the backgrounded command do not apply to subsequent commands.
+```
+
+### [2026-12-10T23:43:55.487Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: bhe8yexxs. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\f352c3d7-25da-450c-b3d6-75906ccee8c4\tasks\bhe8yexxs.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+```
+
+### [2026-12-10T23:44:28.131Z] tool
+
+**tool_result**
+
+```
+{"status":"ok","db":"ok"}
+ [200]
+{"start":"174 products","filtered":["/store?platform=Steam&genre=RPG","10 products"],"back":["/store?platform=Steam","49 products"],"priced":["/store?platform=Steam&price_max=2000&sort=price_desc","14 products",["€19.81","€15.51","€15.46","€13.25"]],"pastEnd":["/store?page=8",6],"giftCards":["4 products","SGC | Spotify Gift Card |  | EUROPE |  | From |  | €28.34 |  | 5 offers"],"unknown":"No products match these filters\n\nClear filters","overflowMobile":0,"focusAfterOpen":"<input inputmode=\"decimal\" placeholder=\"3.84\" class=\"mt-1 h-8 w-full bg-black/20","overflowOpen":0,"overflow1024":0,"errors":[]}
+Browser 'app' closed
+```
+
+### [2026-12-10T23:44:30.715Z] assistant
+
+All 40 tests pass and the browser run on the final code shows no errors. Now I'll shut down my servers, check that nothing is left running, then update the status table and log.
+
+### [2026-12-10T23:44:30.944Z] assistant
+
+**tool_use: TaskStop**
+
+```
+task_id: bhe8yexxs
+```
+
+### [2026-12-10T23:44:30.957Z] tool
+
+**tool_result**
+
+```
+{"message":"Successfully stopped task: bhe8yexxs (npm run dev -- --port 5173 --strictPort)","task_id":"bhe8yexxs","task_type":"local_bash","command":"npm run dev -- --port 5173 --strictPort"}
+```
+
+### [2026-12-10T23:44:31.220Z] assistant
+
+**tool_use: TaskStop**
+
+```
+task_id: br2kd0i2o
+```
+
+### [2026-12-10T23:44:31.241Z] tool
+
+**tool_result**
+
+```
+{"message":"Successfully stopped task: br2kd0i2o (cd /c/Users/user/Desktop/eneba/app/backend && go run ./cmd/server)","task_id":"br2kd0i2o","task_type":"local_bash","command":"cd /c/Users/user/Desktop/eneba/app/backend && go run ./cmd/server"}
+```
+
+### [2026-12-10T23:44:32.093Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='server.exe'" | Where-Object { $_.CommandLine -match 'vite|server\.exe' } | Select-Object ProcessId, ParentProcessId, Name, CreationDate, ExecutablePath | Format-List
+description: Look for leftover server processes
+```
+
+### [2026-12-10T23:44:33.400Z] tool
+
+**tool_result**
+
+```
+ProcessId       : 31068
+ParentProcessId : 2676
+Name            : node.exe
+CreationDate    : 12/11/2026 1:43:56 AM
+ExecutablePath  : C:\nvm4w\nodejs\node.exe
+```
+
+### [2026-12-10T23:44:36.033Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: Stop-Process -Id 31068 -Confirm:$false
+description: Stop my last leftover Vite process
+```
+
+### [2026-12-10T23:44:40.524Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba
+node - <<'EOF'
+const fs = require('fs');
+const file = 'status/frontend.md';
+const d = '2026-12-11';
+const rows = {
+	'F1.1': ['`/store` route, header "Store" link (new category strip), home link, `useStoreParams`.', 'lint, typecheck, 40 tests, build pass. A reversed price range in the URL is read the other way round. `App.tsx` passes `flushSync` to the router, or a clicked checkbox shows its old state for a moment.'],
+	'F1.2': ['`getProducts`, `getFilters` and hand-written types in `src/api/catalog.ts`; URL and request share one serializer.', 'Request URLs tested with a mocked `fetch`.'],
+	'F1.3': ['`FilterSidebar` with price inputs, six groups (long ones show 8 then "Show all"), "Clear all", mobile "Filters" panel.', 'Checked at 390, 1024 and 1440 px: no horizontal scroll. Group order follows Eneba (country, type, OS, platform, genre, region).'],
+	'F1.4': ['`ProductCard` (placeholder cover from the name) and `ProductGrid` with loading, error and empty states.', 'Cards are not clickable (D43).'],
+	'F1.5': ['`SortSelect`, `Pagination` (window of 5), product count, past-the-end redirect.', 'Verified against the running backend (174 products): filtering, Back, sort, price, `page=99` goes to page 8.'],
+};
+let text = fs.readFileSync(file, 'utf8');
+for (const [id, [what, notes]] of Object.entries(rows)) {
+	text = text.replace(new RegExp(`^\\| ${id.replace('.', '\\.')} \\| in progress \\|.*$`, 'm'), () => `| ${id} | done | ${what} | ${d} | ${notes} |`);
+}
+fs.writeFileSync(file, text);
+EOF
+grep -c "^| F1\.. | done" status/frontend.md; git status --short
+description: Mark phase 1 tasks done
+```
+
+### [2026-12-10T23:44:45.565Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba
+t="/c/Users/user/.claude/projects/C--Users-user-Desktop-eneba/f352c3d7-25da-450c-b3d6-75906ccee8c4.jsonl"
+copy="/c/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/frontend-phase0.jsonl"
+cp "$t" "$copy" && printf '{"agent_type":"frontend-developer","agent_transcript_path":"%s"}' "$(cygpath -m "$copy")" | powershell -NoProfile -ExecutionPolicy Bypass -File scripts/log-hook.ps1 -Mode SubagentStop; echo "hook exit $?"
+cat >> ai-logs/frontend-developer.md <<'EOF'
+
+### [2026-12-11] assistant, final report (Task "Phase 1 F1.1-F1.5" -> frontend-developer)
+
+**The Store page is built, and F1.1 to F1.5 are done.** Lint, typecheck, 40 tests and the build pass. I also checked it in a browser against your backend and its 174 products, on desktop and mobile.
+
+**What you get at `/store`**
+- **Filters:** price range and six checkbox groups. Long lists show 8 values with "Show all". On mobile they open from a "Filters" button.
+- **Products:** cards with a coloured placeholder cover, badges, lowest price and number of offers, plus loading, error and empty states.
+- **Sort and pages:** four sort orders, page buttons and a product count. A page number past the end goes to the last page.
+- **Shareable links:** filters, sort and page are kept in the address, so Back works.
+- **Header:** a "Store" link in a strip under the logo, like Eneba's menu bar. The home page links to the store too.
+
+**Two choices I made**
+- If the minimum price in the address is higher than the maximum, they are swapped, because the API would reject the request.
+- The filter groups follow Eneba's order, with region last.
+
+**Fixed during the browser check**
+- A ticked checkbox snapped back for a moment before staying ticked. `App.tsx` now tells the router to update immediately.
+- The Pokémon placeholder showed the wrong initials.
+
+I updated `status/frontend.md`, ran no git commands that change anything, and stopped the servers I started.
+
+Not checked: the live site and the Playwright tests, which are the tester's task.
+EOF
+git status --short
+description: Write the frontend log
+```
+
+### [2026-12-10T23:44:47.384Z] tool
+
+**tool_result**
+
+```
+(PowerShell completed with no output)
+```
+
+### [2026-12-10T23:44:48.226Z] tool
+
+**tool_result**
+
+```
+5
+ M app/frontend/src/App.tsx
+ M app/frontend/src/api/api.ts
+ M app/frontend/src/components/layout/Header.tsx
+ M app/frontend/src/components/layout/Layout.test.tsx
+ M app/frontend/src/pages/HomePage.tsx
+ M app/frontend/src/router/routes.tsx
+ M app/frontend/src/test/render.tsx
+ M status/frontend.md
+?? app/frontend/src/api/api.test.ts
+?? app/frontend/src/api/catalog.ts
+?? app/frontend/src/features/
+?? app/frontend/src/pages/StorePage.tsx
+?? app/frontend/src/test/mockApi.ts
+```
+
+### [2026-12-10T23:44:50.214Z] tool
+
+**tool_result**
+
+```
+hook exit 0
+ M ai-logs/frontend-developer.md
+ M ai-logs/raw/frontend-developer.full.md
+ M app/frontend/src/App.tsx
+ M app/frontend/src/api/api.ts
+ M app/frontend/src/components/layout/Header.tsx
+ M app/frontend/src/components/layout/Layout.test.tsx
+ M app/frontend/src/pages/HomePage.tsx
+ M app/frontend/src/router/routes.tsx
+ M app/frontend/src/test/render.tsx
+ M status/frontend.md
+?? app/frontend/src/api/api.test.ts
+?? app/frontend/src/api/catalog.ts
+?? app/frontend/src/features/
+?? app/frontend/src/pages/StorePage.tsx
+?? app/frontend/src/test/mockApi.ts
+```
+
+### [2026-12-10T23:44:55.923Z] assistant
+
+**The Store page is built, and F1.1 to F1.5 are done.** Lint, typecheck, 40 tests and the build pass. I also checked it in a browser against your backend and its 174 products, on desktop and mobile.
+
+**What you get at `/store`**
+- **Filters:** price range and six checkbox groups. Long lists show 8 values with "Show all". On mobile they open from a "Filters" button.
+- **Products:** cards with a coloured placeholder cover, badges, lowest price and number of offers, plus loading, error and empty states.
+- **Sort and pages:** four sort orders, page buttons and a product count. A page number past the end goes to the last page.
+- **Shareable links:** filters, sort and page are kept in the address, so Back works.
+- **Header:** a "Store" link in a strip under the logo, like Eneba's menu bar. The home page links to the store too.
+
+**Two choices I made**
+- If the minimum price in the address is higher than the maximum, they are swapped, because the API would reject the request.
+- The filter groups follow Eneba's order, with region last.
+
+**Fixed during the browser check**
+- A ticked checkbox snapped back for a moment before staying ticked. `App.tsx` now tells the router to update immediately.
+- The Pokémon placeholder showed the wrong initials.
+
+I updated `status/frontend.md`, ran no git commands that change anything, and stopped the servers I started.
+
+Not checked: the live site and the Playwright tests, which are the tester's task.
+
+### [2026-12-11T00:25:29.765Z] user
+
+<pasted_content id="9192">
+official eneba styling, firstly country filter should be
+  as dropdown list, use playwright to find out how styled
+  eneba checkboxes and filter section at all, for each
+  filter add arrow in the right top corner which wll hide
+  this filter or open, eneba also has search inputs for
+  some filters, we will omit it as we do not have filters
+  which have long lists of it
+</pasted_content id="9192">
+
+### [2026-12-11T00:25:44.020Z] assistant
+
+I'll inspect Eneba's filter panel: the checkboxes, group headers and chevrons, the "more" link, the price fields and the country dropdown, both closed and open.
+
+### [2026-12-11T00:25:50.067Z] user
+
+[Request interrupted by user]
+
+### [2026-12-11T00:26:03.331Z] user
+
+Some fixes are needed for the store page, as it does not look like the official Eneba styling now. Firstly, the country filter should be a dropdown list. Use Playwright to find out how Eneba styles its checkboxes and the filter section as a whole. For each filter, add an arrow in the top right corner which will hide or open that filter. Eneba also has search inputs for some filters. We will omit them, as we do not have filters with long lists.
+
+### [2026-12-11T00:26:08.139Z] assistant
+
+I'll start by inspecting Eneba's filter panel: group headers and arrows, checkboxes, the "more" link, price fields and the country dropdown, both closed and open.
+
+### [2026-12-11T00:26:14.242Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > .playwright-cli/side.js <<'EOF'
+async page => await page.evaluate(() => {
+	const props = ['backgroundColor', 'color', 'fontSize', 'fontWeight', 'lineHeight', 'padding', 'margin', 'width', 'height', 'borderTop', 'borderBottom', 'borderRadius', 'boxShadow', 'transform', 'maxHeight', 'overflowY', 'gap'];
+	const base = { backgroundColor: 'rgba(0, 0, 0, 0)', margin: '0px', padding: '0px', borderRadius: '0px', boxShadow: 'none', transform: 'none', maxHeight: 'none', overflowY: 'visible', gap: 'normal' };
+	const style = (el, pseudo) => {
+		const s = getComputedStyle(el, pseudo);
+		return props.filter(p => base[p] !== s[p] && !(p.startsWith('border') && s[p].startsWith('0px'))).map(p => `${p}:${s[p]}`).join('; ');
+	};
+	const out = [];
+	const walk = (el, depth) => {
+		if (depth > 9 || out.length > 90) return;
+		const text = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('');
+		out.push(`${'. '.repeat(depth)}${el.tagName.toLowerCase()}${el.type ? '[' + el.type + ']' : ''} "${text}" | ${style(el)}`);
+		for (const pseudo of ['::before', '::after']) {
+			if (getComputedStyle(el, pseudo).content !== 'none') out.push(`${'. '.repeat(depth)}${pseudo} | ${style(el, pseudo)}`);
+		}
+		if (el.tagName === 'svg') { out.push(`${'. '.repeat(depth + 1)}svg ${el.outerHTML.slice(0, 400)}`); return; }
+		[...el.children].forEach(child => walk(child, depth + 1));
+	};
+	const aside = document.querySelector('aside');
+	out.push('ASIDE ' + style(aside));
+	const groups = [...aside.querySelectorAll('button')].filter(b => b.getBoundingClientRect().height > 40).map(b => b.parentElement);
+	// Country (dropdown) and Type (checkboxes, one of them checked).
+	for (const group of [groups[1], groups[2]]) walk(group, 0);
+	const more = [...aside.querySelectorAll('button')].find(b => /more/.test(b.innerText));
+	if (more) out.push('MORE "' + more.innerText + '" ' + style(more));
+	return out.join('\n');
+})
+EOF
+playwright-cli -s=ef open https://www.eneba.com/store/games >/dev/null && playwright-cli -s=ef resize 1440 900 >/dev/null && sleep 2; playwright-cli -s=ef --raw run-code --filename=.playwright-cli/side.js
+description: Read Eneba filter sidebar styles
+timeout: 120000
+```
+
+### [2026-12-11T00:26:24.860Z] tool
+
+**tool_result**
+
+```
+"ASIDE color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:220px; height:3954.44px\ndiv \"\" | backgroundColor:rgb(88, 37, 204); color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; padding:0px 0px 20px; width:220px; height:109.391px; borderBottom:2px solid rgb(70, 24, 172)\n. button[button] \"\" | backgroundColor:rgb(88, 37, 204); color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; padding:15px 20px 10px; width:220px; height:47.3906px\n. . span \"Country\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; width:157px; height:22.3906px\n. . span \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; margin:0px 0px 0px 10px; width:13px; height:10px; maxHeight:10px\n. . ::before | color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; width:8px; height:2px; borderBottom:2px solid rgb(255, 255, 255); transform:matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)\n. . ::after | color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; width:8px; height:2px; borderBottom:2px solid rgb(255, 255, 255); transform:matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)\n. div \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; padding:0px 20px; width:220px; height:40px; maxHeight:50px\n. . div \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:180px; height:40px\n. . . div \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:180px; height:40px\n. . . . span \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:1px; height:1px; overflowY:hidden\n. . . . span \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:1px; height:1px; overflowY:hidden\n. . . . div \"\" | backgroundColor:rgba(0, 0, 0, 0.2); color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:180px; height:40px; boxShadow:rgb(31, 10, 77) 0px 1px 3px 0px inset\n. . . . . div \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; padding:0px 0px 0px 10px; width:146px; height:40px; overflowY:hidden\n. . . . . . div \"All countries\" | color:rgb(179, 170, 201); fontSize:15px; fontWeight:600; lineHeight:22.5px; margin:0px 2px; width:146px; height:22.5px; transform:matrix(1, 0, 0, 1, 0, -11.25); overflowY:hidden\n. . . . . . div \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; padding:2px 0px; margin:2px; width:132px; height:28px\n. . . . . . ::after | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:4.64062px; height:24px\n. . . . . . . input[text] \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:4.64062px; height:24px; overflowY:clip\n. . . . . div \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:34px; height:40px\n. . . . . . span \"\" | backgroundColor:rgb(204, 204, 204); color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; margin:8px 0px; width:1px; height:auto\n. . . . . . div \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; padding:7px; width:34px; height:34px\n. . . . . . . svg \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:16px; width:20px; height:20px; transform:matrix(1, 0, 0, 1, 0, 0); overflowY:hidden\n. . . . . . . . svg <svg height=\"20\" width=\"20\" viewBox=\"0 0 20 20\" aria-hidden=\"true\" focusable=\"false\" class=\"css-8mmkcg\"><path d=\"M4.516 7.548c0.436-0.446 1.043-0.481 1.576 0l3.908 3.747 3.908-3.747c0.533-0.481 1.141-0.446 1.574 0 0.436 0.445 0.408 1.197 0 1.615-0.406 0.418-4.695 4.502-4.695 4.502-0.217 0.223-0.502 0.335-0.787 0.335s-0.57-0.112-0.789-0.335c0 0-4.287-4.084-4.695-4.502s-0.436-1.17 0-1.615z\"></path><\ndiv \"\" | backgroundColor:rgb(88, 37, 204); color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; padding:0px 0px 20px; width:220px; height:356.562px; borderBottom:2px solid rgb(70, 24, 172)\n. button[button] \"\" | backgroundColor:rgb(88, 37, 204); color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; padding:15px 20px 10px; width:220px; height:47.3906px\n. . span \"Type\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; width:129px; height:22.3906px\n. . span \"1\" | backgroundColor:rgb(250, 211, 24); color:rgb(53, 17, 131); fontSize:12px; fontWeight:800; lineHeight:20px; padding:0px 2px; margin:0px 0px 0px 10px; width:18px; height:18px; borderRadius:25px\n. . span \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; margin:0px 0px 0px 10px; width:13px; height:10px; maxHeight:10px\n. . ::before | color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; width:8px; height:2px; borderBottom:2px solid rgb(255, 255, 255); transform:matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)\n. . ::after | color:rgb(255, 255, 255); fontSize:16px; fontWeight:800; lineHeight:22.4px; width:8px; height:2px; borderBottom:2px solid rgb(255, 255, 255); transform:matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)\n. div \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:400; lineHeight:24px; width:220px; height:287.172px; overflowY:auto\n. . ul \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:600; lineHeight:24px; padding:0px 20px; width:220px; height:287.172px; overflowY:hidden\n. . . li \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:600; lineHeight:24px; width:180px; height:24.7969px\n. . . . label \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; margin:0px 0px 10px; width:180px; height:24.7969px; gap:15px\n. . . . . span \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:20px; height:24.7969px\n. . . . . . input[checkbox] \"\" | color:rgb(0, 0, 0); fontSize:13.3333px; fontWeight:400; lineHeight:normal; width:10px; height:20px\n. . . . . . span \"\" | backgroundColor:rgb(250, 211, 24); color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; margin:0px 15px 0px 0px; width:20px; height:20px; borderTop:2px solid rgb(250, 211, 24); borderBottom:2px solid rgb(250, 211, 24); borderRadius:3px\n. . . . . . ::after | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; width:11px; height:7px; borderBottom:2px solid rgb(53, 17, 131); transform:matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)\n. . . . . span \"Game\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:87px; height:16.7969px\n. . . . . span \"68885\" | color:rgba(255, 255, 255, 0.7); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:43px; height:16.7969px\n. . . li \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:600; lineHeight:24px; width:180px; height:24.7969px\n. . . . label \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; margin:0px 0px 10px; width:180px; height:24.7969px; gap:15px\n. . . . . span \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:20px; height:24.7969px\n. . . . . . input[checkbox] \"\" | color:rgb(0, 0, 0); fontSize:13.3333px; fontWeight:400; lineHeight:normal; width:10px; height:20px\n. . . . . . span \"\" | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; margin:0px 15px 0px 0px; width:20px; height:20px; borderTop:2px solid rgba(255, 255, 255, 0.7); borderBottom:2px solid rgba(255, 255, 255, 0.7); borderRadius:3px\n. . . . . . ::after | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; width:11px; height:7px; borderBottom:2px solid rgba(0, 0, 0, 0); transform:matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)\n. . . . . span \"DLC\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:86.4219px; height:16.7969px\n. . . . . span \"39073\" | color:rgba(255, 255, 255, 0.7); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:43.5781px; height:16.7969px\n. . . li \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:600; lineHeight:24px; width:180px; height:24.7969px\n. . . . label \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; margin:0px 0px 10px; width:180px; height:24.7969px; gap:15px\n. . . . . span \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:20px; height:24.7969px\n. . . . . . input[checkbox] \"\" | color:rgb(0, 0, 0); fontSize:13.3333px; fontWeight:400; lineHeight:normal; width:10px; height:20px\n. . . . . . span \"\" | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; margin:0px 15px 0px 0px; width:20px; height:20px; borderTop:2px solid rgba(255, 255, 255, 0.7); borderBottom:2px solid rgba(255, 255, 255, 0.7); borderRadius:3px\n. . . . . . ::after | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; width:11px; height:7px; borderBottom:2px solid rgba(0, 0, 0, 0); transform:matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)\n. . . . . span \"eGift Cards\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:95.2031px; height:16.7969px\n. . . . . span \"2073\" | color:rgba(255, 255, 255, 0.7); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:34.7969px; height:16.7969px\n. . . li \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:600; lineHeight:24px; width:180px; height:24.7969px\n. . . . label \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; margin:0px 0px 10px; width:180px; height:24.7969px; gap:15px\n. . . . . span \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:20px; height:24.7969px\n. . . . . . input[checkbox] \"\" | color:rgb(0, 0, 0); fontSize:13.3333px; fontWeight:400; lineHeight:normal; width:10px; height:20px\n. . . . . . span \"\" | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; margin:0px 15px 0px 0px; width:20px; height:20px; borderTop:2px solid rgba(255, 255, 255, 0.7); borderBottom:2px solid rgba(255, 255, 255, 0.7); borderRadius:3px\n. . . . . . ::after | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; width:11px; height:7px; borderBottom:2px solid rgba(0, 0, 0, 0); transform:matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)\n. . . . . span \"Game points\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:102.234px; height:16.7969px\n. . . . . span \"1516\" | color:rgba(255, 255, 255, 0.7); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:27.7656px; height:16.7969px\n. . . li \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:600; lineHeight:24px; width:180px; height:24.7969px\n. . . . label \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; margin:0px 0px 10px; width:180px; height:24.7969px; gap:15px\n. . . . . span \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:20px; height:24.7969px\n. . . . . . input[checkbox] \"\" | color:rgb(0, 0, 0); fontSize:13.3333px; fontWeight:400; lineHeight:normal; width:10px; height:20px\n. . . . . . span \"\" | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; margin:0px 15px 0px 0px; width:20px; height:20px; borderTop:2px solid rgba(255, 255, 255, 0.7); borderBottom:2px solid rgba(255, 255, 255, 0.7); borderRadius:3px\n. . . . . . ::after | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; width:11px; height:7px; borderBottom:2px solid rgba(0, 0, 0, 0); transform:matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)\n. . . . . span \"Gaming eCards\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:104.141px; height:16.7969px\n. . . . . span \"658\" | color:rgba(255, 255, 255, 0.7); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:25.8594px; height:16.7969px\n. . . li \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:600; lineHeight:24px; width:180px; height:33.5938px\n. . . . label \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; margin:0px 0px 10px; width:180px; height:33.5938px; gap:15px\n. . . . . span \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:20px; height:24.7969px\n. . . . . . input[checkbox] \"\" | color:rgb(0, 0, 0); fontSize:13.3333px; fontWeight:400; lineHeight:normal; width:10px; height:20px\n. . . . . . span \"\" | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; margin:0px 15px 0px 0px; width:20px; height:20px; borderTop:2px solid rgba(255, 255, 255, 0.7); borderBottom:2px solid rgba(255, 255, 255, 0.7); borderRadius:3px\n. . . . . . ::after | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; width:11px; height:7px; borderBottom:2px solid rgba(0, 0, 0, 0); transform:matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)\n. . . . . span \"E-money Prepaid\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:103.516px; height:33.5938px\n. . . . . span \"646\" | color:rgba(255, 255, 255, 0.7); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:26.4844px; height:16.7969px\n. . . li \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:600; lineHeight:24px; width:180px; height:24.7969px\n. . . . label \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; margin:0px 0px 10px; width:180px; height:24.7969px; gap:15px\n. . . . . span \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:20px; height:24.7969px\n. . . . . . input[checkbox] \"\" | color:rgb(0, 0, 0); fontSize:13.3333px; fontWeight:400; lineHeight:normal; width:10px; height:20px\n. . . . . . span \"\" | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; margin:0px 15px 0px 0px; width:20px; height:20px; borderTop:2px solid rgba(255, 255, 255, 0.7); borderBottom:2px solid rgba(255, 255, 255, 0.7); borderRadius:3px\n. . . . . . ::after | color:rgb(255, 255, 255); fontSize:0px; fontWeight:600; lineHeight:0px; width:11px; height:7px; borderBottom:2px solid rgba(0, 0, 0, 0); transform:matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)\n. . . . . span \"Subscription\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:104.359px; height:16.7969px\n. . . . . span \"265\" | color:rgba(255, 255, 255, 0.7); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:25.6406px; height:16.7969px\n. . . li \"\" | color:rgb(255, 255, 255); fontSize:16px; fontWeight:600; lineHeight:24px; width:180px; height:24.7969px\n. . . . label \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; margin:0px 0px 10px; width:180px; height:24.7969px; gap:15px\n. . . . . span \"\" | color:rgb(255, 255, 255); fontSize:14px; fontWeight:600; lineHeight:16.8px; width:20px; height:24.7969px\nMORE \"22 more\" color:rgb(250, 211, 24); fontSize:14px; fontWeight:800; lineHeight:14px; padding:10px 0px 0px; margin:0px 20px; width:74.9062px; height:24px; maxHeight:24px"
+```
+
+### [2026-12-11T00:26:27.149Z] assistant
+
+That gives exact values for the headers, arrows, badge and checkboxes. Now the open country menu, a collapsed group and the price fields.
+
+### [2026-12-11T00:26:35.189Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > .playwright-cli/side2.js <<'EOF'
+async page => {
+	const style = el => { const s = getComputedStyle(el); return `${el.tagName} "${(el.childElementCount ? '' : el.innerText).slice(0, 25)}" ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)} bg=${s.backgroundColor} fg=${s.color} font=${s.fontSize}/${s.fontWeight} pad=${s.padding} shadow=${s.boxShadow} radius=${s.borderRadius} maxH=${s.maxHeight} margin=${s.margin}`; };
+	await page.getByText('All countries', { exact: true }).click();
+	await page.waitForTimeout(700);
+	await page.screenshot({ path: '.playwright-cli/eneba-country-open.png' });
+	const menu = await page.evaluate(styleText => {
+		const style = eval(styleText);
+		const option = [...document.querySelectorAll('aside div')].find(e => e.childElementCount <= 2 && /^(Albania|Argentina|Afghanistan|Australia|Austria)$/.test(e.innerText.trim()));
+		const chain = [];
+		for (let el = option; el && el.tagName !== 'ASIDE' && chain.length < 5; el = el.parentElement) chain.push(style(el));
+		if (option?.nextElementSibling) chain.push('NEXT ' + style(option.nextElementSibling));
+		return chain;
+	}, style.toString().replace(/^el =>/, '(el) =>'));
+	await page.keyboard.press('ArrowDown');
+	await page.waitForTimeout(200);
+	const focused = await page.evaluate(() => [...document.querySelectorAll('aside div')].filter(e => !e.childElementCount && getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && e.innerText.trim()).slice(0, 3).map(e => `${e.innerText} ${getComputedStyle(e).backgroundColor} ${getComputedStyle(e).color}`));
+	await page.keyboard.press('Escape');
+	await page.locator('aside button', { hasText: 'Price range' }).click();
+	await page.locator('aside button', { hasText: 'Type' }).first().click();
+	await page.waitForTimeout(700);
+	await page.screenshot({ path: '.playwright-cli/eneba-collapsed.png' });
+	const collapsed = await page.evaluate(() => [...document.querySelectorAll('aside button')].filter(b => /Price range|^Type/.test(b.innerText)).map(b => { const s = getComputedStyle(b.parentElement); return `${b.innerText.replace(/\n/g, ' ')} group h=${b.parentElement.getBoundingClientRect().height} pad=${s.padding} expanded=${b.getAttribute('aria-expanded')}`; }));
+	await page.locator('aside button', { hasText: 'Price range' }).click();
+	await page.waitForTimeout(500);
+	const price = await page.evaluate(() => [...document.querySelectorAll('aside input[type=number], aside input:not([type=checkbox])')].slice(0, 2).flatMap(i => { const s = getComputedStyle(i), p = getComputedStyle(i.parentElement); return [`input ${i.type} "${i.placeholder}" ${i.getBoundingClientRect().width}x${i.getBoundingClientRect().height} bg=${s.backgroundColor} shadow=${s.boxShadow} pad=${s.padding}`, `parent bg=${p.backgroundColor} shadow=${p.boxShadow} ${i.parentElement.getBoundingClientRect().width}x${i.parentElement.getBoundingClientRect().height} margin=${p.margin}`]; }));
+	return { menu, focused, collapsed, price };
+}
+EOF
+playwright-cli -s=ef --raw run-code --filename=.playwright-cli/side2.js
+description: Inspect country menu, collapsed groups, price
+timeout: 120000
+```
+
+### [2026-12-11T00:26:40.296Z] tool
+
+**tool_result**
+
+```
+{"menu":["DIV \"Afghanistan\" 180x40 bg=rgb(53, 17, 131) fg=rgb(179, 170, 201) font=12px/600 pad=0px 0px 0px 13px shadow=none radius=0px maxH=none margin=0px","DIV \"\" 180x175 bg=rgb(53, 17, 131) fg=rgb(255, 255, 255) font=16px/400 pad=0px shadow=none radius=0px maxH=175px margin=0px","DIV \"\" 180x175 bg=rgb(255, 255, 255) fg=rgb(255, 255, 255) font=16px/400 pad=0px shadow=rgba(40, 20, 80, 0.33) 0px 2px 18px 0px radius=0px maxH=none margin=0px","DIV \"\" 180x40 bg=rgba(0, 0, 0, 0) fg=rgb(255, 255, 255) font=16px/400 pad=0px shadow=none radius=0px maxH=none margin=0px","DIV \"\" 180x40 bg=rgba(0, 0, 0, 0) fg=rgb(255, 255, 255) font=16px/400 pad=0px shadow=none radius=0px maxH=none margin=0px","NEXT DIV \"Aland Islands\" 180x40 bg=rgb(53, 17, 131) fg=rgb(179, 170, 201) font=12px/600 pad=0px 0px 0px 13px shadow=none radius=0px maxH=none margin=0px"],"focused":["All countries rgb(31, 10, 77) rgb(255, 255, 255)","Afghanistan rgb(31, 10, 77) rgb(255, 255, 255)","Aland Islands rgb(53, 17, 131) rgb(179, 170, 201)"],"collapsed":["Price range (EUR) group h=54.390625 pad=0px expanded=null","Type 1 group h=54.390625 pad=0px expanded=null"],"price":["input radio \"\" 0x0 bg=rgba(0, 0, 0, 0) shadow=none pad=0px","parent bg=rgba(0, 0, 0, 0) shadow=none 0x0 margin=0px","input radio \"\" 0x0 bg=rgba(0, 0, 0, 0) shadow=none pad=0px","parent bg=rgba(0, 0, 0, 0) shadow=none 0x0 margin=0px"]}
+```
+
+### [2026-12-11T00:26:43.027Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\eneba-country-open.png
+```
+
+### [2026-12-11T00:26:43.064Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T00:26:43.344Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\eneba-collapsed.png
+```
+
+### [2026-12-11T00:26:43.399Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T00:27:13.410Z] assistant
+
+**tool_use: Bash**
+
+```
+command: playwright-cli -s=ef close >/dev/null; git status --short; git log --oneline -3; find app/testing -type f -not -path '*/node_modules/*' | head
+description: Close browser and check for e2e tests
+```
+
+### [2026-12-11T00:27:14.828Z] tool
+
+**tool_result**
+
+```
+M ai-logs/00-orchestrator.md
+ M ai-logs/frontend-developer.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M ai-logs/raw/frontend-developer.full.md
+ M app/frontend/src/App.tsx
+ M app/frontend/src/api/api.ts
+ M app/frontend/src/components/layout/Header.tsx
+ M app/frontend/src/components/layout/Layout.test.tsx
+ M app/frontend/src/pages/HomePage.tsx
+ M app/frontend/src/router/routes.tsx
+ M app/frontend/src/test/render.tsx
+ M status/frontend.md
+?? app/frontend/src/api/api.test.ts
+?? app/frontend/src/api/catalog.ts
+?? app/frontend/src/features/
+?? app/frontend/src/pages/StorePage.tsx
+?? app/frontend/src/test/mockApi.ts
+1c0c515 ready backend part for phase 1
+c38e474 Final changes in phase 0
+6842cfa Feature/phase 0 foundation
+```
+
+### [2026-12-11T00:27:37.678Z] assistant
+
+There are no end-to-end tests yet, so I can use Eneba's own group names. Now building the collapsible blocks, Eneba-style checkboxes, the country dropdown and the price fields.
+
+### [2026-12-11T00:28:09.951Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/frontend
+
+cat > src/features/store/Chevron.tsx <<'EOF'
+export default function Chevron({ className = '' }: { className?: string }) {
+	return (
+		<svg aria-hidden="true" viewBox="0 0 13 10" className={`h-2 w-[0.8125rem] shrink-0 ${className}`}>
+			<path d="M2 7 6.5 2.5 11 7" fill="none" stroke="currentColor" strokeWidth="2" />
+		</svg>
+	);
+}
+EOF
+
+cat > src/features/store/FilterBlock.tsx <<'EOF'
+import { useId, useState, type ReactNode } from 'react';
+import Chevron from './Chevron';
+
+interface Props {
+	title: string;
+	selected?: number;
+	children: ReactNode;
+}
+
+export default function FilterBlock({ title, selected = 0, children }: Props) {
+	const [open, setOpen] = useState(true);
+	const contentId = useId();
+
+	return (
+		<fieldset className={`border-b-2 border-page bg-surface ${open ? 'pb-4' : ''}`}>
+			<legend className="float-left w-full">
+				<h2>
+					<button
+						type="button"
+						aria-expanded={open}
+						aria-controls={contentId}
+						onClick={() => setOpen(!open)}
+						className={`flex w-full cursor-pointer items-center gap-2 px-4 pt-3 text-left leading-[1.4] font-extrabold ${open ? 'pb-2' : 'pb-3'}`}
+					>
+						<span className="flex-1">{title}</span>
+						{selected > 0 && (
+							<span className="flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-pill bg-accent px-0.5 text-xs text-surface-deep">
+								{selected}
+								<span className="sr-only"> selected</span>
+							</span>
+						)}
+						<Chevron className={open ? '' : 'rotate-180'} />
+					</button>
+				</h2>
+			</legend>
+			<div id={contentId} hidden={!open} className="clear-both px-4">
+				{children}
+			</div>
+		</fieldset>
+	);
+}
+EOF
+
+cat > src/features/store/FilterGroup.tsx <<'EOF'
+import { useState } from 'react';
+import type { FilterValue } from '../../api/catalog';
+import Chevron from './Chevron';
+import FilterBlock from './FilterBlock';
+
+const COLLAPSED = 8;
+
+interface Props {
+	title: string;
+	options: FilterValue[];
+	selected: string[];
+	onChange: (selected: string[]) => void;
+}
+
+export default function FilterGroup({ title, options, selected, onChange }: Props) {
+	const [expanded, setExpanded] = useState(false);
+	const shown = expanded
+		? options
+		: options.filter((option, index) => index < COLLAPSED || selected.includes(option.value));
+	const more = options.length - shown.length;
+
+	return (
+		<FilterBlock title={title} selected={selected.length}>
+			<ul>
+				{shown.map(({ value, count }) => (
+					<li key={value} className="mb-2">
+						<label className="flex cursor-pointer items-center gap-3 py-0.5 text-sm font-semibold">
+							<span className="relative size-4 shrink-0">
+								<input
+									type="checkbox"
+									checked={selected.includes(value)}
+									onChange={(event) =>
+										onChange(
+											event.target.checked ? [...selected, value] : selected.filter((item) => item !== value),
+										)
+									}
+									className="peer size-4 cursor-pointer appearance-none rounded-sm border-2 border-fg/70 checked:border-accent checked:bg-accent"
+								/>
+								<span
+									aria-hidden="true"
+									className="pointer-events-none absolute top-[0.3125rem] left-[0.28125rem] h-[0.4375rem] w-[0.6875rem] -rotate-45 border-b-2 border-l-2 border-surface-deep opacity-0 peer-checked:opacity-100"
+								/>
+							</span>
+							<span className="flex-1">{value}</span>
+							<span className="text-fg/70">{count}</span>
+						</label>
+					</li>
+				))}
+			</ul>
+			{options.length > COLLAPSED && (expanded || more > 0) && (
+				<button
+					type="button"
+					aria-expanded={expanded}
+					onClick={() => setExpanded(!expanded)}
+					className="flex cursor-pointer items-center gap-1 pt-1 text-sm font-extrabold text-accent"
+				>
+					{expanded ? 'Show less' : `${more} more`}
+					<span className="sr-only"> {title} options</span>
+					<Chevron className={expanded ? '' : 'rotate-180'} />
+				</button>
+			)}
+		</FilterBlock>
+	);
+}
+EOF
+
+cat > src/features/store/CountrySelect.tsx <<'EOF'
+import type { FilterValue } from '../../api/catalog';
+import Chevron from './Chevron';
+import FilterBlock from './FilterBlock';
+
+interface Props {
+	options: FilterValue[];
+	selected: string[];
+	onChange: (selected: string[]) => void;
+}
+
+export default function CountrySelect({ options, selected, onChange }: Props) {
+	// The dropdown picks one country, but a shared link may carry several.
+	const several = selected.length > 1;
+
+	return (
+		<FilterBlock title="Country">
+			<div className="relative">
+				<select
+					aria-label="Country"
+					value={several ? 'several' : (selected[0] ?? '')}
+					onChange={(event) => onChange(event.target.value ? [event.target.value] : [])}
+					className={`peer eneba-select ${selected.length ? 'text-fg' : 'text-fg-muted'}`}
+				>
+					<option value="">All countries</option>
+					{several && (
+						<option value="several" disabled>
+							{selected.length} countries
+						</option>
+					)}
+					{options.map(({ value }) => (
+						<option key={value} value={value}>
+							{value}
+						</option>
+					))}
+				</select>
+				<Chevron className="pointer-events-none absolute top-3 right-3 rotate-180 peer-open:rotate-0" />
+			</div>
+		</FilterBlock>
+	);
+}
+EOF
+
+cat > src/features/store/PriceInput.tsx <<'EOF'
+import { useEffect, useRef } from 'react';
+
+interface Props {
+	label: string;
+	cents: number | undefined;
+	onCommit: (cents: number | undefined) => void;
+}
+
+const toEuros = (cents: number | undefined) => (cents === undefined ? '' : String(cents / 100));
+
+export default function PriceInput({ label, cents, onCommit }: Props) {
+	const ref = useRef<HTMLInputElement>(null);
+
+	// Written through the ref, not remounted, so the field keeps focus after Enter.
+	useEffect(() => {
+		ref.current!.value = toEuros(cents);
+	}, [cents]);
+
+	function commit() {
+		const text = ref.current!.value.trim().replace(',', '.');
+		if (text && !/^\d+(\.\d{0,2})?$/.test(text)) {
+			ref.current!.value = toEuros(cents);
+			return;
+		}
+		const next = text ? Math.round(Number(text) * 100) : undefined;
+		if (next !== cents) onCommit(next);
+	}
+
+	return (
+		<input
+			ref={ref}
+			type="text"
+			inputMode="decimal"
+			aria-label={label}
+			onBlur={commit}
+			onKeyDown={(event) => event.key === 'Enter' && commit()}
+			className="h-8 w-0 flex-1 bg-black/20 pr-1 pl-4 text-base font-semibold shadow-field"
+		/>
+	);
+}
+EOF
+
+cat > src/features/store/FilterSidebar.tsx <<'EOF'
+import { useState } from 'react';
+import { useGetFiltersQuery } from '../../api/api';
+import CountrySelect from './CountrySelect';
+import FilterBlock from './FilterBlock';
+import FilterGroup from './FilterGroup';
+import PriceInput from './PriceInput';
+import { useStoreParams } from './useStoreParams';
+
+const GROUPS = [
+	['product_type', 'product_types', 'Type'],
+	['os', 'operating_systems', 'Operating system'],
+	['platform', 'platforms', 'Platforms'],
+	['genre', 'genres', 'Genres'],
+	['region', 'regions', 'Regions'],
+] as const;
+
+export default function FilterSidebar() {
+	const [open, setOpen] = useState(false);
+	const { data, isError, refetch } = useGetFiltersQuery();
+	const { params, update, clearFilters, activeFilters } = useStoreParams();
+
+	return (
+		<aside aria-label="Filters">
+			<button
+				type="button"
+				aria-expanded={open}
+				aria-controls="filter-panel"
+				onClick={() => setOpen(!open)}
+				className="cursor-pointer rounded-pill bg-surface-deep px-4 py-2 font-extrabold lg:hidden"
+			>
+				Filters{activeFilters > 0 && ` (${activeFilters})`}
+			</button>
+			<div id="filter-panel" className={`mt-3 lg:mt-0 lg:block ${open ? '' : 'hidden'}`}>
+				<FilterBlock title="Price range (EUR)">
+					<div className="flex items-center gap-2">
+						<PriceInput label="From" cents={params.price_min} onCommit={(price_min) => update({ price_min })} />
+						<span aria-hidden="true">-</span>
+						<PriceInput label="To" cents={params.price_max} onCommit={(price_max) => update({ price_max })} />
+					</div>
+				</FilterBlock>
+
+				{data && data.countries.length > 0 && (
+					<CountrySelect
+						options={data.countries}
+						selected={params.country}
+						onChange={(country) => update({ country })}
+					/>
+				)}
+				{data &&
+					GROUPS.map(
+						([param, list, title]) =>
+							data[list].length > 0 && (
+								<FilterGroup
+									key={param}
+									title={title}
+									options={data[list]}
+									selected={params[param]}
+									onChange={(selected) => update({ [param]: selected })}
+								/>
+							),
+					)}
+				{!data && !isError && <p className="bg-surface px-4 py-3 text-sm">Loading filters…</p>}
+				{isError && (
+					<div className="bg-surface px-4 py-3 text-sm">
+						<p>Filters could not be loaded.</p>
+						<button type="button" onClick={refetch} className="cursor-pointer font-extrabold text-accent">
+							Reload filters
+						</button>
+					</div>
+				)}
+
+				{activeFilters > 0 && (
+					<button
+						type="button"
+						onClick={clearFilters}
+						className="mt-3 w-full cursor-pointer text-accent hover:underline"
+					>
+						Clear all
+					</button>
+				)}
+			</div>
+		</aside>
+	);
+}
+EOF
+
+cat >> src/index.css <<'EOF'
+
+@layer components {
+	/* Browsers without `base-select` keep `none`: same closed box, native list. */
+	.eneba-select {
+		appearance: none;
+		appearance: base-select;
+		width: 100%;
+		min-height: 2.5rem;
+		padding: 0 2.5rem 0 0.75rem;
+		border: 0;
+		background-color: rgb(0 0 0 / 0.2);
+		box-shadow: var(--shadow-field);
+		font-size: 0.9375rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.eneba-select::picker-icon {
+		display: none;
+	}
+
+	.eneba-select::picker(select) {
+		appearance: base-select;
+		width: anchor-size(width);
+		max-height: 10.9375rem;
+		padding: 0;
+		border: 0;
+		background-color: var(--color-surface-deep);
+		box-shadow: 0 2px 18px 0 rgb(40 20 80 / 0.33);
+	}
+
+	.eneba-select option {
+		min-height: 2.5rem;
+		padding-left: 0.8125rem;
+		background-color: var(--color-surface-deep);
+		color: var(--color-fg-muted);
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+
+	.eneba-select option::checkmark {
+		display: none;
+	}
+
+	.eneba-select option:checked,
+	.eneba-select option:hover,
+	.eneba-select option:focus {
+		background-color: var(--color-card);
+		color: var(--color-fg);
+	}
+}
+EOF
+
+cat > "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/tests.cjs" <<'EOF'
+const fs = require('fs');
+const edit = (file, from, to) => {
+	const text = fs.readFileSync(file, 'utf8');
+	if (!text.includes(from)) throw new Error(`not found in ${file}: ${from}`);
+	fs.writeFileSync(file, text.replace(from, () => to));
+};
+const mock = 'src/test/mockApi.ts';
+edit(mock, "genres: values('Racing', 'RPG'),", "genres: values('Racing', 'RPG', ...Array.from({ length: 8 }, (_, index) => `Genre ${index + 3}`)),");
+edit(mock, "countries: values(...Array.from({ length: 10 }, (_, index) => `Country ${index + 1}`)),", "countries: values('Austria', 'Brazil', 'Canada'),");
+
+const file = 'src/features/store/FilterSidebar.test.tsx';
+edit(file, "name: 'Platform' });\n\treturn", "name: 'Platforms' });\n\treturn");
+const start = "test('a long group collapses";
+const end = "test('price inputs apply";
+const text = fs.readFileSync(file, 'utf8');
+fs.writeFileSync(file, text.slice(0, text.indexOf(start)) + `test('a long group shows 8 values, keeps checked ones and opens the rest', async () => {
+	await renderSidebar('/store?genre=Genre+10');
+	const group = screen.getByRole('group', { name: /Genres/ });
+	expect(within(group).getAllByRole('checkbox')).toHaveLength(9);
+
+	await userEvent.click(within(group).getByRole('button', { name: /1 more/ }));
+	expect(within(group).getAllByRole('checkbox')).toHaveLength(10);
+
+	await userEvent.click(within(group).getByRole('button', { name: /Show less/ }));
+	expect(within(group).getAllByRole('checkbox')).toHaveLength(9);
+});
+
+test.each([/Price range/, /Country/, /Platforms/])('the arrow hides and opens the %s filter', async (name) => {
+	await renderSidebar();
+	const arrow = screen.getByRole('button', { name });
+	const content = document.getElementById(arrow.getAttribute('aria-controls')!);
+	expect(content).toBeVisible();
+
+	await userEvent.click(arrow);
+	expect(arrow).toHaveAttribute('aria-expanded', 'false');
+	expect(content).not.toBeVisible();
+
+	await userEvent.click(arrow);
+	expect(content).toBeVisible();
+});
+
+test('a group header counts its checked values', async () => {
+	await renderSidebar('/store?platform=Steam&platform=Xbox');
+	expect(screen.getByRole('button', { name: /Platforms/ })).toHaveTextContent('2 selected');
+});
+
+test('the country dropdown picks one country and "All countries" clears it', async () => {
+	const { search } = await renderSidebar();
+	const select = screen.getByRole('combobox', { name: 'Country' });
+
+	await userEvent.selectOptions(select, 'Brazil');
+	expect(search()).toBe('?country=Brazil');
+	expect(select).toHaveValue('Brazil');
+
+	await userEvent.selectOptions(select, 'All countries');
+	expect(search()).toBe('');
+});
+
+test('the country dropdown says how many countries a shared link carries', async () => {
+	await renderSidebar('/store?country=Austria&country=Brazil');
+	expect(screen.getByRole('option', { name: '2 countries' })).toHaveProperty('selected', true);
+});
+
+` + text.slice(text.indexOf(end)));
+
+edit('../../docs/design-notes.md', "**Filter sidebar.** 220 px wide. Each group is a `surface` block with a collapsible 16 px / 800 header; options are checkboxes with a count on the right.", "**Filter sidebar.** 220 px wide. Each group is a `surface` block with a 2 px `page`-colored divider and a 16 px / 800 header; an arrow on the right hides or opens it, with a yellow round badge for the number of checked values. Checkboxes are 20 px with a 2 px 70 % white border and 3 px radius, yellow with a dark tick when checked; 14 px / 600 labels, 70 % white counts, and a yellow \"N more\" link under long lists. Country is a dropdown: a 40 px sunken field with a `surface-deep` list (175 px high, 40 px rows, 12 px / 600). Price is two sunken 40 px fields with a dash between them.");
+edit('../../status/frontend.md', "Checked at 390, 1024 and 1440 px: no horizontal scroll.", "Owner request 2026-12-11: restyled like Eneba (collapse arrows, count badges, custom checkboxes, \"N more\"), and country is a single-choice dropdown without counts (replaces its checkbox list in F1.3). Browsers without `appearance: base-select` show the native list. Checked at 390, 1024 and 1440 px: no horizontal scroll.");
+EOF
+node "C:/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/tests.cjs" && npm run lint && npm run typecheck && npm test 2>&1 | tail -30 && npm run build 2>&1 | grep -iE "warn|error|built" ; grep -o '.eneba-select[^}]*}' dist/assets/*.css | head -8
+description: Restyle filters, update tests, run checks
+timeout: 300000
+```
+
+### [2026-12-11T00:28:26.119Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+                  [36m<h2>[39m
+                    [36m<button[39m
+                      [33maria-controls[39m=[32m"_r_15_"[39m
+                      [33maria-expanded[39m=[32m"true"[39m
+                      [33mclass[39m=[32m"flex w-full cursor-pointer items-center gap-2 px-4 pt-3 text-left leading-[1.4] font-extrabold pb-2"[39m
+                      [33mtype[39m=[32m"button"[39m
+                    [36m>[39m
+                      [36m<span[39m
+                        [33mclass[39m=[32m"flex-1"[39m
+                      [36m>[39m
+   ...
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ renderSidebar src/features/store/FilterSidebar.test.tsx:10:15
+      8|  const requests = mockApi();
+      9|  const view = renderRoute(url);
+     10|  await screen.findByRole('group', { name: 'Platforms' });
+       |               ^
+     11|  return { ...view, requests, search: () => view.router.state.location.…
+     12| }
+ ❯ src/features/store/FilterSidebar.test.tsx:59:8
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 8 passed (9)
+      Tests  1 failed | 45 passed (46)
+   Start at  02:28:18
+   Duration  6.60s (environment 61%, tests 21%, setup 9%, import 6%, transform 3%)
+
+[32m✓ built in 291ms[39m
+.eneba-select{appearance:base-select;width:100%;min-height:2.5rem;box-shadow:var(--shadow-field);cursor:pointer;background-color:#0003;border:0;padding:0 2.5rem 0 .75rem;font-size:.9375rem;font-weight:600}
+.eneba-select::picker-icon{display:none}
+.eneba-select::picker(select){appearance:base-select;width:anchor-size(width);background-color:var(--color-surface-deep);border:0;max-height:10.9375rem;padding:0;box-shadow:0 2px 18px #28145054}
+.eneba-select option{background-color:var(--color-surface-deep);min-height:2.5rem;color:var(--color-fg-muted);padding-left:.8125rem;font-size:.75rem;font-weight:600}
+.eneba-select option::checkmark{display:none}
+.eneba-select option:checked,.eneba-select option:hover,.eneba-select option:focus{background-color:var(--color-card);color:var(--color-fg)}
+[This command modified 1 file you've previously read: ..\..\status\frontend.md. Call Read before editing.]
+```
+
+### [2026-12-11T00:28:32.329Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -i "s|await screen.findByRole('group', { name: 'Platforms' });|await screen.findByRole('group', { name: /Platforms/ });|" src/features/store/FilterSidebar.test.tsx && sed -i '/^\t\tappearance: base-select;\n\t\twidth: 100%;/d; /^\t\tappearance: none;$/{n;d}' src/index.css && sed -i "s|^\t.eneba-select::picker-icon {|\t@supports (appearance: base-select) {\n\t\t.eneba-select {\n\t\t\tappearance: base-select;\n\t\t}\n\t}\n\n&|" src/index.css && sed -n '/@layer components/,/picker-icon/p' src/index.css && npm run lint && npm run typecheck && npm test 2>&1 | tail -8 && npm run build 2>&1 | grep -iE "warn|error|built"; grep -oE '(@supports[^{]*\{)?\.eneba-select\{[^}]*\}' dist/assets/*.css
+description: Fix test and CSS fallback, rerun checks
+timeout: 300000
+```
+
+### [2026-12-11T00:28:46.415Z] tool
+
+**tool_result**
+
+```
+@layer components {
+	/* Browsers without `base-select` keep `none`: same closed box, native list. */
+	.eneba-select {
+		appearance: none;
+		width: 100%;
+		min-height: 2.5rem;
+		padding: 0 2.5rem 0 0.75rem;
+		border: 0;
+		background-color: rgb(0 0 0 / 0.2);
+		box-shadow: var(--shadow-field);
+		font-size: 0.9375rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	@supports (appearance: base-select) {
+		.eneba-select {
+			appearance: base-select;
+		}
+	}
+
+	.eneba-select::picker-icon {
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+ RUN  v5.1.2 C:/Users/user/Desktop/eneba/app/frontend
+
+
+ Test Files  9 passed (9)
+      Tests  46 passed (46)
+   Start at  02:28:39
+   Duration  5.25s (environment 66%, tests 19%, setup 9%, import 4%, transform 2%)
+
+[32m✓ built in 281ms[39m
+.eneba-select{appearance:none;width:100%;min-height:2.5rem;box-shadow:var(--shadow-field);cursor:pointer;background-color:#0003;border:0;padding:0 2.5rem 0 .75rem;font-size:.9375rem;font-weight:600}
+@supports (appearance:base-select){.eneba-select{appearance:base-select}
+```
+
+### [2026-12-11T00:28:48.544Z] assistant
+
+All 46 tests pass and both CSS rules survive the build. Now checking it visually against the running backend.
+
+### [2026-12-11T00:28:49.293Z] assistant
+
+**tool_use: Bash**
+
+```
+command: curl -s -m 3 -o /dev/null -w "8080 %{http_code}\n" http://localhost:8080/healthz; curl -s -m 3 -o /dev/null -w "5173 %{http_code}\n" http://localhost:5173/
+description: Check whether servers are already running
+```
+
+### [2026-12-11T00:28:49.958Z] tool
+
+**tool_result**
+
+```
+8080 200
+5173 200
+```
+
+### [2026-12-11T00:28:53.258Z] assistant
+
+Both servers are already running, so I'll use them and leave them running.
+
+### [2026-12-11T00:28:58.972Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba && cat > .playwright-cli/new-side.js <<'EOF'
+async page => {
+	const out = {};
+	const errors = [];
+	page.on('console', message => message.type() === 'error' && errors.push(message.text()));
+	page.on('pageerror', error => errors.push(error.message));
+	const settle = async () => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(400); };
+	const url = () => page.url().replace('http://localhost:5173', '');
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('http://localhost:5173/store');
+	await settle();
+	await page.getByRole('checkbox', { name: /^Game \d/ }).check();
+	await page.getByRole('checkbox', { name: /^Steam/ }).check();
+	await settle();
+	await page.screenshot({ path: '.playwright-cli/new-sidebar.png' });
+	const country = page.getByRole('combobox', { name: 'Country' });
+	await country.click();
+	await page.waitForTimeout(500);
+	await page.screenshot({ path: '.playwright-cli/new-country-open.png' });
+	await page.keyboard.press('Escape');
+	await country.focus();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await settle();
+	out.keyboardCountry = [url(), await country.inputValue(), await page.locator('[aria-live]').innerText()];
+	await page.getByRole('button', { name: /Price range/ }).click();
+	await page.getByRole('button', { name: /^Type/ }).click();
+	await page.mouse.wheel(0, 250);
+	await page.waitForTimeout(300);
+	await page.screenshot({ path: '.playwright-cli/new-collapsed.png' });
+	await page.getByRole('button', { name: /more Genres/ }).click();
+	out.genres = await page.getByRole('group', { name: /Genres/ }).getByRole('checkbox').count();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('http://localhost:5173/store?product_type=Game');
+	await settle();
+	await page.getByRole('button', { name: /^Filters/ }).click();
+	await page.getByRole('combobox', { name: 'Country' }).click();
+	await page.waitForTimeout(500);
+	await page.screenshot({ path: '.playwright-cli/new-mobile.png' });
+	out.overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+	out.errors = errors;
+	return out;
+}
+EOF
+playwright-cli -s=app open http://localhost:5173/ >/dev/null && playwright-cli -s=app --raw run-code --filename=.playwright-cli/new-side.js; playwright-cli -s=app close
+description: Screenshot and test the new filter sidebar
+timeout: 180000
+```
+
+### [2026-12-11T00:29:33.200Z] tool
+
+**tool_result**
+
+```
+### Error
+locator.check: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('checkbox', { name: /^Game \d/ })[22m
+
+Browser 'app' closed
+```
+
+### [2026-12-11T00:29:36.268Z] assistant
+
+**tool_use: Bash**
+
+```
+command: playwright-cli -s=app open http://localhost:5173/store >/dev/null && sleep 3; playwright-cli -s=app --raw eval "JSON.stringify([...document.querySelectorAll('aside h2, aside label')].slice(0,12).map(e=>e.innerText.replace(/\n/g,' ')).concat([document.querySelector('aside').innerText.slice(0,200)]))"; playwright-cli -s=app console error | tail -5; playwright-cli -s=app close; curl -s "http://localhost:8080/api/filters" | head -c 300
+description: Inspect what the running app shows
+```
+
+### [2026-12-11T00:29:43.078Z] tool
+
+**tool_result**
+
+```
+TypeError: Cannot read properties of null (reading 'innerText')
+    at eval (eval at <anonymous> (eval at evaluate (:370:30)), <anonymous>:1:163)
+    at eval (eval at evaluate (:370:30), <anonymous>:2:29)
+    at UtilityScript.evaluate (<anonymous>:372:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+### Result
+Total messages: 3 (Errors: 1, Warnings: 0)
+Returning 1 messages for level "error"
+
+The requested module '/src/features/store/FilterGroup.tsx?t=1796948891126' does not provide an export named 'default'
+Browser 'app' closed
+
+{"platforms":[{"value":"EA App","count":21},{"value":"Epic Games","count":15},{"value":"Nintendo","count":21},{"value":"PlayStation","count":27},{"value":"Steam","count":49},{"value":"Xbox","count":28}],"regions":[{"value":"Europe","count":61},{"value":"Global","count":49},{"value":"United States","
+```
+
+### [2026-12-11T00:29:46.184Z] assistant
+
+The running dev server cached a half-written copy of `FilterGroup.tsx` while I was saving it. Touching the file makes it re-read, so there's no need to restart your server.
+
+### [2026-12-11T00:29:47.286Z] assistant
+
+**tool_use: Bash**
+
+```
+command: touch app/frontend/src/features/store/*.tsx app/frontend/src/index.css && sleep 2; playwright-cli -s=app open http://localhost:5173/ >/dev/null && playwright-cli -s=app --raw run-code --filename=.playwright-cli/new-side.js; playwright-cli -s=app close
+description: Refresh modules and rerun browser checks
+timeout: 180000
+```
+
+### [2026-12-11T00:29:58.806Z] tool
+
+**tool_result**
+
+```
+{"keyboardCountry":["/store?platform=Steam&country=Austria&product_type=Game","Austria","29 products"],"genres":10,"overflow":0,"errors":[]}
+Browser 'app' closed
+```
+
+### [2026-12-11T00:30:00.511Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\new-sidebar.png
+```
+
+### [2026-12-11T00:30:00.546Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T00:30:00.866Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\new-country-open.png
+```
+
+### [2026-12-11T00:30:00.898Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T00:30:01.267Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\new-collapsed.png
+```
+
+### [2026-12-11T00:30:01.292Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T00:30:01.580Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\new-mobile.png
+```
+
+### [2026-12-11T00:30:01.611Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T00:30:06.139Z] assistant
+
+It matches Eneba closely. One flaw: the text in the country field sits at the top instead of in the middle.
+
+### [2026-12-11T00:30:08.931Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/frontend && sed -i 's|^\t\tfont-size: 0.9375rem;$|\t\talign-items: center;\n&|' src/index.css && sleep 2; cd ../.. && cat > .playwright-cli/select.js <<'EOF'
+async page => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('http://localhost:5173/store');
+	await page.waitForLoadState('networkidle');
+	const select = page.getByRole('combobox', { name: 'Country' });
+	await page.getByRole('group', { name: /Country/ }).screenshot({ path: '.playwright-cli/new-select.png' });
+	return select.evaluate(el => ({ height: el.getBoundingClientRect().height, align: getComputedStyle(el).alignItems }));
+}
+EOF
+playwright-cli -s=app open http://localhost:5173/ >/dev/null && playwright-cli -s=app --raw run-code --filename=.playwright-cli/select.js; playwright-cli -s=app close; cd app/frontend && npm run lint && npm run typecheck && npm test 2>&1 | tail -8 && npm run build 2>&1 | grep -iE "warn|error|built"
+description: Center the dropdown text and rerun checks
+timeout: 300000
+```
+
+### [2026-12-11T00:30:09.238Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\.playwright-cli\new-select.png
+```
+
+### [2026-12-11T00:30:29.317Z] tool
+
+**tool_result**
+
+```
+{"height":40,"align":"center"}
+Browser 'app' closed
+
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+ RUN  v5.1.2 C:/Users/user/Desktop/eneba/app/frontend
+
+
+ Test Files  9 passed (9)
+      Tests  46 passed (46)
+   Start at  02:30:22
+   Duration  5.30s (environment 66%, tests 19%, setup 9%, import 4%, transform 1%)
+
+[32m✓ built in 263ms[39m
+```
+
+### [2026-12-11T00:30:29.365Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T00:30:31.054Z] assistant
+
+Fixed. Writing the log.
+
+### [2026-12-11T00:30:35.898Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba
+t="/c/Users/user/.claude/projects/C--Users-user-Desktop-eneba/f352c3d7-25da-450c-b3d6-75906ccee8c4.jsonl"
+copy="/c/Users/user/AppData/Local/Temp/claude/s/521349515027/scratchpad/frontend-phase0.jsonl"
+cp "$t" "$copy" && printf '{"agent_type":"frontend-developer","agent_transcript_path":"%s"}' "$(cygpath -m "$copy")" | powershell -NoProfile -ExecutionPolicy Bypass -File scripts/log-hook.ps1 -Mode SubagentStop; echo "hook exit $?"
+cat >> ai-logs/frontend-developer.md <<'EOF'
+
+### [2026-12-11] assistant, final report (owner request: Eneba filter styling -> frontend-developer)
+
+**The filter sidebar now follows Eneba's styling,** measured on their live store page. Lint, typecheck, 46 tests and the build pass, and I checked it against your backend on desktop and mobile.
+
+- **Country:** a dropdown instead of a checkbox list, picking one country at a time, with "All countries" to clear it.
+- **Arrows:** every filter has one in its top right corner to hide or open it.
+- **Checkboxes:** Eneba's 20px outlined box, yellow with a dark tick when checked.
+- **Headers:** a yellow badge shows how many values are checked.
+- **Long lists:** "2 more" replaces "Show all".
+- **Price:** two plain fields with a dash between them.
+- **Names:** "Type", "Platforms", "Genres" and "Regions", as on Eneba.
+- **Search fields:** left out, as you asked.
+
+**Worth knowing**
+- The country list no longer shows product counts, because Eneba's does not.
+- The styled dropdown list works in recent Chrome and Edge. Other browsers that lack the feature show their normal list in the same field.
+- A shared link with several countries still filters by all of them, and the field says "2 countries".
+
+I updated `docs/design-notes.md` and `status/frontend.md`. The team-lead should note that country is no longer a checkbox group, as task F1.3 says.
+
+I left your two running servers on, and ran no git commands that change anything. I did not check it in Firefox or Safari.
+EOF
+git status --short | head -30
+description: Append the frontend log
+```
+
+### [2026-12-11T00:30:37.717Z] tool
+
+**tool_result**
+
+```
+hook exit 0
+ M ai-logs/00-orchestrator.md
+ M ai-logs/frontend-developer.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M ai-logs/raw/frontend-developer.full.md
+ M app/frontend/src/App.tsx
+ M app/frontend/src/api/api.ts
+ M app/frontend/src/components/layout/Header.tsx
+ M app/frontend/src/components/layout/Layout.test.tsx
+ M app/frontend/src/index.css
+ M app/frontend/src/pages/HomePage.tsx
+ M app/frontend/src/router/routes.tsx
+ M app/frontend/src/test/render.tsx
+ M docs/design-notes.md
+ M status/frontend.md
+?? app/frontend/src/api/api.test.ts
+?? app/frontend/src/api/catalog.ts
+?? app/frontend/src/features/
+?? app/frontend/src/pages/StorePage.tsx
+?? app/frontend/src/test/mockApi.ts
+```
+
+### [2026-12-11T00:30:41.564Z] assistant
+
+**The filter sidebar now follows Eneba's styling,** measured on their live store page. Lint, typecheck, 46 tests and the build pass, and I checked it against your backend on desktop and mobile.
+
+- **Country:** a dropdown instead of a checkbox list, picking one country at a time, with "All countries" to clear it.
+- **Arrows:** every filter has one in its top right corner to hide or open it.
+- **Checkboxes:** Eneba's 20px outlined box, yellow with a dark tick when checked.
+- **Headers:** a yellow badge shows how many values are checked.
+- **Long lists:** "2 more" replaces "Show all".
+- **Price:** two plain fields with a dash between them.
+- **Names:** "Type", "Platforms", "Genres" and "Regions", as on Eneba.
+- **Search fields:** left out, as you asked.
+
+**Worth knowing**
+- The country list no longer shows product counts, because Eneba's does not.
+- The styled dropdown list works in recent Chrome and Edge. Other browsers that lack the feature show their normal list in the same field.
+- A shared link with several countries still filters by all of them, and the field says "2 countries".
+
+I updated `docs/design-notes.md` and `status/frontend.md`. The team-lead should note that country is no longer a checkbox group, as task F1.3 says.
+
+I left your two running servers on, and ran no git commands that change anything. I did not check it in Firefox or Safari.
+
+## Transcript 0584d85e-fd57-47ee-ac49-87922182e986.jsonl
+
+### [2026-12-11T12:09:31.389Z] user
+
+<pasted_content id="83be">
+Implement a "Categories" burger menu in our header, modeled on Eneba's
+(https://www.eneba.com).
+
+1. Use Playwright to open the site, open the "Categories" menu and visit
+   each entry. Save every category and subcategory to
+   docs/eneba-categories.md.
+2. Look at our existing header, store page and filters.
+3. Build the menu with:
+   - an "All offers" link to the store page
+   - the same categories and subcategories as in the saved list
+   - each item opening the store page with the matching filter applied
+4. Reuse our existing filters. Where we have no matching filter, keep the
+   item in the menu and list it for me at the end. Some categories may
+   have few subcategories or none.
+
+Focus only on the Categories menu, not the other header links.
+</pasted_content id="83be">
+
+### [2026-12-11T12:09:36.564Z] assistant
+
+I'll start by reading the project docs and the code the menu touches, and load the browser skill.
+
+### [2026-12-11T12:09:36.801Z] assistant
+
+**tool_use: Skill**
+
+```
+skill: playwright-cli
+```
+
+### [2026-12-11T12:09:38.024Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat PROJECT_PLAN.md | sed -n '1,200p'; echo ----; ls . docs dev.docs api status app/frontend app/frontend/src app/frontend/src/features app/frontend/src/features/* app/frontend/src/pages app/frontend/src/components/*; cat status/frontend.md
+description: Read project plan and list project folders
+```
+
+### [2026-12-11T12:09:38.885Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat api/openapi.yaml; echo ----; cat app/frontend/src/pages/StorePage.tsx app/frontend/src/components/layout/Header.tsx app/frontend/src/api/catalog.ts app/frontend/src/router/routes.tsx
+description: Read API contract, header, store page and routes
+```
+
+### [2026-12-11T12:09:39.053Z] tool
+
+**tool_result**
+
+```
+Launching skill: playwright-cli
+```
+
+### [2026-12-11T12:09:39.868Z] tool
+
+**tool_result**
+
+```
+openapi: 3.0.3
+info:
+  title: eia-app-7c4d API
+  version: 0.1.0
+  description: |
+    API contract between backend and frontend. This file is the source of truth;
+    dev.docs/api.md is the readable summary.
+
+    Conventions
+    - Domain endpoints live under /api. /healthz and /ws are at the root.
+    - JSON, UTF-8. Money is an integer number of cents plus a currency code.
+    - Timestamps are RFC 3339 in UTC.
+    - Every error response uses the ApiError shape.
+    - An unknown /api/* path returns a JSON 404 (ApiError), never index.html.
+servers:
+  - url: /
+tags:
+  - name: platform
+    description: Technical endpoints (health)
+  - name: catalog
+    description: Store listing and filter values
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      tags: [platform]
+      summary: Liveness and database check
+      description: Pings the database. Used by the frontend footer and by deploy checks.
+      responses:
+        "200":
+          description: The server and the database are healthy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+                db: ok
+        "503":
+          description: The server is running but the database ping failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: error
+                db: error
+  /api/products:
+    get:
+      operationId: listProducts
+      tags: [catalog]
+      summary: List store products with filters, sorting and pagination
+      description: |
+        Lists products that have at least one active offer in stock. A product's price
+        (price_from_cents) is the cheapest such offer.
+
+        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+        Products with equal sort keys are ordered by id. A page past the last one returns
+        an empty list with the correct total.
+      parameters:
+        - name: platform
+          in: query
+          description: Repeat the parameter for several values.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Steam, Xbox]
+        - name: region
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: genre
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: country
+          in: query
+          description: >-
+            Products that activate in the country (Global everywhere, plus Europe in European
+            countries or United States in the US). Values come from /api/filters.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Germany]
+        - name: product_type
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Game, DLC]
+        - name: os
+          in: query
+          description: Matches products that run on any of the given systems.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Windows, Mac]
+        - name: price_min
+          in: query
+          description: Minimum price_from_cents, inclusive.
+          schema:
+            type: integer
+            minimum: 0
+        - name: price_max
+          in: query
+          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+          schema:
+            type: integer
+            minimum: 0
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [popularity, newest, price_asc, price_desc]
+            default: popularity
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: Values above 60 are reduced to 60.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 60
+            default: 24
+      responses:
+        "200":
+          description: One page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+        "400":
+          description: A parameter is invalid (code invalid_parameter; the message names it).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/filters:
+    get:
+      operationId: getFilters
+      tags: [catalog]
+      summary: Available filter values for the Store sidebar
+      description: |
+        Values and counts are over all listed products (the same ones /api/products can
+        return). Counts do not change with the user's current selection.
+        Lists are sorted alphabetically by value.
+      responses:
+        "200":
+          description: Filter options.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilterOptions"
+components:
+  schemas:
+    ProductSummary:
+      type: object
+      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+          example: the-witcher-3-wild-hunt-steam
+        name:
+          type: string
+        platform:
+          type: string
+          description: Empty for products tied to no platform (software, eGift cards, top-ups).
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          description: Empty for products that are not a game or DLC.
+          example: RPG
+        cover_url:
+          type: string
+          nullable: true
+          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+        release_date:
+          type: string
+          format: date
+        price_from_cents:
+          type: integer
+          description: Cheapest active in-stock offer, in cents.
+        currency:
+          type: string
+          example: EUR
+        offers_count:
+          type: integer
+          description: Number of active in-stock offers.
+    ProductList:
+      type: object
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+          description: Number of products matching the filters, across all pages.
+    FilterValue:
+      type: object
+      required: [value, count]
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+    FilterOptions:
+      type: object
+      required: [platforms, regions, genres, countries, product_types, operating_systems, price]
+      properties:
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        countries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        product_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        operating_systems:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        price:
+          type: object
+          required: [min_cents, max_cents, currency]
+          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+          properties:
+            min_cents:
+              type: integer
+            max_cents:
+              type: integer
+            currency:
+              type: string
+              example: EUR
+    Health:
+      type: object
+      required: [status, db]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+        db:
+          type: string
+          enum: [ok, error]
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable code in snake_case, for example not_found.
+              example: not_found
+            message:
+              type: string
+              description: Human-readable message. Never contains secrets or internal details.
+              example: resource not found
+----
+import { useEffect } from 'react';
+import { useGetProductsQuery } from '../api/api';
+import FilterSidebar from '../features/store/FilterSidebar';
+import Pagination from '../features/store/Pagination';
+import ProductGrid from '../features/store/ProductGrid';
+import SortSelect from '../features/store/SortSelect';
+import { useStoreParams } from '../features/store/useStoreParams';
+
+export default function StorePage() {
+	const { params, update, clearFilters } = useStoreParams();
+	const { data, currentData, isFetching, isError, refetch } = useGetProductsQuery(params);
+	const pageCount = data ? Math.ceil(data.total / data.page_size) : 0;
+
+	// currentData, not data: data may still hold the previous request's result.
+	const lastPage =
+		currentData && currentData.items.length === 0 && currentData.total > 0
+			? Math.ceil(currentData.total / currentData.page_size)
+			: undefined;
+
+	useEffect(() => {
+		if (lastPage !== undefined && lastPage < params.page) update({ page: lastPage }, { replace: true, flushSync: false });
+	});
+
+	function changePage(page: number) {
+		update({ page });
+		window.scrollTo(0, 0);
+	}
+
+	return (
+		<>
+			<h1 className="mb-6 text-2xl font-bold lg:text-4xl">Store</h1>
+			<div className="grid items-start gap-4 lg:grid-cols-[13.75rem_1fr]">
+				<FilterSidebar />
+				<div className="min-w-0">
+					<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+						<p aria-live="polite" className="text-sm font-semibold">
+							{data && !isError && `${data.total} ${data.total === 1 ? 'product' : 'products'}`}
+						</p>
+						<SortSelect value={params.sort} onChange={(sort) => update({ sort })} />
+					</div>
+					<ProductGrid
+						data={data}
+						isFetching={isFetching}
+						isError={isError}
+						onRetry={refetch}
+						onClear={clearFilters}
+					/>
+					{!isError && <Pagination page={params.page} pageCount={pageCount} onChange={changePage} />}
+				</div>
+			</div>
+		</>
+	);
+}
+import { Link, NavLink } from 'react-router';
+import logo from '../../assets/eneba-logo.svg';
+
+export default function Header() {
+	return (
+		<header className="border-b border-line">
+			<div className="mx-auto flex h-(--header-height) max-w-page items-center px-4">
+				<Link to="/">
+					<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
+				</Link>
+			</div>
+			<nav aria-label="Main" className="bg-black/25">
+				<div className="mx-auto flex h-10 max-w-page items-center px-4">
+					<NavLink to="/store" className="py-2 hover:text-accent aria-[current=page]:font-extrabold">
+						Store
+					</NavLink>
+				</div>
+			</nav>
+		</header>
+	);
+}
+export const LIST_KEYS = ['platform', 'region', 'genre', 'country', 'product_type', 'os'] as const;
+export const SORTS = ['popularity', 'newest', 'price_asc', 'price_desc'] as const;
+
+export type ListKey = (typeof LIST_KEYS)[number];
+export type Sort = (typeof SORTS)[number];
+
+export type StoreParams = Record<ListKey, string[]> & {
+	price_min?: number;
+	price_max?: number;
+	sort: Sort;
+	page: number;
+};
+
+export interface ProductSummary {
+	id: number;
+	slug: string;
+	name: string;
+	platform: string;
+	region: string;
+	genre: string;
+	cover_url: string | null;
+	release_date: string;
+	price_from_cents: number;
+	currency: string;
+	offers_count: number;
+}
+
+export interface ProductList {
+	items: ProductSummary[];
+	page: number;
+	page_size: number;
+	total: number;
+}
+
+export interface FilterValue {
+	value: string;
+	count: number;
+}
+
+export interface FilterOptions {
+	platforms: FilterValue[];
+	regions: FilterValue[];
+	genres: FilterValue[];
+	countries: FilterValue[];
+	product_types: FilterValue[];
+	operating_systems: FilterValue[];
+	price: { min_cents: number; max_cents: number; currency: string };
+}
+
+// The page URL and the API request use the same names, so both are built here.
+export function toSearchParams(params: StoreParams) {
+	const search = new URLSearchParams();
+	for (const key of LIST_KEYS) {
+		for (const value of params[key]) search.append(key, value);
+	}
+	if (params.price_min !== undefined) search.set('price_min', String(params.price_min));
+	if (params.price_max !== undefined) search.set('price_max', String(params.price_max));
+	if (params.sort !== 'popularity') search.set('sort', params.sort);
+	if (params.page > 1) search.set('page', String(params.page));
+	return search;
+}
+import type { RouteObject } from 'react-router';
+import Layout from '../components/layout/Layout';
+import HomePage from '../pages/HomePage';
+import NotFoundPage from '../pages/NotFoundPage';
+import StorePage from '../pages/StorePage';
+
+export const routes: RouteObject[] = [
+	{
+		element: <Layout />,
+		children: [
+			{ path: '/', element: <HomePage /> },
+			{ path: '/store', element: <StorePage /> },
+			{ path: '*', element: <NotFoundPage /> },
+		],
+	},
+];
+```
+
+### [2026-12-11T12:09:39.950Z] tool
+
+**tool_result**
+
+````
+# Eneba Marketplace — Project Plan
+
+Internship assignment: a marketplace web app in Eneba's style. This plan is the working brief for the team-lead agent and its sub-agents (`backend-developer`, `frontend-developer`, `qa-tester`).
+
+---
+
+## 1. Goals and principles
+
+- Deliver every part required by the assignment: **Store, Homepage, Search, Product page, Checkout, Authentication, Eneba styling**.
+- **Depth over breadth.** Go deepest on checkout (safe key delivery + live cart sync), search (typo tolerance) and styling. Keep the rest simple but complete.
+- **Every phase is a vertical slice:** backend + frontend + tests, deployed and demoable at the end of the phase.
+- **Everything must be explainable.** The owner is a developer with a JS/TS/React background who recently learned Go. Prefer simple, idiomatic, readable Go. No clever abstractions. Add short comments where Go differs from what a JS developer would expect.
+- **Shortcuts are allowed but must be recorded** in `DECISIONS.md` with a one-to-two line justification.
+- **No real money, no scraped assets.** Seed data and images are generated or placeholders. Do not copy Eneba's images, logos or text.
+- **Agents never touch git or GitHub.** The owner does all branching, commits, pushes, PRs, merges and tags manually (see §4).
+
+## 2. Tech stack
+
+| Layer | Choice |
+|---|---|
+| Frontend | React + Vite + TypeScript, Tailwind CSS, React Router |
+| Frontend state | Redux Toolkit with **RTK Query** for all server data (tag-based invalidation). Plain slices only for client-only UI state. Do not add TanStack Query. |
+| Backend | Go, `chi` router, `pgx`, plain SQL (optionally `sqlc`), `goose` migrations, `golang-jwt/jwt/v5`, WebSocket via `coder/websocket` or `gorilla/websocket` |
+| Database | PostgreSQL (`pg_trgm` extension for search) |
+| Auth | Email + password (bcrypt); **JWT** (HS256) carried in an httpOnly cookie |
+| Payments | Fully simulated behind a `PaymentProvider` interface |
+| Testing | Go `testing` (table-driven + DB integration tests), Vitest/RTL for components, Playwright for end-to-end |
+| Hosting | Single Heroku app (container stack) + Heroku Postgres |
+
+## 3. Architecture
+
+**Modular monolith, REST API, one Postgres database, one deployable.**
+
+- The Go server serves the **REST API under `/api/*`**, the **WebSocket at `/ws`**, and the **built React app** as static files (with fallback to `index.html` for client-side routes).
+- Single origin means no CORS, first-party cookies in every browser, and a simple WebSocket handshake.
+- Locally, the Vite dev server proxies `/api` and `/ws` to the Go server, so the two sides are developed separately.
+- **Homepage blocks** are independent backend modules with their own endpoints and tables. The frontend renders only what they return; each block loads, fails and renders empty on its own. Nothing is hardcoded in the frontend. In the write-up, justify this as "service boundaries inside a monolith; trivially splittable later".
+
+### Go project layout
+
+The layout follows the community-standard Go project layout (`cmd`, `internal`, `api`, `web`, `build`, `test`, `docs`, `scripts`).
+
+Rules:
+
+- **`/cmd/<app>`:** one directory per executable, named after the executable. `main.go` stays tiny: load config, wire dependencies, start the server. No business logic.
+- **`/internal`:** all application code lives here, so the Go compiler enforces that nothing outside the module can import it. Nothing in this project is meant to be reused by other projects, so **there is no `/pkg`** (record this in `DECISIONS.md`).
+- **One package per domain** under `/internal` (`catalog`, `search`, `home`, `auth`, `cart`, `orders`, `payment`, `realtime`). Each contains `handler.go` (HTTP), `service.go` (business rules), `repository.go` (SQL) and `*_test.go`. Dependencies point one way: handler → service → repository. Domain packages do not import each other's handlers or repositories; they talk through small interfaces defined where they are used.
+- **`/internal/platform`:** shared technical plumbing (config, database connection and migrations, HTTP helpers, logger). No business rules.
+- **`/api`:** the OpenAPI spec (`openapi.yaml`) is the API contract and the single source of truth for backend and frontend. Optionally generate TypeScript types from it.
+- **`/web`:** the React application (the layout's slot for SPAs).
+- **`/test`:** end-to-end tests (Playwright) and test data.
+- **`/build/package`:** the Dockerfile. `heroku.yml` must stay in the repository root and point at it.
+- **`/docs`:** design notes and per-phase notes. **`/scripts`:** helper scripts (build, seed, log export).
+- **Do not create:** `/src`, `/vendor` (the module proxy is enough), `/pkg`.
+
+### Live cart sync (WebSocket)
+
+- Pattern: **push a tiny invalidation event, refetch the truth from Postgres.** The socket never carries cart data.
+- Event shape: `{ "type": "cart.invalidated" }` (later also `orders.invalidated`).
+- Triggers: cart changed in another tab or device, offer price/stock changed, checkout completed.
+- Go side: in-process hub (`internal/realtime`) mapping `userID → connections`; services call `hub.Notify(userID, event)` after a successful DB commit. The WebSocket handshake authenticates with the same JWT cookie. Ping every ~25 s (Heroku closes idle connections at 55 s).
+- Frontend: one socket opened after login, reconnect with backoff, and on every (re)connect call `api.util.invalidateTags([...])` because events may have been missed.
+- Scaling note for the write-up: with more than one instance, use Postgres `LISTEN/NOTIFY` or Redis pub/sub.
+
+## 4. Repository, branches and git workflow
+
+Single monorepo:
+
+```
+/
+├── api/
+│   └── openapi.yaml          # API contract (source of truth)
+├── build/
+│   └── package/Dockerfile
+├── cmd/
+│   ├── server/main.go        # small main: config, wiring, start
+│   └── seed/main.go          # seed data loader
+├── docs/
+│   ├── design-notes.md       # Eneba design tokens and component notes
+│   └── phase-notes/          # one handoff note per phase (see below)
+├── internal/
+│   ├── platform/             # config, database (+ embedded migrations), httpx, logger
+│   ├── auth/
+│   ├── catalog/
+│   ├── search/
+│   ├── home/
+│   ├── cart/
+│   ├── orders/
+│   ├── payment/
+│   └── realtime/             # WebSocket hub
+├── scripts/
+├── test/
+│   └── e2e/                  # Playwright
+├── web/                      # React + TS app
+├── ai-logs/                  # full agent conversation logs (see §6)
+├── .env.example
+├── DECISIONS.md
+├── PROJECT_PLAN.md
+├── README.md
+├── go.mod
+└── heroku.yml
+```
+
+Branches (managed by the owner):
+
+```
+main           ← final release only
+development    ← integration branch, deployed to Heroku
+feature/phase-N-<name>   ← one branch per phase
+```
+
+**Who does what with git:**
+
+- **The owner does everything:** creating and switching branches, commits, pushes, PRs, merges, tags and the Heroku deploy settings.
+- **Agents must not run any git command that changes anything** (`add`, `commit`, `push`, `checkout`, `switch`, `branch`, `merge`, `rebase`, `reset`, `stash`, `tag`, and the `gh` CLI). Read-only commands (`git status`, `git diff`, `git log`) are fine. Agents never create branches or PRs.
+- Before each phase, the owner switches to that phase's `feature/phase-N-<name>` branch. Agents assume they are already on it and just edit files.
+- At the end of each phase the **team-lead writes `docs/phase-notes/phase-N-<name>.md`**: what changed, acceptance criteria status, test results, a suggested commit message (or messages) and a draft PR description. The owner copies from it when committing. The owner writes the actual commit messages, so no commit-message convention is imposed on the agents.
+
+Flow:
+
+- Each phase branch starts from the latest `development`.
+- When a phase's acceptance criteria and tests pass, the owner opens a PR into `development` and merges it with a merge commit (`--no-ff`), then tags the result `phase-N-<name>`.
+- `development` is protected with a required CI check, and auto-deployed to Heroku (wait for CI) from the first phase onward, so deployment problems surface early.
+- `main` receives **only the final merge** once all phases are done. Then tag `v1.0` and point Heroku auto-deploy at `main`.
+- Agents working in the same phase share one working tree. They stay in their own areas (backend: `cmd/`, `internal/`; frontend: `web/`; QA: `test/`, `*_test.go`). Shared files (`api/openapi.yaml`, migrations) have one owner per phase. If two agents would edit the same file, run them one after another instead of in parallel.
+- `.env` is git-ignored; `.env.example` is committed. Secrets (including `JWT_SECRET`) are never printed, logged or committed.
+
+## 5. Agent roles and phase workflow
+
+| Agent | Responsibility |
+|---|---|
+| **team-lead** (orchestrator) | Reads this plan, writes the phase brief and API contract, delegates, reviews, writes the phase handoff note, updates `DECISIONS.md` and `timeline.md` |
+| **backend-developer** | Go code, migrations, seed data, API handlers, backend tests |
+| **frontend-developer** | React/TS UI, RTK Query endpoints, styling, component tests |
+| **qa-tester** | Integration and Playwright tests, bug reports back to the owning agent (does not silently fix) |
+
+Per-phase loop:
+
+1. Team-lead writes the phase brief: goal, API contract (added to `api/openapi.yaml`), acceptance criteria.
+2. Backend and frontend build against the contract (the frontend may mock the API until the backend is ready).
+3. QA writes and runs tests, and reports failures.
+4. Fix and re-test until the acceptance criteria are met.
+5. Team-lead updates `DECISIONS.md` and `ai-logs/timeline.md`, writes the phase handoff note, and tells the owner the phase is ready for commit, PR and merge.
+
+## 6. AI usage logging (required deliverable)
+
+The full conversations (prompts and responses) must be submitted.
+
+```
+ai-logs/
+├── README.md                  # how logs were produced; which agent did what
+├── 00-planning-claude-chat.md # planning chat (exported manually)
+├── 00-orchestrator.md         # main session
+├── backend-developer.md
+├── frontend-developer.md
+├── qa-tester.md
+├── timeline.md                # one line per task: time, agent, task, outcome
+└── raw/                       # raw session transcripts converted to markdown at the end
+```
+
+- Each agent definition (`.claude/agents/*.md`) must contain the rule: *at the end of every task, append the full task prompt received and the complete response and actions, verbatim and timestamped, to `ai-logs/<agent-name>.md`. Do not summarise.*
+- Add a hook (e.g. on subagent stop) that appends to the log automatically, so logging does not depend on the agent remembering.
+- Label tasks consistently (`Task #12 → backend-developer`) so the timeline and logs cross-reference.
+- Before the owner pushes, check logs for secrets (API keys, DB URLs, JWT secret).
+
+## 7. Data model (initial)
+
+- `users` (id, email unique, password_hash, created_at)
+- `sellers` (id, name, rating)
+- `products` (id, slug unique, name, description, platform, region, genre, cover_url, release_date, created_at)
+- `offers` (id, product_id, seller_id, price_cents, currency, stock_count, active)
+- `license_keys` (id, offer_id, key_value, status [available | reserved | sold], order_item_id nullable, sold_at)
+- `carts` (id, user_id unique) and `cart_items` (id, cart_id, offer_id, quantity)
+- `orders` (id, user_id, total_cents, status, payment_ref, created_at)
+- `order_items` (id, order_id, offer_id, price_cents, license_key_id)
+- `banners` (id, title, subtitle, image_url, link_url, position, active)
+- Indexes: GIN trigram index on `products.name`; indexes on `offers(product_id)`, `products(platform, region)`, `license_keys(offer_id, status)`.
+- Migrations live in `internal/platform/database/migrations` and are embedded into the binary (`go:embed`).
+
+## 8. Phases and features
+
+### Phase 0 — Foundation (`feature/phase-0-foundation`)
+
+- **Backend:** Go module and the layout from §3/§4; small `cmd/server/main.go`; chi router, env config, Postgres connection, goose migrations (embedded), `/healthz`, JSON and error helpers, structured logging, static file serving with SPA fallback.
+- **Frontend:** `web/` with Vite + React + TS + Tailwind, router, RTK Query base API, layout shell (header, footer).
+- **Contract:** initial `api/openapi.yaml` (health endpoint), optionally TypeScript types generated from it.
+- **Shared:** Eneba design tokens (colors, typography, spacing, component notes) extracted via Playwright from eneba.com into `web/src/styles/tokens.css` and `docs/design-notes.md` (if the site cannot be reached, the owner supplies the information manually). `build/package/Dockerfile`, root `heroku.yml`, `.env.example`.
+- **Owner-only (not agents):** create `development`, branch protection, Heroku app + Postgres, auto-deploy from `development`.
+- **QA:** CI pipeline (Go tests, frontend lint + build, Playwright smoke test).
+- **Done when:** the live URL shows the app shell and the frontend successfully calls the live `/healthz`.
+
+### Phase 1 — Catalog and Store (`feature/phase-1-catalog-store`)
+
+- **Backend:** `catalog` package; migrations and `cmd/seed` for products, sellers and offers (~150 generated products, 3–5 offers each); `GET /api/products` with filters (platform, region, price range, genre), sorting (price, popularity, newest) and pagination; `GET /api/filters` for available filter values.
+- **Frontend:** Store page with filter sidebar, sort control, product grid, pagination; filter state kept in the URL query string.
+- **QA:** table-driven tests for the filter/sort query builder; Playwright: apply a filter → list changes → URL updates.
+- **Done when:** the whole seeded catalog can be browsed and filtered on the live site.
+
+### Phase 2 — Product page with offers (`feature/phase-2-product-page`)
+
+----
+.:
+ai-logs
+api
+app
+build
+DECISIONS.md
+dev.docs
+docs
+PROJECT_PLAN.md
+README.md
+scripts
+status
+
+api:
+openapi.yaml
+
+app/frontend:
+dist
+eslint.config.js
+index.html
+node_modules
+package.json
+package-lock.json
+public
+src
+tsconfig.json
+vite.config.ts
+
+app/frontend/src:
+api
+App.test.tsx
+App.tsx
+assets
+components
+features
+index.css
+main.tsx
+pages
+router
+shared.ts
+store
+test
+
+app/frontend/src/components/layout:
+Footer.tsx
+Header.tsx
+HealthStatus.test.tsx
+HealthStatus.tsx
+Layout.test.tsx
+Layout.tsx
+
+app/frontend/src/features:
+store
+
+app/frontend/src/features/store:
+Chevron.tsx
+CountrySelect.tsx
+FilterBlock.tsx
+FilterGroup.tsx
+FilterSidebar.test.tsx
+FilterSidebar.tsx
+formatPrice.ts
+Pagination.test.tsx
+Pagination.tsx
+PriceInput.tsx
+ProductCard.test.tsx
+ProductCard.tsx
+ProductGrid.test.tsx
+ProductGrid.tsx
+SortSelect.tsx
+useStoreParams.test.tsx
+useStoreParams.ts
+
+app/frontend/src/pages:
+HomePage.tsx
+NotFoundPage.tsx
+StorePage.tsx
+
+dev.docs:
+api.md
+task-backend.md
+task-frontend.md
+task-tester.md
+
+docs:
+design-notes.md
+phase-notes
+
+status:
+backend.md
+frontend.md
+tester.md
+# Frontend status
+
+Written by the frontend-developer. Add one row per task from `dev.docs/task-frontend.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| F0.1 | done | Vite + React + strict TS app `eia-app-frontend`, Tailwind v4, ESLint, Vitest with RTL and jsdom, `.editorconfig`, dev proxy, `@shared` alias. | 2026-12-10 | lint, typecheck, 8 tests, build pass; `npm run dev` serves 200. Pinned react-router 7 (8 needs Node 22.22), jsdom 29 (31 needs 22.22) and TypeScript 6 (typescript-eslint does not support 7). Local Node is 22.18. |
+| F0.2 | done | `app/shared/styles/tokens.css` (Tailwind `@theme`) and `docs/design-notes.md`, from eneba.com home, store and product pages at 1440 and 390 px. | 2026-12-10 | No bot check. For DECISIONS.md: the Tailwind spacing step is 5 px, not 4 px, to match Eneba; Metropolis is named in the font stack but not downloaded. `fg-muted` on `surface` is only 3.7:1. |
+| F0.3 | done | Router, `Layout`, `Header`, `Footer`, home placeholder, 404, skip link, focus styles. | 2026-12-10 | Component tests pass. Checked in the browser at 1440 and 390 px. |
+| F0.4 | done | Store, RTK Query `getHealth`, `HealthStatus`, `src/shared.ts`. Code and tests are complete (ok, 503, network error, loading). | 2026-12-10 | Verified against the running backend: footer shows "API: ok". Question for team-lead: `.env.example` (B0.6) is not in the backend commit or on disk. Docker image not built; a root `.dockerignore` is still advisable. Tests shim `Request` because Node rejects relative URLs. |
+| Owner request | done | Replaced the placeholder name `eia-app-7c4d` with the Eneba name, logo, favicon and touch icon; footer says it is a demo and not the real Eneba. | 2026-12-10 | Overrides "no Eneba logos or images" (plan section 1, D22, F0 rules): team-lead to update those and the `openapi.yaml` title. |
+| Owner request | done | Added the Metropolis font (`@fontsource/metropolis`, weights 400, 600, 700, 800), bundled with the app. | 2026-12-10 | New dependency, public domain. Replaces the "do not download fonts" part of F0.2. |
+| Owner request | done | 404 page now matches Eneba's: same text, button, ghost artwork and background. | 2026-12-10 | Copies Eneba text and images, which the plan and D22 forbid: team-lead to update. |
+| F1.1 | done | `/store` route, header "Store" link (new category strip), home link, `useStoreParams`. | 2026-12-11 | lint, typecheck, 40 tests, build pass. A reversed price range in the URL is read the other way round. `App.tsx` passes `flushSync` to the router, or a clicked checkbox shows its old state for a moment. |
+| F1.2 | done | `getProducts`, `getFilters` and hand-written types in `src/api/catalog.ts`; URL and request share one serializer. | 2026-12-11 | Request URLs tested with a mocked `fetch`. |
+| F1.3 | done | `FilterSidebar` with price inputs, six groups (long ones show 8 then "Show all"), "Clear all", mobile "Filters" panel. | 2026-12-11 | Owner request 2026-12-11: restyled like Eneba (collapse arrows, count badges, custom checkboxes, "N more"), and country is a single-choice dropdown without counts (replaces its checkbox list in F1.3). Browsers without `appearance: base-select` show the native list. Checked at 390, 1024 and 1440 px: no horizontal scroll. Group order follows Eneba (country, type, OS, platform, genre, region). |
+| F1.4 | done | `ProductCard` (placeholder cover from the name) and `ProductGrid` with loading, error and empty states. | 2026-12-11 | Cards are not clickable (D43). |
+| F1.5 | done | `SortSelect`, `Pagination` (window of 5), product count, past-the-end redirect. | 2026-12-11 | Verified against the running backend (174 products): filtering, Back, sort, price, `page=99` goes to page 8. |
+
+Notes column: test results (lint, typecheck, tests, build), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+````
+
+### [2026-12-11T12:09:42.834Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && playwright-cli open https://www.eneba.com >/dev/null 2>&1; playwright-cli resize 1440 900 >/dev/null; playwright-cli find --regex "/categories|accept|cookie/i"
+description: Open eneba.com and locate the Categories button
+```
+
+### [2026-12-11T12:09:44.193Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat app/frontend/src/features/store/{FilterSidebar,FilterGroup,CountrySelect}.tsx app/frontend/src/features/store/useStoreParams.ts app/frontend/src/components/layout/{Layout.tsx,Layout.test.tsx} app/frontend/src/test/{render.tsx,mockApi.ts} app/frontend/src/App.tsx app/frontend/src/index.css app/shared/styles/tokens.css; cat docs/design-notes.md
+description: Read filter components, tests and design tokens
+```
+
+### [2026-12-11T12:09:45.043Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && ls internal/catalog cmd/seed; cat internal/catalog/seed*.go | head -250; cat internal/catalog/repository.go; cd ../frontend && cat package.json
+description: Read seeded filter values and query builder
+```
+
+### [2026-12-11T12:09:57.284Z] tool
+
+**tool_result**
+
+```
+### Result
+No matches found for /C:\/Program Files\/Git\/categories|accept|cookie\/i/.
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-11T12:09:58.872Z] tool
+
+**tool_result**
+
+```
+import { useState } from 'react';
+import { useGetFiltersQuery } from '../../api/api';
+import CountrySelect from './CountrySelect';
+import FilterBlock from './FilterBlock';
+import FilterGroup from './FilterGroup';
+import PriceInput from './PriceInput';
+import { useStoreParams } from './useStoreParams';
+
+const GROUPS = [
+	['product_type', 'product_types', 'Type'],
+	['os', 'operating_systems', 'Operating system'],
+	['platform', 'platforms', 'Platforms'],
+	['genre', 'genres', 'Genres'],
+	['region', 'regions', 'Regions'],
+] as const;
+
+export default function FilterSidebar() {
+	const [open, setOpen] = useState(false);
+	const { data, isError, refetch } = useGetFiltersQuery();
+	const { params, update, clearFilters, activeFilters } = useStoreParams();
+
+	return (
+		<aside aria-label="Filters">
+			<button
+				type="button"
+				aria-expanded={open}
+				aria-controls="filter-panel"
+				onClick={() => setOpen(!open)}
+				className="cursor-pointer rounded-pill bg-surface-deep px-4 py-2 font-extrabold lg:hidden"
+			>
+				Filters{activeFilters > 0 && ` (${activeFilters})`}
+			</button>
+			<div id="filter-panel" className={`mt-3 lg:mt-0 lg:block ${open ? '' : 'hidden'}`}>
+				<FilterBlock title="Price range (EUR)">
+					<div className="flex items-center gap-2">
+						<PriceInput label="From" cents={params.price_min} onCommit={(price_min) => update({ price_min })} />
+						<span aria-hidden="true">-</span>
+						<PriceInput label="To" cents={params.price_max} onCommit={(price_max) => update({ price_max })} />
+					</div>
+				</FilterBlock>
+
+				{data && data.countries.length > 0 && (
+					<CountrySelect
+						options={data.countries}
+						selected={params.country}
+						onChange={(country) => update({ country })}
+					/>
+				)}
+				{data &&
+					GROUPS.map(
+						([param, list, title]) =>
+							data[list].length > 0 && (
+								<FilterGroup
+									key={param}
+									title={title}
+									options={data[list]}
+									selected={params[param]}
+									onChange={(selected) => update({ [param]: selected })}
+								/>
+							),
+					)}
+				{!data && !isError && <p className="bg-surface px-4 py-3 text-sm">Loading filters…</p>}
+				{isError && (
+					<div className="bg-surface px-4 py-3 text-sm">
+						<p>Filters could not be loaded.</p>
+						<button type="button" onClick={refetch} className="cursor-pointer font-extrabold text-accent">
+							Reload filters
+						</button>
+					</div>
+				)}
+
+				{activeFilters > 0 && (
+					<button
+						type="button"
+						onClick={clearFilters}
+						className="mt-3 w-full cursor-pointer text-accent hover:underline"
+					>
+						Clear all
+					</button>
+				)}
+			</div>
+		</aside>
+	);
+}
+import { useState } from 'react';
+import type { FilterValue } from '../../api/catalog';
+import Chevron from './Chevron';
+import FilterBlock from './FilterBlock';
+
+const COLLAPSED = 8;
+
+interface Props {
+	title: string;
+	options: FilterValue[];
+	selected: string[];
+	onChange: (selected: string[]) => void;
+}
+
+export default function FilterGroup({ title, options, selected, onChange }: Props) {
+	const [expanded, setExpanded] = useState(false);
+	const shown = expanded
+		? options
+		: options.filter((option, index) => index < COLLAPSED || selected.includes(option.value));
+	const more = options.length - shown.length;
+
+	return (
+		<FilterBlock title={title} selected={selected.length}>
+			<ul>
+				{shown.map(({ value, count }) => (
+					<li key={value} className="mb-2">
+						<label className="flex cursor-pointer items-center gap-3 py-0.5 text-sm font-semibold">
+							<span className="relative size-4 shrink-0">
+								<input
+									type="checkbox"
+									checked={selected.includes(value)}
+									onChange={(event) =>
+										onChange(
+											event.target.checked ? [...selected, value] : selected.filter((item) => item !== value),
+										)
+									}
+									className="peer size-4 cursor-pointer appearance-none rounded-sm border-2 border-fg/70 checked:border-accent checked:bg-accent"
+								/>
+								<span
+									aria-hidden="true"
+									className="pointer-events-none absolute top-[0.3125rem] left-[0.28125rem] h-[0.4375rem] w-[0.6875rem] -rotate-45 border-b-2 border-l-2 border-surface-deep opacity-0 peer-checked:opacity-100"
+								/>
+							</span>
+							<span className="flex-1">{value}</span>
+							<span className="text-fg/70">{count}</span>
+						</label>
+					</li>
+				))}
+			</ul>
+			{options.length > COLLAPSED && (expanded || more > 0) && (
+				<button
+					type="button"
+					aria-expanded={expanded}
+					onClick={() => setExpanded(!expanded)}
+					className="flex cursor-pointer items-center gap-1 pt-1 text-sm font-extrabold text-accent"
+				>
+					{expanded ? 'Show less' : `${more} more`}
+					<span className="sr-only"> {title} options</span>
+					<Chevron className={expanded ? '' : 'rotate-180'} />
+				</button>
+			)}
+		</FilterBlock>
+	);
+}
+import type { FilterValue } from '../../api/catalog';
+import Chevron from './Chevron';
+import FilterBlock from './FilterBlock';
+
+interface Props {
+	options: FilterValue[];
+	selected: string[];
+	onChange: (selected: string[]) => void;
+}
+
+export default function CountrySelect({ options, selected, onChange }: Props) {
+	// The dropdown picks one country, but a shared link may carry several.
+	const several = selected.length > 1;
+
+	return (
+		<FilterBlock title="Country">
+			<div className="relative">
+				<select
+					aria-label="Country"
+					value={several ? 'several' : (selected[0] ?? '')}
+					onChange={(event) => onChange(event.target.value ? [event.target.value] : [])}
+					className={`peer eneba-select ${selected.length ? 'text-fg' : 'text-fg-muted'}`}
+				>
+					<option value="">All countries</option>
+					{several && (
+						<option value="several" disabled>
+							{selected.length} countries
+						</option>
+					)}
+					{options.map(({ value }) => (
+						<option key={value} value={value}>
+							{value}
+						</option>
+					))}
+				</select>
+				<Chevron className="pointer-events-none absolute top-3 right-3 rotate-180 peer-open:rotate-0" />
+			</div>
+		</FilterBlock>
+	);
+}
+import { useSearchParams, type NavigateOptions } from 'react-router';
+import { LIST_KEYS, SORTS, toSearchParams, type ListKey, type StoreParams } from '../../api/catalog';
+
+function wholeNumber(text: string | null) {
+	const number = text && /^\d+$/.test(text) ? Number(text) : undefined;
+	return Number.isSafeInteger(number) ? number : undefined;
+}
+
+export function parseStoreParams(search: URLSearchParams): StoreParams {
+	const lists = Object.fromEntries(
+		LIST_KEYS.map((key) => [key, search.getAll(key).filter((value) => value.trim())]),
+	) as Record<ListKey, string[]>;
+
+	let price_min = wholeNumber(search.get('price_min'));
+	let price_max = wholeNumber(search.get('price_max'));
+	// The API rejects a reversed range, so read it the other way round.
+	if (price_min !== undefined && price_max !== undefined && price_min > price_max) {
+		[price_min, price_max] = [price_max, price_min];
+	}
+
+	return {
+		...lists,
+		price_min,
+		price_max,
+		sort: SORTS.find((sort) => sort === search.get('sort')) ?? 'popularity',
+		page: wholeNumber(search.get('page')) || 1,
+	};
+}
+
+export function useStoreParams() {
+	const [search, setSearch] = useSearchParams();
+	const params = parseStoreParams(search);
+
+	// Anything but a page change goes back to page 1.
+	function update(patch: Partial<StoreParams>, options?: NavigateOptions) {
+		// flushSync, or a clicked checkbox shows its old state until the router's transition ends.
+		setSearch(toSearchParams({ ...params, page: 1, ...patch }), { flushSync: true, ...options });
+	}
+
+	function clearFilters() {
+		const empty = Object.fromEntries(LIST_KEYS.map((key) => [key, []]));
+		update({ ...empty, price_min: undefined, price_max: undefined });
+	}
+
+	const activeFilters =
+		LIST_KEYS.reduce((sum, key) => sum + params[key].length, 0) +
+		(params.price_min === undefined ? 0 : 1) +
+		(params.price_max === undefined ? 0 : 1);
+
+	return { params, update, clearFilters, activeFilters };
+}
+import { Outlet } from 'react-router';
+import Footer from './Footer';
+import Header from './Header';
+
+export default function Layout() {
+	return (
+		<div className="relative isolate flex min-h-dvh flex-col">
+			<a
+				href="#main"
+				className="sr-only bg-accent font-extrabold text-on-accent focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:px-4 focus:py-2"
+			>
+				Skip to content
+			</a>
+			<Header />
+			<main id="main" tabIndex={-1} className="mx-auto w-full max-w-page flex-1 px-4 py-8 outline-none">
+				<Outlet />
+			</main>
+			<Footer />
+		</div>
+	);
+}
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { renderRoute } from '../../test/render';
+
+beforeEach(() => {
+	vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+});
+
+test('renders the landmarks and the wordmark', () => {
+	renderRoute();
+	expect(screen.getByRole('banner')).toBeInTheDocument();
+	expect(screen.getByRole('main')).toBeInTheDocument();
+	expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Eneba' })).toHaveAttribute('href', '/');
+});
+
+test('the skip link is the first tab stop and points at main', async () => {
+	renderRoute();
+	await userEvent.tab();
+	const skip = screen.getByRole('link', { name: 'Skip to content' });
+	expect(skip).toHaveFocus();
+	expect(skip).toHaveAttribute('href', `#${screen.getByRole('main').id}`);
+});
+
+test('the header and the home page link to the store', () => {
+	renderRoute();
+	expect(screen.getByRole('link', { name: 'Store' })).toHaveAttribute('href', '/store');
+	expect(screen.getByRole('link', { name: 'Browse the store' })).toHaveAttribute('href', '/store');
+});
+
+test('an unknown path shows the 404 page, which links home', async () => {
+	renderRoute('/no/such/page');
+	expect(screen.getByRole('heading', { name: 'Highscore! 404' })).toBeInTheDocument();
+	await userEvent.click(screen.getByRole('link', { name: 'Continue browsing' }));
+	expect(screen.getByRole('heading', { name: 'Digital game keys' })).toBeInTheDocument();
+});
+import { render } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { routes } from '../router/routes';
+import { makeStore } from '../store/store';
+
+export function renderRoute(path = '/') {
+	const router = createMemoryRouter(routes, { initialEntries: [path] });
+	return {
+		router,
+		...render(
+			<Provider store={makeStore()}>
+				<RouterProvider router={router} />
+			</Provider>,
+		),
+	};
+}
+import { vi } from 'vitest';
+import type { FilterOptions, ProductList, ProductSummary } from '../api/catalog';
+
+export function product(overrides: Partial<ProductSummary> = {}): ProductSummary {
+	return {
+		id: 1,
+		slug: 'star-farm',
+		name: 'Star Farm',
+		platform: 'Steam',
+		region: 'Global',
+		genre: 'RPG',
+		cover_url: null,
+		release_date: '2020-01-01',
+		price_from_cents: 599,
+		currency: 'EUR',
+		offers_count: 4,
+		...overrides,
+	};
+}
+
+const values = (...names: string[]) => names.map((value, index) => ({ value, count: index + 1 }));
+
+export const filters: FilterOptions = {
+	platforms: values('Steam', 'Xbox'),
+	regions: values('Europe', 'Global'),
+	genres: values('Racing', 'RPG', ...Array.from({ length: 8 }, (_, index) => `Genre ${index + 3}`)),
+	countries: values('Austria', 'Brazil', 'Canada'),
+	product_types: values('Game'),
+	operating_systems: [],
+	price: { min_cents: 199, max_cents: 6999, currency: 'EUR' },
+};
+
+export const page = (items: ProductSummary[], total = items.length): ProductList => ({
+	items,
+	page: 1,
+	page_size: 24,
+	total,
+});
+
+const json = (body: unknown, status = 200) =>
+	new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+// Stubs fetch and returns the product request URLs, in order.
+export function mockApi(products: (url: URL) => ProductList | number = () => page([product()])) {
+	const requests: URL[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const url = new URL(request.url);
+		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
+		requests.push(url);
+		const result = products(url);
+		return typeof result === 'number' ? json({}, result) : json(result);
+	});
+	return requests;
+}
+import { Provider } from 'react-redux';
+import { flushSync } from 'react-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router';
+import { routes } from './router/routes';
+import { makeStore } from './store/store';
+
+const store = makeStore();
+const router = createBrowserRouter(routes);
+
+export default function App() {
+	return (
+		<Provider store={store}>
+			<RouterProvider router={router} flushSync={(callback) => void flushSync(callback)} />
+		</Provider>
+	);
+}
+@import 'tailwindcss';
+@import '@fontsource/metropolis/400.css';
+@import '@fontsource/metropolis/600.css';
+@import '@fontsource/metropolis/700.css';
+@import '@fontsource/metropolis/800.css';
+@import '../../shared/styles/tokens.css';
+
+@layer base {
+	:root {
+		color-scheme: dark;
+	}
+
+	body {
+		background-color: var(--color-page);
+		color: var(--color-fg);
+		font-family: var(--font-sans);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+}
+
+@layer components {
+	/* Browsers without `base-select` keep `none`: same closed box, native list. */
+	.eneba-select {
+		appearance: none;
+		width: 100%;
+		min-height: 2.5rem;
+		padding: 0 2.5rem 0 0.75rem;
+		border: 0;
+		background-color: rgb(0 0 0 / 0.2);
+		box-shadow: var(--shadow-field);
+		align-items: center;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	@supports (appearance: base-select) {
+		.eneba-select {
+			appearance: base-select;
+		}
+	}
+
+	.eneba-select::picker-icon {
+		display: none;
+	}
+
+	.eneba-select::picker(select) {
+		appearance: base-select;
+		width: anchor-size(width);
+		max-height: 10.9375rem;
+		padding: 0;
+		border: 0;
+		background-color: var(--color-surface-deep);
+		box-shadow: 0 2px 18px 0 rgb(40 20 80 / 0.33);
+	}
+
+	.eneba-select option {
+		min-height: 2.5rem;
+		padding-left: 0.8125rem;
+		background-color: var(--color-surface-deep);
+		color: var(--color-fg-muted);
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+
+	.eneba-select option::checkmark {
+		display: none;
+	}
+
+	.eneba-select option:checked,
+	.eneba-select option:hover,
+	.eneba-select option:focus {
+		background-color: var(--color-card);
+		color: var(--color-fg);
+	}
+}
+@theme static {
+	--color-page: #4618ac;
+	--color-surface: #5825cc;
+	--color-surface-deep: #351183;
+	--color-card: #1f0a4d;
+	--color-line: #3c1395;
+	--color-fg: #ffffff;
+	--color-fg-secondary: #dcd8e6;
+	--color-fg-muted: #b3aac9;
+	--color-accent: #fad318;
+	--color-on-accent: #000000;
+	--color-badge: #63e3c2;
+	--color-region: #23c299;
+	--color-discount: #84e916;
+	--color-danger: #eb002e;
+
+	--font-sans: Metropolis, Montserrat, 'Segoe UI', system-ui, Arial, sans-serif;
+
+	--text-2xs: 0.625rem;
+	--text-2xs--line-height: 1;
+	--text-xs: 0.75rem;
+	--text-xs--line-height: 1.5;
+	--text-sm: 0.875rem;
+	--text-sm--line-height: 1.5;
+	--text-base: 1rem;
+	--text-base--line-height: 1.5;
+	--text-lg: 1.125rem;
+	--text-lg--line-height: 1.25;
+	--text-xl: 1.25rem;
+	--text-xl--line-height: 1.25;
+	--text-2xl: 1.375rem;
+	--text-2xl--line-height: 1;
+	--text-3xl: 1.625rem;
+	--text-3xl--line-height: 1.25;
+	--text-4xl: 1.875rem;
+	--text-4xl--line-height: 1.25;
+	--text-5xl: 2rem;
+	--text-5xl--line-height: 1;
+
+	/* One Tailwind spacing step is 5px, not the default 4px: p-4 is 20px. */
+	--space-1: 0.3125rem;
+	--space-2: 0.625rem;
+	--space-3: 0.9375rem;
+	--space-4: 1.25rem;
+	--space-6: 1.875rem;
+	--space-8: 2.5rem;
+	--spacing: var(--space-1);
+
+	--radius-sm: 3px;
+	--radius-md: 10px;
+	--radius-pill: 9999px;
+
+	--shadow-field: inset 0 1px 3px 0 #1f0a4d;
+	--shadow-dropdown: 0 4px 4px 0 rgb(0 0 0 / 0.25);
+	--shadow-panel: 0 0 15px 0 rgb(0 0 0 / 0.4);
+
+	--container-page: 77.5rem;
+	--header-height: 3.5rem;
+}
+
+@media (min-width: 64rem) {
+	:root {
+		--header-height: 6.0625rem;
+	}
+}
+# Design notes
+
+Values observed on eneba.com (home, store listing, product page) at 1440 px and 390 px wide, on 2026-12-10. Besides style values, the logo (`app/frontend/src/assets/eneba-logo.svg`), favicon and touch icon (`app/frontend/public/`) were taken from `static.eneba.games`, at the owner's request. Apart from the 404 page, no text was copied.
+
+The tokens live in `app/shared/styles/tokens.css`. If you change a value, change both files.
+
+## Colors
+
+| Token | Value | Tailwind | Used for |
+|---|---|---|---|
+| `--color-page` | `#4618ac` | `bg-page` | Page and header background |
+| `--color-surface` | `#5825cc` | `bg-surface` | Filter groups, offer box |
+| `--color-surface-deep` | `#351183` | `bg-surface-deep` | Popovers, footer, chips |
+| `--color-card` | `#1f0a4d` | `bg-card` | Product card background |
+| `--color-line` | `#3c1395` | `border-line` | Dividers |
+| `--color-fg` | `#ffffff` | `text-fg` | Main text |
+| `--color-fg-secondary` | `#dcd8e6` | `text-fg-secondary` | Secondary text |
+| `--color-fg-muted` | `#b3aac9` | `text-fg-muted` | Old price, hints |
+| `--color-accent` | `#fad318` | `bg-accent`, `text-accent` | Primary buttons, text links, focus ring |
+| `--color-on-accent` | `#000000` | `text-on-accent` | Text on yellow |
+| `--color-badge` | `#63e3c2` | `bg-badge`, `border-badge` | Cashback badge, card border |
+| `--color-region` | `#23c299` | `text-region` | Region label ("GLOBAL") |
+| `--color-discount` | `#84e916` | `text-discount` | Discount percent, cashback amount |
+| `--color-danger` | `#eb002e` | `bg-danger` | Alerts |
+
+Contrast: `fg-muted` on `surface` is about 3.7:1, below 4.5:1 for small text. Use `fg-secondary` on `surface`.
+
+## Typography
+
+Eneba uses **Metropolis** (public domain). It is bundled from the `@fontsource/metropolis` package at weights 400, 600, 700 and 800. `--font-sans` is `Metropolis, Montserrat, 'Segoe UI', system-ui, Arial, sans-serif`; the later fonts are fallbacks.
+
+Weights: 400 body, 600 controls, 700 headings, 800 prices and buttons.
+
+| Token | Size | Line height | Used for |
+|---|---|---|---|
+| `--text-2xs` | 10 px | 1 | Tiny counters |
+| `--text-xs` | 12 px | 1.5 | Card meta |
+| `--text-sm` | 14 px | 1.5 | Card title, filter options |
+| `--text-base` | 16 px | 1.5 | Body, nav, filter headers |
+| `--text-lg` | 18 px | 1.25 | Section heading on product page |
+| `--text-xl` | 20 px | 1.25 | Small headings |
+| `--text-2xl` | 22 px | 1 | Card price |
+| `--text-3xl` | 26 px | 1.25 | Product title (desktop) |
+| `--text-4xl` | 30 px | 1.25 | Page heading (desktop; 24 px on mobile) |
+| `--text-5xl` | 32 px | 1 | Offer box price |
+
+## Spacing
+
+Eneba works on a 5 px rhythm, so `--spacing` (the Tailwind step) is 5 px: `p-1` = 5 px, `p-4` = 20 px, `h-10` = 50 px.
+
+| Token | Value |
+|---|---|
+| `--space-1` | 5 px |
+| `--space-2` | 10 px |
+| `--space-3` | 15 px |
+| `--space-4` | 20 px |
+| `--space-6` | 30 px |
+| `--space-8` | 40 px |
+
+## Radii and shadows
+
+Cards, buttons and fields are square. Only small items are rounded.
+
+| Token | Value | Used for |
+|---|---|---|
+| `--radius-sm` | 3 px | Checkboxes, small boxes |
+| `--radius-md` | 10 px | Gift card tiles |
+| `--radius-pill` | full | Filter chips, outline badges |
+| `--shadow-field` | `inset 0 1px 3px 0 #1f0a4d` | Text inputs |
+| `--shadow-dropdown` | `0 4px 4px 0 rgb(0 0 0 / 0.25)` | Dropdowns |
+| `--shadow-panel` | `0 0 15px 0 rgb(0 0 0 / 0.4)` | Floating panels |
+
+## Layout
+
+| Token | Value |
+|---|---|
+| `--container-page` | 1240 px (1200 px of content plus a 20 px gutter each side), `max-w-page` |
+| `--header-height` | 56 px; 97 px from 1024 px wide |
+
+## Components
+
+**404 page.** "Highscore! 404" at 61 px / 800 (37 px on mobile), one line of 21 px text (18 px), a 220 × 35 px white-outlined "Continue browsing" button, then the ghost artwork (1044 px wide, hidden under 1024 px) over a faint pixel-art background that also covers the header. The text and both images (`app/frontend/src/assets/not-found-*.png`) are Eneba's, at the owner's request.
+
+**Header.** Logo about 155 × 48 px on desktop (30 px high on mobile). Desktop: logo, a wide search field with a 1 px white border (about 530 × 55 px), language and currency, wishlist, cart, sign in. Below it a 50 px category strip, darkened with 25 % black. Mobile (390 px): one 56 px row with a menu button, logo and icon buttons.
+
+**Buttons.** About 35 px high, square, 15 px text at weight 800. Primary: yellow with black text. Secondary: transparent with a 1 px white border.
+
+**Product card.** About 222 px wide with 20 px gaps, `card` background, 1 px `badge` border, portrait cover. Under the cover: platform strip, title (2 lines), region in `region` color, "From" with the struck-through old price and discount, price at 22 px / 800, cashback in `discount` color. Mobile: a horizontal row with a small cover on the left and an add-to-cart button on the right.
+
+**Filter sidebar.** 220 px wide. Each group is a `surface` block with a 2 px `page`-colored divider and a 16 px / 800 header; an arrow on the right hides or opens it, with a yellow round badge for the number of checked values. Checkboxes are 20 px with a 2 px 70 % white border and 3 px radius, yellow with a dark tick when checked; 14 px / 600 labels, 70 % white counts, and a yellow "N more" link under long lists. Country is a dropdown: a 40 px sunken field with a `surface-deep` list (175 px high, 40 px rows, 12 px / 600). Price is two sunken 40 px fields with a dash between them. Active filters show as pill chips above the grid, with a yellow "Clear all". Mobile: the sidebar is replaced by a "Sort and filter" pill button.
+
+**Price and badges.** Price: weight 800, white. Old price: `fg-muted`, struck through. Discount: `discount`. Cashback badge: `badge` background with dark text, over the cover. Offer box (product page): `surface` panel, 350 px wide, with a 32 px price, a full-width yellow button and a square add-to-cart button. Mobile: the offer box is full width under the title.
+```
+
+### [2026-12-11T12:10:00.134Z] tool
+
+**tool_result**
+
+```
+cmd/seed:
+main.go
+
+internal/catalog:
+countries.go
+countries_test.go
+handler.go
+handler_test.go
+model.go
+query.go
+query_test.go
+repository.go
+repository_test.go
+seed.go
+seed_data.go
+seed_test.go
+service.go
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// seedSource is fixed so that every run produces the same data.
+const seedSource = 42
+
+var ErrAlreadySeeded = errors.New("products already exist")
+
+type SeedCounts struct {
+	Products int
+	Sellers  int
+	Offers   int
+}
+
+type seedSeller struct {
+	name   string
+	rating float64
+}
+
+type seedOffer struct {
+	seller     int // index in the sellers slice
+	priceCents int
+	stock      int
+	active     bool
+}
+
+type seedProduct struct {
+	seedItem
+	slug        string
+	description string
+	region      string
+	popularity  int
+	offers      []seedOffer
+}
+
+// Seed fills an empty catalog. With reset it replaces the existing one.
+func Seed(ctx context.Context, pool *pgxpool.Pool, reset bool) (SeedCounts, error) {
+	sellers, products := generate()
+	counts := SeedCounts{Products: len(products), Sellers: len(sellers)}
+	for _, p := range products {
+		counts.Offers += len(p.offers)
+	}
+
+	// BeginFunc commits if the function returns nil and rolls back otherwise.
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if reset {
+			for _, table := range []string{"offers", "products", "sellers"} {
+				if _, err := tx.Exec(ctx, "DELETE FROM "+table); err != nil {
+					return fmt.Errorf("delete %s: %w", table, err)
+				}
+			}
+		} else {
+			var exists bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM products)").Scan(&exists); err != nil {
+				return fmt.Errorf("check for products: %w", err)
+			}
+			if exists {
+				return ErrAlreadySeeded
+			}
+		}
+		return insert(ctx, tx, sellers, products)
+	})
+	if err != nil {
+		return SeedCounts{}, err
+	}
+	return counts, nil
+}
+
+// insert sends everything in batches, because each separate round trip to a remote database is slow.
+func insert(ctx context.Context, tx pgx.Tx, sellers []seedSeller, products []seedProduct) error {
+	sellerIDs := make([]int64, len(sellers))
+	productIDs := make([]int64, len(products))
+
+	batch := &pgx.Batch{}
+	for i, s := range sellers {
+		batch.Queue("INSERT INTO sellers (name, rating) VALUES ($1, $2) RETURNING id", s.name, s.rating).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&sellerIDs[i]) })
+	}
+	for i, p := range products {
+		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity,
+				product_type, operating_systems)
+			VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8, $9, $10) RETURNING id`,
+			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity,
+			p.productType, orEmpty(p.operatingSystems)).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&productIDs[i]) })
+	}
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return fmt.Errorf("insert sellers and products: %w", err)
+	}
+
+	var offers [][]any
+	for i, p := range products {
+		for _, o := range p.offers {
+			offers = append(offers, []any{productIDs[i], sellerIDs[o.seller], o.priceCents, currencyEUR, o.stock, o.active})
+		}
+	}
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"offers"},
+		[]string{"product_id", "seller_id", "price_cents", "currency", "stock_count", "active"},
+		pgx.CopyFromRows(offers))
+	if err != nil {
+		return fmt.Errorf("insert offers: %w", err)
+	}
+	return nil
+}
+
+func generate() ([]seedSeller, []seedProduct) {
+	rng := rand.New(rand.NewSource(seedSource))
+
+	sellers := make([]seedSeller, len(sellerNames))
+	for i, name := range sellerNames {
+		// 38 to 50 tenths, so 3.8 to 5.0.
+		sellers[i] = seedSeller{name: name, rating: float64(38+rng.Intn(13)) / 10}
+	}
+
+	var items []seedItem
+	for _, game := range seedGames {
+		items = append(items, seedItem{game, typeGame, gameSystems(rng, game.platform)})
+	}
+	items = append(items, seedItems...)
+
+	products := make([]seedProduct, len(items))
+	for i, item := range items {
+		products[i] = seedProduct{
+			seedItem:    item,
+			slug:        slugify(item.name + " " + item.platform),
+			description: describe(item),
+			region:      seedRegions[rng.Intn(len(seedRegions))],
+			popularity:  rng.Intn(1001),
+			offers:      generateOffers(rng, len(sellers)),
+		}
+	}
+	return sellers, products
+}
+
+// gameSystems gives every PC game Windows and some of them Mac or Linux. Console games have none.
+func gameSystems(rng *rand.Rand, platform string) []string {
+	if platform != steam && platform != eaApp && platform != epicGames {
+		return nil
+	}
+	systems := []string{windows}
+	if rng.Intn(100) < 30 {
+		systems = append(systems, mac)
+	}
+	if rng.Intn(100) < 20 {
+		systems = append(systems, linux)
+	}
+	return systems
+}
+
+func describe(item seedItem) string {
+	if item.productType == typeGame {
+		return fmt.Sprintf("%s is a %s game. This is a digital key to activate on %s.",
+			item.name, item.genre, item.platform)
+	}
+	return item.name + " is delivered as a digital code."
+}
+
+func generateOffers(rng *rand.Rand, sellerCount int) []seedOffer {
+	base := 499 + rng.Intn(6999-499+1)
+	count := 3 + rng.Intn(3)
+
+	offers := make([]seedOffer, count)
+	// Perm gives every offer of a product a different seller.
+	for i, seller := range rng.Perm(sellerCount)[:count] {
+		offer := seedOffer{
+			seller:     seller,
+			priceCents: base * (70 + rng.Intn(61)) / 100,
+			stock:      1 + rng.Intn(50),
+			active:     true,
+		}
+		// About 5% of offers are unavailable. The first one never is, so no product disappears.
+		if i > 0 && rng.Intn(100) < 7 {
+			if rng.Intn(2) == 0 {
+				offer.stock = 0
+			} else {
+				offer.active = false
+			}
+		}
+		offers[i] = offer
+	}
+	return offers
+}
+
+var plainLetters = strings.NewReplacer("'", "", "’", "", "é", "e", "ō", "o", "ö", "o")
+
+func slugify(text string) string {
+	words := strings.FieldsFunc(plainLetters.Replace(strings.ToLower(text)), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
+	return strings.Join(words, "-")
+}
+package catalog
+
+type seedGame struct {
+	name        string
+	platform    string
+	genre       string
+	releaseDate string
+}
+
+const (
+	steam       = "Steam"
+	xbox        = "Xbox"
+	playStation = "PlayStation"
+	nintendo    = "Nintendo"
+	eaApp       = "EA App"
+	epicGames   = "Epic Games"
+
+	action     = "Action"
+	adventure  = "Adventure"
+	rpg        = "RPG"
+	shooter    = "Shooter"
+	strategy   = "Strategy"
+	simulation = "Simulation"
+	sports     = "Sports"
+	racing     = "Racing"
+	puzzle     = "Puzzle"
+	indie      = "Indie"
+)
+
+var seedRegions = []string{regionGlobal, regionEurope, regionUS}
+
+// Invented names, not real companies.
+var sellerNames = []string{
+	"KeyHarbor", "PixelVault", "LootLantern", "NovaKeys", "QuestCrate",
+	"GameGrove", "ByteBazaar", "CipherCart", "RespawnDepot",
+}
+
+var seedGames = []seedGame{
+	{"The Witcher 3: Wild Hunt", steam, rpg, "2015-05-19"},
+	{"Cyberpunk 2077", steam, rpg, "2020-12-10"},
+	{"Elden Ring", steam, rpg, "2022-02-25"},
+	{"Baldur's Gate 3", steam, rpg, "2023-08-03"},
+	{"Red Dead Redemption 2", steam, adventure, "2019-12-05"},
+	{"Grand Theft Auto V", steam, action, "2015-04-14"},
+	{"Counter-Strike: Source", steam, shooter, "2004-11-01"},
+	{"Half-Life 2", steam, shooter, "2004-11-16"},
+	{"Half-Life: Alyx", steam, shooter, "2020-03-23"},
+	{"Portal 2", steam, puzzle, "2011-04-19"},
+	{"Left 4 Dead 2", steam, shooter, "2009-11-17"},
+package catalog
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type PostgresRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{pool: pool}
+}
+
+// Products returns one page of products and the number of matches on all pages.
+func (r *PostgresRepository) Products(ctx context.Context, p Params) ([]Product, int, error) {
+	page, count := buildQuery(p)
+
+	var total int
+	if err := r.pool.QueryRow(ctx, count.sql, count.args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count products: %w", err)
+	}
+
+	rows, err := r.pool.Query(ctx, page.sql, page.args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("query products: %w", err)
+	}
+	products, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Product])
+	if err != nil {
+		return nil, 0, fmt.Errorf("read products: %w", err)
+	}
+	return products, total, nil
+}
+
+func (r *PostgresRepository) Filters(ctx context.Context) (FilterOptions, error) {
+	var options FilterOptions
+	var err error
+
+	if options.Platforms, err = r.filterValues(ctx, "p.platform", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Regions, err = r.filterValues(ctx, "p.region", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.Genres, err = r.filterValues(ctx, "p.genre", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	if options.ProductTypes, err = r.filterValues(ctx, "p.product_type", ""); err != nil {
+		return FilterOptions{}, err
+	}
+	// unnest turns each product into one row per operating system.
+	options.OperatingSystems, err = r.filterValues(ctx, "os", " CROSS JOIN unnest(p.operating_systems) AS os")
+	if err != nil {
+		return FilterOptions{}, err
+	}
+
+	err = r.pool.QueryRow(ctx,
+		"SELECT coalesce(min(o.price_from_cents), 0), coalesce(max(o.price_from_cents), 0), coalesce(min(o.currency), $1)"+listedProducts,
+		currencyEUR,
+	).Scan(&options.Price.MinCents, &options.Price.MaxCents, &options.Price.Currency)
+	if err != nil {
+		return FilterOptions{}, fmt.Errorf("query price range: %w", err)
+	}
+	return options, nil
+}
+
+// filterValues puts column and join into the SQL text, so they must never come from user input.
+// Products without a value (an empty genre or platform) are not counted.
+func (r *PostgresRepository) filterValues(ctx context.Context, column, join string) ([]FilterValue, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+column+", count(*)"+listedProducts+join+
+			" WHERE "+column+" <> '' GROUP BY "+column+" ORDER BY "+column)
+	if err != nil {
+		return nil, fmt.Errorf("query values of %s: %w", column, err)
+	}
+	values, err := pgx.CollectRows(rows, pgx.RowToStructByPos[FilterValue])
+	if err != nil {
+		return nil, fmt.Errorf("read values of %s: %w", column, err)
+	}
+	return values, nil
+}
+{
+	"name": "eia-app-frontend",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build",
+		"lint": "eslint .",
+		"typecheck": "tsc",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@fontsource/metropolis": "^5.3.1",
+		"@reduxjs/toolkit": "^2.16.0",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1",
+		"react-redux": "^9.3.1",
+		"react-router": "^7.18.7"
+	},
+	"devDependencies": {
+		"@eslint/js": "^10.0.1",
+		"@tailwindcss/vite": "^4.3.5",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/jest-dom": "^8.0.0",
+		"@testing-library/react": "^16.3.3",
+		"@testing-library/user-event": "^14.6.15",
+		"@types/node": "^22.20.7",
+		"@types/react": "^19.3.3",
+		"@types/react-dom": "^19.3.0",
+		"@vitejs/plugin-react": "^6.3.1",
+		"eslint": "^10.16.0",
+		"eslint-plugin-react-hooks": "^7.1.1",
+		"globals": "^17.15.0",
+		"jsdom": "^29.1.1",
+		"tailwindcss": "^4.3.5",
+		"typescript": "~6.0.3",
+		"typescript-eslint": "^8.75.0",
+		"vite": "^8.4.2",
+		"vitest": "^5.1.2"
+	}
+}
+```
+
+### [2026-12-11T12:10:02.954Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && export MSYS_NO_PATHCONV=1; playwright-cli eval "document.title"; playwright-cli find --regex "/categories|accept all|cookie/i" | head -60; playwright-cli screenshot --filename=home.png
+description: Check eneba.com loaded and find the menu
+```
+
+### [2026-12-11T12:10:09.894Z] tool
+
+**tool_result**
+
+````
+### Result
+"Buy Games, Gift Cards & Top Ups Cheaper"
+### Ran Playwright code
+```js
+await page.evaluate('() => (document.title)');
+```
+### Page
+- Page URL: https://www.eneba.com/
+- Page Title: Buy Games, Gift Cards & Top Ups Cheaper
+- Console: 0 errors, 2 warnings
+### Events
+- New console entries: .playwright-cli\console-2026-12-11T12-09-48-644Z.log#L1-L2
+### Result
+Found 28 matches for /categories|accept all|cookie/i:
+
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - navigation [ref=e43]:
+        - list [ref=e44]:
+          - listitem [ref=e45]:
+            - link "Categories" [ref=e46] [cursor=pointer]:
+              - /url: /store/all
+          - listitem [ref=e49]:
+            - link "Cheap Games" [ref=e50] [cursor=pointer]:
+
+----
+
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - main [ref=e76]:
+      - generic [ref=e77]:
+        - list [ref=e79]:
+          ...
+          - listitem [ref=e87]:
+            - link "ENEBA ADVENT CALENDAR | DEC 26":
+              - /url: /promo/eneba-advent-calendar?itm_source=eneba&itm_medium=banner&itm_campaign=Advent_calendar_deals
+            - button "ENEBA ADVENT CALENDAR | DEC 26" [ref=e88] [cursor=pointer]
+        - generic [ref=e89]:
+          - button "Show previous categories" [disabled] [ref=e90]
+          - navigation [ref=e93]:
+            - link "Games" [ref=e94] [cursor=pointer]:
+              - /url: /store/games?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Games
+            - link "Gaming eCards" [ref=e100] [cursor=pointer]:
+              - /url: /store/gaming-gift-cards?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Gaming%20eCards
+            - link "eGift Cards" [ref=e106] [cursor=pointer]:
+              - /url: /store/e-gift-cards?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=eGift%20Cards
+            - link "E-money" [ref=e109] [cursor=pointer]:
+              - /url: /store/e-money-prepaid-credit-cards?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=E-money
+            - link "Steam" [ref=e114] [cursor=pointer]:
+              - /url: /store/steam-games?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Steam
+            - link "Steam Gift Cards" [ref=e117] [cursor=pointer]:
+              - /url: /store/steam-gift-cards?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Steam%20Gift%20Cards
+            - link "PSN" [ref=e122] [cursor=pointer]:
+              - /url: /store/psn?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=PSN
+            - link "Xbox" [ref=e125] [cursor=pointer]:
+              - /url: /store/xbox?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Xbox
+            - link "FIFA" [ref=e128] [cursor=pointer]:
+              - /url: /store/game-points-fut?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=FIFA
+            - link "Fortnite" [ref=e132] [cursor=pointer]:
+              - /url: /collection/fortnite-skins-and-v-bucks?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Fortnite
+            - link "Amazon" [ref=e137] [cursor=pointer]:
+              - /url: /store/amazon-gift-cards?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Amazon
+            - link "Apple" [ref=e144] [cursor=pointer]:
+              - /url: /store/apple-gift-cards?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Apple
+            - link "Mobile games" [ref=e148] [cursor=pointer]:
+              - /url: /store/top-up-games?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Mobile%20games
+            - link "Spotify" [ref=e154] [cursor=pointer]:
+              - /url: /store/spotify-gift-cards?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Spotify
+            - link "Netflix" [ref=e157] [cursor=pointer]:
+              - /url: /store/netflix-gift-cards?enb_campaign=Homepage&enb_content=Main%20Categories%20Navigation&enb_medium=link&enb_source=https%3A%2F%2Fwww.eneba.com%2F&enb_term=Netflix
+            - link "Nintendo" [ref=e160] [cursor=pointer]:
+### Result
+- [Screenshot of viewport](./home.png)
+### Ran Playwright code
+```js
+// Screenshot viewport and save it as ./home.png
+await page.screenshot({
+  path: './home.png',
+  scale: 'css',
+  type: 'png'
+});
+```
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+````
+
+### [2026-12-11T12:10:11.673Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && playwright-cli click e46 | head -20; playwright-cli screenshot --filename=menu.png
+description: Open the Categories menu and screenshot it
+```
+
+### [2026-12-11T12:10:17.617Z] tool
+
+**tool_result**
+
+````
+### Ran Playwright code
+```js
+await page.getByRole('link', { name: 'Categories' }).click();
+```
+### Page
+- Page URL: https://www.eneba.com/
+- Page Title: Buy Games, Gift Cards & Top Ups Cheaper
+- Console: 0 errors, 2 warnings
+### Snapshot
+- [Snapshot](.playwright-cli\page-2026-12-11T12-10-15-848Z.yml)
+### Result
+- [Screenshot of viewport](./menu.png)
+### Ran Playwright code
+```js
+// Screenshot viewport and save it as ./menu.png
+await page.screenshot({
+  path: './menu.png',
+  scale: 'css',
+  type: 'png'
+});
+```
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+````
+
+### [2026-12-11T12:10:19.214Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\083490066569\scratchpad\menu.png
+```
+
+### [2026-12-11T12:10:19.289Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T12:10:21.759Z] assistant
+
+The menu is a left drawer with 14 entries, some with submenus. Next I'll look at its structure so I can walk every entry.
+
+### [2026-12-11T12:10:23.455Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && cat > dom.js <<'EOF'
+async page => await page.evaluate(() => {
+	const all = [...document.querySelectorAll('*')].find((el) => el.children.length === 0 && el.textContent.trim() === 'Gift Guide' && el.getBoundingClientRect().x < 400);
+	let box = all;
+	while (box && !box.textContent.includes('All offers')) box = box.parentElement;
+	return box.outerHTML.replace(/<svg[\s\S]*?<\/svg>/g, '<svg/>').slice(0, 5000);
+})
+EOF
+playwright-cli --raw run-code --filename=dom.js
+description: Inspect the menu's HTML structure
+```
+
+### [2026-12-11T12:10:26.439Z] tool
+
+**tool_result**
+
+```
+"<ul class=\"osK4dT Fb0Y7i P8rtGW l0hbuc\"><li class=\"MPoNoS Fb0Y7i\"><a class=\"CXBJWf Fb0Y7i fmzLYJ\" href=\"/store/all\"><span>All offers</span></a></li><li class=\"MPoNoS Fb0Y7i wntHyQ\"><a class=\"CXBJWf Fb0Y7i wntHyQ fmzLYJ\" href=\"/top-up-games\"><span>Mobile games</span></a><ul class=\"osK4dT\"><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-games\"><span>All offers</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-pubg-mobile-uc-global\"><span>PUBG UC</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-genshin-impact-genesis-crystals-europe\"><span>Genshin Impact</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-marvel-rivals-pc-playstation-xbox-lattices-global\"><span>Marvel Rivals</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-wuthering-waves-lunites-global\"><span>Wuthering Waves</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-zenless-zone-zero-monochrome-europe\"><span>Zenless Zone Zero</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-honkai-star-rail-oneiric-shard-europe\"><span>Honkai Star Rail</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-ml-diamonds-global\"><span>Mobile Legends</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-free-fire-diamonds-global\"><span>Free Fire</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-poppo-live-coins-global\"><span>Poppo</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-delta-force-coins-global\"><span>Delta Force</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/top-up-blood-strike-gold-global\"><span>Blood Strike</span></a></li></ul></li><li class=\"MPoNoS Fb0Y7i wntHyQ\"><a class=\"CXBJWf Fb0Y7i wntHyQ fmzLYJ\" href=\"/store/games\"><span>Games</span></a><ul class=\"osK4dT\"><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/games\"><span>All offers</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/collection/cheap-steam-games\"><span>Cheap Steam games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/trending-games-2026?itm_source=eneba&amp;itm_medium=menu&amp;itm_campaign=trendinggamesof2026\"><span>Trending now <span class=\"qdQfqU\">New</span></span></a></li><li class=\"MPoNoS wntHyQ\"><button type=\"button\" class=\"CXBJWf wntHyQ AYXRjo\"><span>Platforms</span></button><ul class=\"osK4dT\"><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/games\"><span>All offers</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/steam-games\"><span>Steam Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/psn-games\"><span>PSN Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/xbox-games\"><span>Xbox Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/nintendo-games\"><span>Nintendo Switch Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/epic-games\"><span>Epic Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/origin-games\"><span>Origin Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/uplay-games\"><span>Ubisoft Connect Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/gog-games\"><span>GOG Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/battle-net-games\"><span>Battle.net Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/upcoming-games\"><span>Upcoming Games</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/dlcs\"><span>DLCs</span></a></li></ul></li><li class=\"MPoNoS wntHyQ\"><button type=\"button\" class=\"CXBJWf wntHyQ AYXRjo\"><span>Popular Genres</span></button><ul class=\"osK4dT\"><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/single-player-games\"><span>Singleplayer</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/multiplayer-games\"><span>Multiplayer</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/action-games\"><span>Action</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/first-person-games\"><span>First Person</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/third-person-games\"><span>Third Person</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/simulation-games\"><span>Simulation</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/sport-games\"><span>Sports</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/co-op-games\"><span>Co-Op</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/fps-games\"><span>FPS/TPS</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/adventure-games\"><span>Adventure</span></a></li><li class=\"MPoNoS\"><a class=\"CXBJWf fmzLYJ\" href=\"/store/strategy-games\"><span>Strategy</span></a></li><li class=\"MPoNo"
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-11T12:10:30.416Z] assistant
+
+The whole tree is in the DOM, nested up to three levels. I'll still open each top entry in turn, so lazy-loaded submenus aren't missed, then extract the tree.
+
+### [2026-12-11T12:10:35.297Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && cat > walk.js <<'EOF'
+async page => {
+	const root = page.locator('ul', { has: page.locator(':scope > li > a[href="/store/all"]') }).first();
+	const items = root.locator(':scope > li');
+	const extract = () => root.evaluate((ul) => {
+		const walk = (list) => [...list.querySelectorAll(':scope > li')].map((li) => {
+			const label = li.querySelector(':scope > a, :scope > button');
+			const sub = li.querySelector(':scope > ul');
+			const clone = label.cloneNode(true);
+			clone.querySelectorAll('span span').forEach((s) => s.remove());
+			return { name: clone.textContent.trim(), href: label.getAttribute('href')?.split('?')[0] ?? null, children: sub ? walk(sub) : [] };
+		});
+		return walk(ul);
+	});
+	const before = JSON.stringify(await extract());
+	const log = [];
+	const count = await items.count();
+	for (let i = 0; i < count; i++) {
+		const label = items.nth(i).locator(':scope > a');
+		const hasSub = (await items.nth(i).locator(':scope > ul').count()) > 0;
+		await label.hover();
+		await page.waitForTimeout(800);
+		let shot = '';
+		if (hasSub) { shot = `sub${i}.png`; await page.screenshot({ path: shot }); }
+		log.push([await label.innerText(), hasSub, shot]);
+	}
+	const tree = await extract();
+	return { changed: before !== JSON.stringify(tree), log, url: page.url(), tree };
+}
+EOF
+playwright-cli --raw run-code --filename=walk.js > tree.json; cat > show.cjs <<'EOF'
+const d = JSON.parse(require('fs').readFileSync('tree.json', 'utf8'));
+console.log('changed on hover:', d.changed, d.url);
+console.log(d.log.map((l) => l.join(' | ')).join('\n'));
+const walk = (n, depth) => n.forEach((x) => { console.log('\t'.repeat(depth) + x.name + (x.href ? '  ' + x.href : '')); walk(x.children, depth + 1); });
+walk(d.tree, 0);
+EOF
+node show.cjs
+description: Hover each menu entry and extract the category tree
+timeout: 180000
+```
+
+### [2026-12-11T12:11:08.104Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 1
+<anonymous_script>:1
+### Error
+^
+
+SyntaxError: Unexpected token '#', "### Error
+"... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at Object.<anonymous> (C:\Users\user\AppData\Local\Temp\claude\s\083490066569\scratchpad\show.cjs:1:16)
+    at Module._compile (node:internal/modules/cjs/loader:1688:14)
+    at Object..js (node:internal/modules/cjs/loader:1820:10)
+    at Module.load (node:internal/modules/cjs/loader:1423:32)
+    at Function._load (node:internal/modules/cjs/loader:1246:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:322:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:36:49
+
+Node.js v22.18.0
+```
+
+### [2026-12-11T12:11:09.723Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && head -c 1500 tree.json
+description: Show the extraction error
+```
+
+### [2026-12-11T12:11:10.302Z] tool
+
+**tool_result**
+
+```
+### Error
+locator.hover: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('ul').filter({ has: locator(':scope > li > a[href="/store/all"]') }).first().locator(':scope > li').first().locator(':scope > a')[22m
+[2m    - locator resolved to <a href="/store/all" class="CXBJWf d3kAJw P8rtGW wntHyQ fmzLYJ">…</a>[22m
+[2m  - attempting hover action[22m
+[2m    2 × waiting for element to be visible and stable[22m
+[2m      - element is visible and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <a href="/top-up-games" class="CXBJWf Fb0Y7i wntHyQ fmzLYJ">…</a> from <div class="qc3Lsd bu2qSf l6_xFA">…</div> subtree intercepts pointer events[22m
+[2m    - retrying hover action[22m
+[2m    - waiting 20ms[22m
+[2m    - waiting for element to be visible and stable[22m
+[2m    - element is visible and stable[22m
+[2m    - scrolling into view if needed[22m
+[2m    - done scrolling[22m
+[2m    - <a href="/top-up-games" class="CXBJWf Fb0Y7i wntHyQ fmzLYJ">…</a> from <div class="qc3Lsd bu2qSf l6_xFA">…</div> subtree intercepts pointer events[22m
+[2m  2 × retrying hover action[22m
+[2m      - waiting 100ms[22m
+[2m      - waiting for element to be visible and stable[22m
+[2m      - element is visible and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <div class="C3SAGm">…</div> from <div class="qc3Lsd bu2qSf l6_xFA">…</div> subtree intercep
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-11T12:11:12.620Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && playwright-cli screenshot --filename=state.png >/dev/null
+description: Screenshot the current menu state
+```
+
+### [2026-12-11T12:11:12.974Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\083490066569\scratchpad\state.png
+```
+
+### [2026-12-11T12:11:13.861Z] tool
+
+**tool_result**
+
+```
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-11T12:11:13.887Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T12:11:17.009Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && playwright-cli mousemove 378 169 >/dev/null; playwright-cli mousedown >/dev/null; playwright-cli mouseup >/dev/null; playwright-cli screenshot --filename=state.png | head -3; playwright-cli eval "location.href"
+description: Click the Games arrow and screenshot
+```
+
+### [2026-12-11T12:11:17.364Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\083490066569\scratchpad\state.png
+```
+
+### [2026-12-11T12:11:21.925Z] tool
+
+**tool_result**
+
+````
+### Result
+- [Screenshot of viewport](./state.png)
+### Ran Playwright code
+### Result
+"https://www.eneba.com/"
+### Ran Playwright code
+```js
+await page.evaluate('() => (location.href)');
+```
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+````
+
+### [2026-12-11T12:11:21.970Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T12:11:25.680Z] assistant
+
+The menu works as drill-down panels with a back arrow. Now I'll click into every submenu, at every level, and record what's actually shown.
+
+### [2026-12-11T12:11:30.556Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && cat > walk.js <<'EOF'
+async page => {
+	await page.reload();
+	await page.getByRole('link', { name: 'Categories' }).click();
+	await page.waitForTimeout(1500);
+	const root = page.locator('ul', { has: page.locator(':scope > li > a[href="/store/all"]') }).first();
+	const visited = [];
+	const walk = async (list, path) => {
+		const items = list.locator(':scope > li');
+		const out = [];
+		for (let i = 0; i < await items.count(); i++) {
+			const label = items.nth(i).locator(':scope > a, :scope > button');
+			const info = await label.evaluate((el) => {
+				const clone = el.cloneNode(true);
+				clone.querySelectorAll('span span').forEach((s) => s.remove());
+				return { name: clone.textContent.trim(), href: el.getAttribute('href')?.split('?')[0] ?? null };
+			});
+			const sub = items.nth(i).locator(':scope > ul');
+			if (await sub.count()) {
+				await label.click({ timeout: 5000 });
+				await page.waitForTimeout(700);
+				const name = [...path, info.name];
+				// The panel's first row must be reachable, which means it really opened.
+				await sub.locator(':scope > li > a, :scope > li > button').first().click({ trial: true, timeout: 5000 });
+				visited.push(name.join(' > '));
+				info.children = await walk(sub, name);
+				await page.mouse.click(22, 31);
+				await page.waitForTimeout(700);
+			}
+			out.push(info);
+		}
+		return out;
+	};
+	const tree = await walk(root, []);
+	return { url: page.url(), visited, tree };
+}
+EOF
+playwright-cli --raw run-code --filename=walk.js > tree.json; head -c 1 tree.json | grep -q '{' || head -c 2000 tree.json
+cat > show.cjs <<'EOF'
+const d = JSON.parse(require('fs').readFileSync('tree.json', 'utf8'));
+console.log(d.url, d.visited.length, 'panels');
+console.log(d.visited.join('\n'));
+const walk = (n, depth) => n.forEach((x) => { console.log('\t'.repeat(depth) + x.name + (x.href ? '  ' + x.href : '')); walk(x.children || [], depth + 1); });
+walk(d.tree, 0);
+EOF
+node show.cjs
+description: Click through every submenu and record entries
+timeout: 400000
+```
+
+### [2026-12-11T12:11:34.718Z] tool
+
+**tool_result**
+
+```
+https://www.eneba.com/ 0 panels
+
+Categories  /store/all
+Cheap Games  /promo/cheap-games
+Software  /store/software
+eGift Cards  /store/e-gift-cards
+GTA  /promo/gta-6-keys
+Warhammer 40K  /promo/warhammer-game-keys
+Giveaway  /promo/mega-giveaway
+Day 11  /promo/eneba-advent-calendar
+Surfshark VPN  /surfshark-promo-surfshark-vpn-unlimited-devices-2-month-trial-key-global
+GOTY '26  /promo/game-awards-2026
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-11T12:11:38.251Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && sed -i "s/}).first();\n\tconst visited/X/; s/has: page.locator(':scope > li > a\[href=\"\/store\/all\"\]') }).first();/has: page.locator(':scope > li > a[href=\"\/store\/all\"]'), hasText: 'Gift Guide' }).first();/" walk.js && playwright-cli --raw run-code --filename=walk.js > tree.json; head -c 1 tree.json | grep -q '{' || head -c 2000 tree.json; node show.cjs
+description: Rerun the submenu walk on the correct list
+timeout: 500000
+```
+
+### [2026-12-11T12:11:46.959Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 1
+### Error
+locator.click: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for locator('ul').filter({ hasText: 'Gift Guide' }).filter({ has: locator(':scope > li > a[href="/store/all"]') }).first().locator(':scope > li').first().locator(':scope > a, :scope > button')[22m
+[2m    - locator resolved to <a href="/store/all" class="CXBJWf d3kAJw P8rtGW wntHyQ fmzLYJ">…</a>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is visible, enabled and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <a href="/store/all" class="CXBJWf Fb0Y7i fmzLYJ">…</a> from <ul class="osK4dT Fb0Y7i P8rtGW l0hbuc">…</ul> subtree intercepts pointer events[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is visible, enabled and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <a href="/store/all" class="CXBJWf Fb0Y7i fmzLYJ">…</a> from <ul class="osK4dT Fb0Y7i P8rtGW l0hbuc">…</ul> subtree intercepts pointer events[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    9 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is visible, enabled and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <a href="/store/all" class="CXBJWf Fb0Y7i fmzLYJ">…</a> from <ul class="osK4dT Fb0Y7i P8rtGW l0hbuc">…</ul> subtree intercepts pointer events[22m
+[2m    - retrying click action[22m
+[2m      - waiting 500ms[22m
+
+<anonymous_script>:1
+### Error
+^
+
+SyntaxError: Unexpected token '#', "### Error
+"... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at Object.<anonymous> (C:\Users\user\AppData\Local\Temp\claude\s\083490066569\scratchpad\show.cjs:1:16)
+    at Module._compile (node:internal/modules/cjs/loader:1688:14)
+    at Object..js (node:internal/modules/cjs/loader:1820:10)
+    at Module.load (node:internal/modules/cjs/loader:1423:32)
+    at Function._load (node:internal/modules/cjs/loader:1246:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:322:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:36:49
+
+Node.js v22.18.0
+```
+
+### [2026-12-11T12:11:51.357Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && sed -i "s/has: page.locator(':scope > li > a\[href=\"\/store\/all\"\]'), hasText: 'Gift Guide' }).first();/has: page.locator(':scope > li > a[href=\"\/store\/all\"]', { hasText: 'All offers' }) }).first();/" walk.js && playwright-cli --raw run-code --filename=walk.js > tree.json; head -c 1 tree.json | grep -q '{' || head -c 1500 tree.json; node show.cjs
+description: Rerun the submenu walk with a stricter selector
+timeout: 500000
+```
+
+### [2026-12-11T12:12:48.778Z] tool
+
+**tool_result**
+
+```
+https://www.eneba.com/ 32 panels
+Mobile games
+Games
+Games > Platforms
+Games > Popular Genres
+Games > Niche Genres
+Games > Skins & Bundles
+Games > Discover by price
+Gaming eCards
+Gaming eCards > PC Gift Cards
+Gaming eCards > Console Gift Cards
+Gaming eCards > Gift cards by price
+Gaming eCards > Game Points
+eGift Cards
+eGift Cards > Popular eGift Cards
+eGift Cards > Entertainment
+eGift Cards > Travel
+eGift Cards > Food
+eGift Cards > Gift cards by price
+E-money cards
+PSN
+PSN > PSN list
+PSN > Gift cards by price
+Xbox
+Xbox > Xbox list
+Xbox > Memberships
+Xbox > Gift cards by price
+Xbox > Games by price
+Nintendo
+Nintendo > Nintendo list
+Nintendo > Discover by price
+Software
+eSIM
+All offers  /store/all
+Mobile games  /top-up-games
+	All offers  /top-up-games
+	PUBG UC  /top-up-pubg-mobile-uc-global
+	Genshin Impact  /top-up-genshin-impact-genesis-crystals-europe
+	Marvel Rivals  /top-up-marvel-rivals-pc-playstation-xbox-lattices-global
+	Wuthering Waves  /top-up-wuthering-waves-lunites-global
+	Zenless Zone Zero  /top-up-zenless-zone-zero-monochrome-europe
+	Honkai Star Rail  /top-up-honkai-star-rail-oneiric-shard-europe
+	Mobile Legends  /top-up-ml-diamonds-global
+	Free Fire  /top-up-free-fire-diamonds-global
+	Poppo  /top-up-poppo-live-coins-global
+	Delta Force  /top-up-delta-force-coins-global
+	Blood Strike  /top-up-blood-strike-gold-global
+Games  /store/games
+	All offers  /store/games
+	Cheap Steam games  /collection/cheap-steam-games
+	Trending now  /store/trending-games-2026
+	Platforms
+		All offers  /store/games
+		Steam Games  /store/steam-games
+		PSN Games  /store/psn-games
+		Xbox Games  /store/xbox-games
+		Nintendo Switch Games  /store/nintendo-games
+		Epic Games  /store/epic-games
+		Origin Games  /store/origin-games
+		Ubisoft Connect Games  /store/uplay-games
+		GOG Games  /store/gog-games
+		Battle.net Games  /store/battle-net-games
+		Upcoming Games  /store/upcoming-games
+		DLCs  /store/dlcs
+	Popular Genres
+		Singleplayer  /store/single-player-games
+		Multiplayer  /store/multiplayer-games
+		Action  /store/action-games
+		First Person  /store/first-person-games
+		Third Person  /store/third-person-games
+		Simulation  /store/simulation-games
+		Sports  /store/sport-games
+		Co-Op  /store/co-op-games
+		FPS/TPS  /store/fps-games
+		Adventure  /store/adventure-games
+		Strategy  /store/strategy-games
+		Racing  /store/racing-games
+	Niche Genres
+		Indie  /store/indie-games
+		RPG  /store/rpg-games
+		Bird View  /store/bird-view-games
+		Horror  /store/horror-games
+		Virtual Reality  /store/virtual-reality-games
+		Platform  /store/platform-games
+		Hack Slash  /store/hack-slash-games
+		Fighting  /store/fighting-games
+		Puzzle  /store/puzzle-games
+		MMO  /store/mmo-games
+		Point-Click  /store/point-click-games
+		Arcade  /store/arcade-games
+	Skins & Bundles
+		Fortnite Bundles  /collection/fortnite-packs-and-bundles
+		Fortnite Skins  /store/fortnite-skins
+		CoD Skins  /store/call-of-duty-skins-packs-bundles-dlc
+		Roblox Skins  /store/roblox-items
+		CS2 (CSGO) Skins  /store/cs2-csgo-skins
+	Discover by price
+		Games under €1  /store/games-under-1
+		Games under €2  /store/games-under-2
+		Games under €5  /store/games-under-5
+		Games under €10  /store/games-under-10
+		Games under €25  /store/games-under-25
+		Games under €50  /store/games-under-50
+		Games for €50 and more  /store/games-over-50
+Steam Accounts  /store/steam-accounts
+Gaming eCards  /store/gift-cards
+	All offers  /store/gaming-gift-cards
+	PC Gift Cards
+		All offers  /store/pc-gift-cards
+		Steam Gift Cards  /store/steam-gift-cards
+		PaysafeCard Player Pass  /store/paysafecard-players-pass
+		Fortnite V-Bucks  /store/fortnite-v-bucks-gift-cards
+		Roblox Robux  /store/roblox-robux-gift-cards
+		League of Legends  /store/league-of-legends-gift-cards
+		Google Play Gift Cards  /store/google-play-gift-cards
+		Razer Gold Gift Cards  /store/razer-gold-gift-cards
+		Twitch Gift Cards  /store/twitch-gift-cards
+		Blizzard Gift Cards  /store/blizzard-gift-card
+		Game Time Cards  /store/game-time
+		Eneba Gift Cards  /store/eneba-gift-cards
+		EA Play  /store/ea-play
+	Console Gift Cards
+		PSN Gift Cards  /store/psn-gift-cards
+		Xbox Live Gift Cards  /store/xbox-gift-cards
+		Nintendo eShop Cards  /store/nintendo-gift-cards
+	Gift cards by price
+		Gift cards under €10  /store/gift-cards-under-10
+		Gift cards under €25  /store/gift-cards-under-25
+		Gift cards under €50  /store/gift-cards-under-50
+		Gift cards for €50 and more  /store/gift-cards-over-50
+	Game Points  /store/game-points
+		All offers  /store/game-points
+		Origin game points  /store/origin-game-points
+		Battle net game points  /store/battle-net-game-points
+		FIFA FUT Points  /store/game-points-fut
+		FC Points  /store/fc-points
+		GTA Online Cash  /store/gta-shark-cards
+		Valorant Points (Riot)  /store/riot-valorant-points
+		Garena Free Fire Diamonds  /store/garena-free-fire-diamonds
+		Mobile Legends Diamonds  /store/mobile-legends-diamonds
+		PUBG UC  /store/pubg-uc
+		Apex Coins  /store/game-points-apex-coins
+		NBA VC  /store/nba-vc
+		Guild Wars 2 Gems  /store/game-points-gems
+		CoD points  /store/cod-points
+		Rainbow 6 Credits  /store/r6-credits
+eGift Cards  /store/e-gift-cards
+	All offers  /store/e-gift-cards
+	Popular eGift Cards
+		All offers  /store/always-popular-gift-cards
+		Eneba Gift Cards  /store/eneba-gift-cards
+		Razer Gold Gift Cards  /store/razer-gold-gift-cards
+		iTunes Gift Cards  /store/apple-gift-cards
+		CS2 (CSGO) Skins  /store/cs2-csgo-skins
+		Discord  /store/discord-gift-cards
+		Tinder  /store/tinder-subscriptions
+		Spotify Gift Cards  /store/spotify-gift-cards
+		Amazon Gift Cards  /store/amazon-gift-cards
+		Google Play Gift Cards  /store/google-play-gift-cards
+		Wolt  /store/wolt-gift-card
+		Netflix Gift Cards  /store/netflix-gift-cards
+		Meta Quest  /store/meta-quest-gift-card
+		Zalando  /store/zalando-gift-cards
+		YouTube  /store/youtube-premium-gift-cards
+		Voicemod  /store/voicemod-pro-subscriptions
+	Entertainment  /store/entertainment-gift-cards
+		All offers  /store/entertainment-gift-cards
+		Music  /store/music-subscriptions
+		Streaming  /store/streaming-gift-cards
+	Travel  /store/traveling-gift-cards
+		All offers  /store/traveling-gift-cards
+		Hotels  /store/hotel-vouchers
+		Ridesharing  /store/rideshare-gift-cards
+	Food  /store/food-gift-cards
+		Food / Restaurants  /store/food-delivery-gift-cards
+		Uber Eats  /store/uber-eats-gift-cards
+	Shopping  /store/shopping-gift-cards
+	VPN  /store/vpn-gift-cards
+	Social Networks  /store/social-network-gift-cards
+	Gift cards by price
+		Gift cards under €10  /store/e-gift-cards-under-10
+		Gift cards under €25  /store/e-gift-cards-under-25
+		Gift cards under €50  /store/e-gift-cards-under-50
+		Gift cards for €50 and more  /store/e-gift-cards-over-50
+E-money cards  /store/e-money-prepaid-credit-cards
+	All offers  /store/e-money-prepaid-credit-cards
+	Rewarble  /store/recharge-rewarble-card
+	PaysafeCard  /store/recharge-paysafecard-card
+	Transcash  /store/recharge-transcash-card
+	Rewup  /store/recharge-rewup-gift-card
+	EvixCard  /store/recharge-evixcard-card
+	PCS  /store/recharge-pcs-card
+	Flexepin  /store/recharge-flexepin-card
+	GCash  /store/recharge-gcash-card
+PSN  /store/psn
+	All offers  /store/psn
+	PSN list
+		All offers  /store/psn
+		PSN Games  /store/psn-games
+		PSN Gift Cards  /store/psn-gift-cards
+		PS Plus Memberships  /store/psn-subscriptions
+		PSN Game Points  /store/psn-game-points
+		PSN DLCs  /store/psn-dlcs
+	Gift cards by price
+		Gift cards under €10  /store/psn-gift-cards-under-10
+		Gift cards under €25  /store/psn-gift-cards-under-25
+		Gift cards under €50  /store/psn-gift-cards-under-50
+		Gift cards for €50 and more  /store/psn-gift-cards-over-50
+Xbox  /store/xbox
+	All offers  /store/xbox
+	Xbox list
+		All offers  /store/xbox
+		Xbox Games  /store/xbox-games
+		Xbox Live Gift Cards  /store/xbox-gift-cards
+		Xbox Live Gold  /store/xbox-live-gold
+		Xbox Game Pass Ultimate  /store/xbox-game-pass
+		Xbox Live Memberships  /store/xbox-subscriptions
+		Xbox Live Game Points  /store/xbox-game-points
+		Xbox Live DLCs  /store/xbox-dlcs
+		Xbox Game Pass PC  /store/xbox-pc-game-pass
+		Xbox Game Pass Essential  /store/xbox-game-pass-core
+		Xbox Game Pass Premium  /store/xbox-game-pass-premium
+	Memberships
+		Game Pass 30  /xbox-xbox-game-pass-core-1-month-key-global
+		Game Pass 90  /xbox-xbox-game-pass-3-months-key-global
+		Game Pass PC 90  /xbox-xbox-game-pass-for-pc-3-month-windows-10-store-key-global
+		Game Pass Core 30  /xbox-xbox-game-pass-core-1-month-key-global
+		Game Pass Ult. 30  /xbox-xbox-game-pass-ultimate-1-month-subscription-xbox-one-windows-10-xbox-live-key-global
+		Game Pass Ult. 90  /xbox-xbox-game-pass-ultimate-3-month-subscription-xbox-one-windows-10-xbox-live-key-global
+	Gift cards by price
+		Gift cards under €10  /store/xbox-gift-cards-under-10
+		Gift cards under €25  /store/xbox-gift-cards-under-25
+		Gift cards under €50  /store/xbox-gift-cards-under-50
+		Gift cards for €50 and more  /store/xbox-gift-cards-over-50
+	Games by price
+		Games under €10  /store/xbox-games-under-10
+		Games under €25  /store/xbox-games-under-25
+		Games under €50  /store/xbox-games-under-50
+		Games for €50 and more  /store/xbox-games-over-50
+Nintendo  /store/nintendo
+	All offers  /store/nintendo
+	Nintendo list
+		All offers  /store/nintendo
+		Nintendo Switch Games  /store/nintendo-games
+		Nintendo eShop Cards  /store/nintendo-gift-cards
+		Nintendo Online Memberships  /store/nintendo-subscriptions
+	Discover by price
+		Games under €25  /store/nintendo-games-under-25
+		Games under €50  /store/nintendo-games-under-50
+		Games for €50 and more  /store/nintendo-games-over-50
+Software
+	All offers  /store/software
+	Windows 11  /store/windows-11-keys
+	Windows 10  /store/windows-10-keys
+	Microsoft Office  /store/microsoft-office-software
+	Steam Software  /store/steam-software
+	Avast  /store/avast
+	Adobe  /store/adobe-software
+	ESET  /store/eset-software
+	Bitdefender  /store/bitdefender-software
+	McAfee Total Protection  /store/mcafee-total-protection
+	McAfee AntiVirus  /store/mcafee-antivirus
+	Norton  /store/norton-antivirus-software
+	ExitLag  /store/exitlag
+	CorelDRAW  /store/coreldraw
+	Surfshark VPN  /store/surfshark-gift-cards
+	AVG  /store/avg-software
+	Kaspersky  /store/kaspersky-software
+	Wondershare Dr.Fone  /store/wondershare-dr-fone
+	Google Gemini  /gemini-google-ai-subscription-gemini-pro-3-months-trial-key-global
+	NordVPN  /store/nordvpn-subscription
+	ChatGPT  /store/chatgpt-subscription
+	Other Software  /store/other-software
+Mobile recharges  /mobile-recharge
+eSIM  /store/esim
+	All offers  /store/esim
+	Airalo  /store/airalo-esim
+	GigSky  /store/gigsky-esim
+	Novyro  /store/novyro-esim
+Gift Guide  /digital-gift-ideas
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-11T12:12:52.661Z] assistant
+
+All 32 submenu panels opened. Now I'll write the list to the doc and check which filter values our catalog really has.
+
+### [2026-12-11T12:12:55.716Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && playwright-cli close >/dev/null; cat > md.cjs <<'EOF'
+const fs = require('fs');
+const { tree } = JSON.parse(fs.readFileSync('tree.json', 'utf8'));
+const walk = (nodes, depth) => nodes.flatMap((n) => [`${'  '.repeat(depth)}- ${n.name} (\`${n.href ?? 'submenu only'}\`)`, ...walk(n.children || [], depth + 1)]);
+fs.writeFileSync('C:/Users/user/Desktop/eneba/docs/eneba-categories.md', [
+	'# Eneba "Categories" menu',
+	'',
+	'Copied from the menu on https://www.eneba.com on 2026-12-11 (English EU, EUR). Every submenu was opened; the linked pages were not. Paths are Eneba\'s, query strings removed.',
+	'',
+	...walk(tree, 0),
+	'',
+].join('\n'));
+EOF
+node md.cjs; wc -l /c/Users/user/Desktop/eneba/docs/eneba-categories.md; sed -n '30,400p' /c/Users/user/Desktop/eneba/app/backend/internal/catalog/seed_data.go; cat /c/Users/user/Desktop/eneba/app/backend/internal/catalog/query.go; curl -s -m 5 localhost:8080/api/filters
+description: Save category list and read seed values
+```
+
+### [2026-12-11T12:12:57.509Z] tool
+
+**tool_result**
+
+```
+251 /c/Users/user/Desktop/eneba/docs/eneba-categories.md
+var seedRegions = []string{regionGlobal, regionEurope, regionUS}
+
+// Invented names, not real companies.
+var sellerNames = []string{
+	"KeyHarbor", "PixelVault", "LootLantern", "NovaKeys", "QuestCrate",
+	"GameGrove", "ByteBazaar", "CipherCart", "RespawnDepot",
+}
+
+var seedGames = []seedGame{
+	{"The Witcher 3: Wild Hunt", steam, rpg, "2015-05-19"},
+	{"Cyberpunk 2077", steam, rpg, "2020-12-10"},
+	{"Elden Ring", steam, rpg, "2022-02-25"},
+	{"Baldur's Gate 3", steam, rpg, "2023-08-03"},
+	{"Red Dead Redemption 2", steam, adventure, "2019-12-05"},
+	{"Grand Theft Auto V", steam, action, "2015-04-14"},
+	{"Counter-Strike: Source", steam, shooter, "2004-11-01"},
+	{"Half-Life 2", steam, shooter, "2004-11-16"},
+	{"Half-Life: Alyx", steam, shooter, "2020-03-23"},
+	{"Portal 2", steam, puzzle, "2011-04-19"},
+	{"Left 4 Dead 2", steam, shooter, "2009-11-17"},
+	{"Sid Meier's Civilization VI", steam, strategy, "2016-10-21"},
+	{"Total War: Warhammer III", steam, strategy, "2022-02-17"},
+	{"Crusader Kings III", steam, strategy, "2020-09-01"},
+	{"Hearts of Iron IV", steam, strategy, "2016-06-06"},
+	{"Stellaris", steam, strategy, "2016-05-09"},
+	{"Age of Empires IV", steam, strategy, "2021-10-28"},
+	{"XCOM 2", steam, strategy, "2016-02-05"},
+	{"RimWorld", steam, simulation, "2018-10-17"},
+	{"Cities: Skylines", steam, simulation, "2015-03-10"},
+	{"Euro Truck Simulator 2", steam, simulation, "2012-10-18"},
+	{"Stardew Valley", steam, indie, "2016-02-26"},
+	{"Terraria", steam, indie, "2011-05-16"},
+	{"Hollow Knight", steam, indie, "2017-02-24"},
+	{"Celeste", steam, indie, "2018-01-25"},
+	{"Hades", steam, indie, "2020-09-17"},
+	{"Dead Cells", steam, indie, "2018-08-07"},
+	{"Vampire Survivors", steam, indie, "2022-10-20"},
+	{"Slay the Spire", steam, strategy, "2019-01-23"},
+	{"Disco Elysium", steam, rpg, "2019-10-15"},
+	{"Divinity: Original Sin 2", steam, rpg, "2017-09-14"},
+	{"Monster Hunter: World", steam, action, "2018-08-09"},
+	{"Sekiro: Shadows Die Twice", steam, action, "2019-03-22"},
+	{"Dark Souls III", steam, rpg, "2016-04-12"},
+	{"Resident Evil 4", steam, action, "2023-03-24"},
+	{"Resident Evil Village", steam, action, "2021-05-07"},
+	{"Devil May Cry 5", steam, action, "2019-03-08"},
+	{"Doom Eternal", steam, shooter, "2020-03-20"},
+	{"The Talos Principle", steam, puzzle, "2014-12-11"},
+	{"The Witness", steam, puzzle, "2016-01-26"},
+	{"Baba Is You", steam, puzzle, "2019-03-13"},
+	{"Subnautica", steam, adventure, "2018-01-23"},
+	{"Firewatch", steam, adventure, "2016-02-09"},
+	{"Outer Wilds", steam, adventure, "2020-06-18"},
+
+	{"Halo Infinite", xbox, shooter, "2021-12-08"},
+	{"Halo: The Master Chief Collection", xbox, shooter, "2014-11-11"},
+	{"Gears 5", xbox, shooter, "2019-09-10"},
+	{"Gears of War 4", xbox, shooter, "2016-10-11"},
+	{"Forza Horizon 5", xbox, racing, "2021-11-09"},
+	{"Forza Horizon 4", xbox, racing, "2018-10-02"},
+	{"Forza Motorsport", xbox, racing, "2023-10-10"},
+	{"Starfield", xbox, rpg, "2023-09-06"},
+	{"Fallout 4", xbox, rpg, "2015-11-10"},
+	{"The Elder Scrolls V: Skyrim", xbox, rpg, "2011-11-11"},
+	{"Sea of Thieves", xbox, adventure, "2018-03-20"},
+	{"Grounded", xbox, adventure, "2022-09-27"},
+	{"Microsoft Flight Simulator", xbox, simulation, "2020-08-18"},
+	{"Ori and the Will of the Wisps", xbox, indie, "2020-03-11"},
+	{"Cuphead", xbox, indie, "2017-09-29"},
+	{"Psychonauts 2", xbox, adventure, "2021-08-25"},
+	{"State of Decay 2", xbox, action, "2018-05-22"},
+	{"Quantum Break", xbox, action, "2016-04-05"},
+	{"Call of Duty: Modern Warfare III", xbox, shooter, "2023-11-10"},
+	{"Diablo IV", xbox, rpg, "2023-06-05"},
+	{"Assassin's Creed Valhalla", xbox, action, "2020-11-10"},
+	{"Far Cry 6", xbox, shooter, "2021-10-07"},
+	{"Tekken 8", xbox, action, "2024-01-26"},
+	{"Hi-Fi Rush", xbox, action, "2023-01-25"},
+	{"NBA 2K24", xbox, sports, "2023-09-08"},
+
+	{"God of War Ragnarök", playStation, action, "2022-11-09"},
+	{"God of War", playStation, action, "2018-04-20"},
+	{"Marvel's Spider-Man 2", playStation, action, "2023-10-20"},
+	{"Marvel's Spider-Man: Miles Morales", playStation, action, "2020-11-12"},
+	{"The Last of Us Part I", playStation, adventure, "2022-09-02"},
+	{"The Last of Us Part II", playStation, adventure, "2020-06-19"},
+	{"Uncharted 4: A Thief's End", playStation, adventure, "2016-05-10"},
+	{"Horizon Zero Dawn", playStation, rpg, "2017-02-28"},
+	{"Horizon Forbidden West", playStation, rpg, "2022-02-18"},
+	{"Ghost of Tsushima", playStation, action, "2020-07-17"},
+	{"Bloodborne", playStation, rpg, "2015-03-24"},
+	{"Demon's Souls", playStation, rpg, "2020-11-12"},
+	{"Ratchet & Clank: Rift Apart", playStation, adventure, "2021-06-11"},
+	{"Returnal", playStation, shooter, "2021-04-30"},
+	{"Gran Turismo 7", playStation, racing, "2022-03-04"},
+	{"Gran Turismo Sport", playStation, racing, "2017-10-17"},
+	{"MLB The Show 23", playStation, sports, "2023-03-28"},
+	{"Final Fantasy XVI", playStation, rpg, "2023-06-22"},
+	{"Final Fantasy VII Rebirth", playStation, rpg, "2024-02-29"},
+	{"Persona 5 Royal", playStation, rpg, "2020-03-31"},
+	{"Astro Bot", playStation, adventure, "2024-09-06"},
+	{"Sackboy: A Big Adventure", playStation, puzzle, "2020-11-12"},
+	{"Tetris Effect", playStation, puzzle, "2018-11-09"},
+	{"Until Dawn", playStation, adventure, "2015-08-25"},
+	{"Street Fighter 6", playStation, action, "2023-06-02"},
+
+	{"The Legend of Zelda: Breath of the Wild", nintendo, adventure, "2017-03-03"},
+	{"The Legend of Zelda: Tears of the Kingdom", nintendo, adventure, "2023-05-12"},
+	{"Super Mario Odyssey", nintendo, adventure, "2017-10-27"},
+	{"Super Mario Bros. Wonder", nintendo, action, "2023-10-20"},
+	{"Mario Kart 8 Deluxe", nintendo, racing, "2017-04-28"},
+	{"Super Smash Bros. Ultimate", nintendo, action, "2018-12-07"},
+	{"Animal Crossing: New Horizons", nintendo, simulation, "2020-03-20"},
+	{"Pokémon Scarlet", nintendo, rpg, "2022-11-18"},
+	{"Pokémon Legends: Arceus", nintendo, rpg, "2022-01-28"},
+	{"Splatoon 3", nintendo, shooter, "2022-09-09"},
+	{"Metroid Dread", nintendo, action, "2021-10-08"},
+	{"Fire Emblem: Three Houses", nintendo, strategy, "2019-07-26"},
+	{"Xenoblade Chronicles 3", nintendo, rpg, "2022-07-29"},
+	{"Luigi's Mansion 3", nintendo, puzzle, "2019-10-31"},
+	{"Kirby and the Forgotten Land", nintendo, adventure, "2022-03-25"},
+	{"Pikmin 4", nintendo, strategy, "2023-07-21"},
+	{"Nintendo Switch Sports", nintendo, sports, "2022-04-29"},
+	{"Mario Strikers: Battle League", nintendo, sports, "2022-06-10"},
+	{"Donkey Kong Country: Tropical Freeze", nintendo, action, "2018-05-04"},
+
+	{"EA Sports FC 24", eaApp, sports, "2023-09-29"},
+	{"EA Sports FC 25", eaApp, sports, "2024-09-27"},
+	{"Madden NFL 24", eaApp, sports, "2023-08-18"},
+	{"F1 23", eaApp, racing, "2023-06-16"},
+	{"Need for Speed Unbound", eaApp, racing, "2022-12-02"},
+	{"Need for Speed Heat", eaApp, racing, "2019-11-08"},
+	{"Battlefield 2042", eaApp, shooter, "2021-11-19"},
+	{"Battlefield V", eaApp, shooter, "2018-11-20"},
+	{"Titanfall 2", eaApp, shooter, "2016-10-28"},
+	{"Star Wars Jedi: Survivor", eaApp, action, "2023-04-28"},
+	{"Mass Effect Legendary Edition", eaApp, rpg, "2021-05-14"},
+	{"Dragon Age: The Veilguard", eaApp, rpg, "2024-10-31"},
+	{"The Sims 4", eaApp, simulation, "2014-09-02"},
+	{"It Takes Two", eaApp, adventure, "2021-03-26"},
+	{"Dead Space", eaApp, action, "2023-01-27"},
+	{"Unravel Two", eaApp, puzzle, "2018-06-09"},
+	{"Command & Conquer Remastered Collection", eaApp, strategy, "2020-06-05"},
+
+	{"Alan Wake 2", epicGames, adventure, "2023-10-27"},
+	{"Rocket League", epicGames, sports, "2015-07-07"},
+	{"Borderlands 3", epicGames, shooter, "2019-09-13"},
+	{"Tiny Tina's Wonderlands", epicGames, shooter, "2022-03-25"},
+	{"Control", epicGames, action, "2019-08-27"},
+	{"Hitman 3", epicGames, action, "2021-01-20"},
+	{"Satisfactory", epicGames, simulation, "2019-03-19"},
+	{"Anno 1800", epicGames, strategy, "2019-04-16"},
+	{"The Crew Motorfest", epicGames, racing, "2023-09-14"},
+	{"Kingdom Hearts III", epicGames, rpg, "2021-03-30"},
+	{"Dead Island 2", epicGames, action, "2023-04-21"},
+	{"Sifu", epicGames, indie, "2022-02-08"},
+	{"Untitled Goose Game", epicGames, puzzle, "2019-09-20"},
+	{"Fall Guys", epicGames, indie, "2020-08-04"},
+}
+
+const (
+	typeGame         = "Game"
+	typeDLC          = "DLC"
+	typeSoftware     = "Software"
+	typeGamePoints   = "Game points"
+	typeEGiftCard    = "eGift Cards"
+	typeGamingECard  = "Gaming eCards"
+	typeSubscription = "Subscription"
+	typeTopUp        = "Direct Top-up"
+
+	windows = "Windows"
+	mac     = "Mac"
+	linux   = "Linux"
+)
+
+// seedItem is a product that is not a full game. Platform and genre can be empty.
+type seedItem struct {
+	seedGame
+	productType      string
+	operatingSystems []string
+}
+
+var seedItems = []seedItem{
+	{seedGame{"The Witcher 3: Wild Hunt - Blood and Wine", steam, rpg, "2016-05-31"}, typeDLC, []string{windows}},
+	{seedGame{"Cyberpunk 2077: Phantom Liberty", steam, rpg, "2023-09-26"}, typeDLC, []string{windows, mac}},
+	{seedGame{"Elden Ring: Shadow of the Erdtree", steam, rpg, "2024-06-21"}, typeDLC, []string{windows}},
+	{seedGame{"Sid Meier's Civilization VI: Gathering Storm", steam, strategy, "2019-02-14"}, typeDLC, []string{windows, mac, linux}},
+	{seedGame{"The Sims 4: Seasons", eaApp, simulation, "2018-06-22"}, typeDLC, []string{windows, mac}},
+
+	{seedGame{"Windows 11 Home", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+	{seedGame{"Windows 11 Pro", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+	{seedGame{"Microsoft Office 2021 Professional Plus", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+	{seedGame{"Microsoft Office 2021 Home and Student", "", "", "2021-10-05"}, typeSoftware, []string{windows, mac}},
+	{seedGame{"CorelDRAW Graphics Suite", "", "", "2023-03-07"}, typeSoftware, []string{windows, mac}},
+
+	{seedGame{"EA Sports FC 25 Points", eaApp, "", "2024-09-27"}, typeGamePoints, nil},
+	{seedGame{"Fortnite V-Bucks", epicGames, "", "2017-07-21"}, typeGamePoints, nil},
+	{seedGame{"Apex Legends Coins", eaApp, "", "2019-02-04"}, typeGamePoints, nil},
+	{seedGame{"Call of Duty Points", xbox, "", "2019-10-25"}, typeGamePoints, nil},
+
+	{seedGame{"Amazon Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Netflix Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Spotify Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Apple Gift Card", "", "", "2020-08-01"}, typeEGiftCard, nil},
+
+	{seedGame{"Steam Wallet Gift Card", steam, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"PlayStation Store Gift Card", playStation, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Xbox Gift Card", xbox, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Nintendo eShop Card", nintendo, "", "2015-01-01"}, typeGamingECard, nil},
+
+	{seedGame{"Xbox Game Pass Ultimate", xbox, "", "2019-06-09"}, typeSubscription, nil},
+	{seedGame{"PlayStation Plus", playStation, "", "2010-06-29"}, typeSubscription, nil},
+	{seedGame{"Nintendo Switch Online", nintendo, "", "2018-09-18"}, typeSubscription, nil},
+	{seedGame{"EA Play", eaApp, "", "2014-07-30"}, typeSubscription, nil},
+
+	{seedGame{"Mobile Legends Diamonds", "", "", "2016-07-14"}, typeTopUp, nil},
+	{seedGame{"Free Fire Diamonds", "", "", "2017-12-04"}, typeTopUp, nil},
+	{seedGame{"PUBG Mobile UC", "", "", "2018-03-19"}, typeTopUp, nil},
+	{seedGame{"Genshin Impact Genesis Crystals", "", "", "2020-09-28"}, typeTopUp, nil},
+}
+package catalog
+
+import (
+	"fmt"
+	"math"
+	"strings"
+)
+
+// listedProducts is the "listed in the store" rule: only products with an active offer in stock.
+const listedProducts = `
+FROM products p
+JOIN (
+	SELECT product_id, min(price_cents) AS price_from_cents, min(currency) AS currency, count(*) AS offers_count
+	FROM offers
+	WHERE active AND stock_count > 0
+	GROUP BY product_id
+) o ON o.product_id = p.id`
+
+const defaultSort = "popularity"
+
+var orderBy = map[string]string{
+	defaultSort:  "p.popularity DESC, p.id",
+	"newest":     "p.release_date DESC, p.id",
+	"price_asc":  "o.price_from_cents, p.id",
+	"price_desc": "o.price_from_cents DESC, p.id",
+}
+
+type query struct {
+	sql  string
+	args []any
+}
+
+// buildQuery returns the query for one page and the query that counts all matches.
+// User input only ever goes into args, never into the SQL text.
+func buildQuery(p Params) (page, count query) {
+	var conditions []string
+	var args []any
+	// add appends one condition; %d becomes the number of its placeholder.
+	add := func(condition string, arg any) {
+		args = append(args, arg)
+		conditions = append(conditions, fmt.Sprintf(condition, len(args)))
+	}
+
+	if len(p.Platforms) > 0 {
+		add("p.platform = ANY($%d)", p.Platforms)
+	}
+	if len(p.Regions) > 0 {
+		add("p.region = ANY($%d)", p.Regions)
+	}
+	if len(p.Genres) > 0 {
+		add("p.genre = ANY($%d)", p.Genres)
+	}
+	if len(p.Countries) > 0 {
+		add("p.region = ANY($%d)", regionsFor(p.Countries))
+	}
+	if len(p.ProductTypes) > 0 {
+		add("p.product_type = ANY($%d)", p.ProductTypes)
+	}
+	if len(p.OperatingSystems) > 0 {
+		// && is true if the two arrays share a value.
+		add("p.operating_systems && $%d", p.OperatingSystems)
+	}
+	// The casts keep a very large price from overflowing the integer column type.
+	if p.PriceMin != nil {
+		add("o.price_from_cents >= $%d::bigint", *p.PriceMin)
+	}
+	if p.PriceMax != nil {
+		add("o.price_from_cents <= $%d::bigint", *p.PriceMax)
+	}
+
+	from := listedProducts
+	if len(conditions) > 0 {
+		from += "\nWHERE " + strings.Join(conditions, " AND ")
+	}
+	count = query{sql: "SELECT count(*)" + from, args: args}
+
+	order, ok := orderBy[p.Sort]
+	if !ok {
+		order = orderBy[defaultSort]
+	}
+	// Capping the page number keeps the offset from overflowing.
+	offset := int64(min(p.Page-1, math.MaxInt32)) * int64(p.PageSize)
+
+	page = query{
+		sql: `SELECT p.id, p.slug, p.name, p.platform, p.region, p.genre, NULLIF(p.cover_url, ''),
+	to_char(p.release_date, 'YYYY-MM-DD'), o.price_from_cents, o.currency, o.offers_count` +
+			from + fmt.Sprintf("\nORDER BY %s\nLIMIT $%d OFFSET $%d", order, len(args)+1, len(args)+2),
+		args: append(args[:len(args):len(args)], p.PageSize, offset),
+	}
+	return page, count
+}
+{"platforms":[{"value":"EA App","count":21},{"value":"Epic Games","count":15},{"value":"Nintendo","count":21},{"value":"PlayStation","count":27},{"value":"Steam","count":49},{"value":"Xbox","count":28}],"regions":[{"value":"Europe","count":61},{"value":"Global","count":49},{"value":"United States","count":64}],"genres":[{"value":"Action","count":26},{"value":"Adventure","count":19},{"value":"Indie","count":11},{"value":"Puzzle","count":9},{"value":"Racing","count":10},{"value":"RPG","count":27},{"value":"Shooter","count":18},{"value":"Simulation","count":8},{"value":"Sports","count":8},{"value":"Strategy","count":13}],"countries":[{"value":"Australia","count":49},{"value":"Austria","count":110},{"value":"Belgium","count":110},{"value":"Brazil","count":49},{"value":"Bulgaria","count":110},{"value":"Canada","count":49},{"value":"Croatia","count":110},{"value":"Cyprus","count":110},{"value":"Czechia","count":110},{"value":"Denmark","count":110},{"value":"Estonia","count":110},{"value":"Finland","count":110},{"value":"France","count":110},{"value":"Germany","count":110},{"value":"Greece","count":110},{"value":"Hungary","count":110},{"value":"Iceland","count":110},{"value":"India","count":49},{"value":"Ireland","count":110},{"value":"Italy","count":110},{"value":"Japan","count":49},{"value":"Latvia","count":110},{"value":"Lithuania","count":110},{"value":"Luxembourg","count":110},{"value":"Malta","count":110},{"value":"Mexico","count":49},{"value":"Netherlands","count":110},{"value":"Norway","count":110},{"value":"Poland","count":110},{"value":"Portugal","count":110},{"value":"Romania","count":110},{"value":"Slovakia","count":110},{"value":"Slovenia","count":110},{"value":"Spain","count":110},{"value":"Sweden","count":110},{"value":"Switzerland","count":110},{"value":"Turkey","count":49},{"value":"United Kingdom","count":110},{"value":"United States","count":113}],"product_types":[{"value":"Direct Top-up","count":4},{"value":"DLC","count":5},{"value":"eGift Cards","count":4},{"value":"Game","count":144},{"value":"Game points","count":4},{"value":"Gaming eCards","count":4},{"value":"Software","count":5},{"value":"Subscription","count":4}],"operating_systems":[{"value":"Linux","count":18},{"value":"Mac","count":28},{"value":"Windows","count":85}],"price":{"min_cents":384,"max_cents":7961,"currency":"EUR"}}
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-11T12:13:44.027Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && cat src/features/store/PriceInput.tsx src/features/store/Chevron.tsx tsconfig.json vite.config.ts src/test/setup*.ts; git status --short .
+description: Read price input and test configuration
+```
+
+### [2026-12-11T12:13:44.632Z] tool
+
+**tool_result**
+
+```
+import { useEffect, useRef } from 'react';
+
+interface Props {
+	label: string;
+	cents: number | undefined;
+	onCommit: (cents: number | undefined) => void;
+}
+
+const toEuros = (cents: number | undefined) => (cents === undefined ? '' : String(cents / 100));
+
+export default function PriceInput({ label, cents, onCommit }: Props) {
+	const ref = useRef<HTMLInputElement>(null);
+
+	// Written through the ref, not remounted, so the field keeps focus after Enter.
+	useEffect(() => {
+		ref.current!.value = toEuros(cents);
+	}, [cents]);
+
+	function commit() {
+		const text = ref.current!.value.trim().replace(',', '.');
+		if (text && !/^\d+(\.\d{0,2})?$/.test(text)) {
+			ref.current!.value = toEuros(cents);
+			return;
+		}
+		const next = text ? Math.round(Number(text) * 100) : undefined;
+		if (next !== cents) onCommit(next);
+	}
+
+	return (
+		<input
+			ref={ref}
+			type="text"
+			inputMode="decimal"
+			aria-label={label}
+			onBlur={commit}
+			onKeyDown={(event) => event.key === 'Enter' && commit()}
+			className="h-8 w-0 flex-1 bg-black/20 pr-1 pl-4 text-base font-semibold shadow-field"
+		/>
+	);
+}
+export default function Chevron({ className = '' }: { className?: string }) {
+	return (
+		<svg aria-hidden="true" viewBox="0 0 13 10" className={`h-2 w-[0.8125rem] shrink-0 ${className}`}>
+			<path d="M2 7 6.5 2.5 11 7" fill="none" stroke="currentColor" strokeWidth="2" />
+		</svg>
+	);
+}
+{
+	"compilerOptions": {
+		"target": "ES2022",
+		"lib": ["ES2022", "DOM", "DOM.Iterable"],
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"jsx": "react-jsx",
+		"strict": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"noFallthroughCasesInSwitch": true,
+		"noUncheckedSideEffectImports": true,
+		"resolveJsonModule": true,
+		"isolatedModules": true,
+		"verbatimModuleSyntax": true,
+		"skipLibCheck": true,
+		"noEmit": true,
+		"types": ["node", "vite/client"],
+		"paths": { "@shared/*": ["../shared/*"] }
+	},
+	"include": ["src", "vite.config.ts"]
+}
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+// Object form on purpose: the string shorthand rewrites the Host header, which would
+// break the backend's Origin check.
+const backend = { target: 'http://localhost:8080' };
+
+export default defineConfig({
+	plugins: [react(), tailwindcss()],
+	resolve: {
+		alias: { '@shared': fileURLToPath(new URL('../shared', import.meta.url)) },
+	},
+	server: {
+		proxy: {
+			'/api': backend,
+			'/healthz': backend,
+			'/ws': { ...backend, ws: true },
+		},
+		fs: { allow: ['.', '../shared'] },
+	},
+	build: { outDir: 'dist' },
+	test: {
+		environment: 'jsdom',
+		setupFiles: './src/test/setup.ts',
+	},
+});
+import '@testing-library/jest-dom/vitest';
+import { cleanup } from '@testing-library/react';
+import { afterEach, vi } from 'vitest';
+
+// Node's Request rejects relative URLs such as "/healthz"; browsers resolve them.
+const NodeRequest = Request;
+globalThis.Request = class extends NodeRequest {
+	constructor(input: RequestInfo | URL, init?: RequestInit) {
+		super(typeof input === 'string' ? new URL(input, window.location.origin) : input, init);
+	}
+};
+
+// Testing Library only cleans up by itself when Vitest globals are on.
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
+ M src/App.tsx
+ M src/api/api.ts
+ M src/components/layout/Header.tsx
+ M src/components/layout/Layout.test.tsx
+ M src/index.css
+ M src/pages/HomePage.tsx
+ M src/router/routes.tsx
+ M src/test/render.tsx
+?? src/api/api.test.ts
+?? src/api/catalog.ts
+?? src/features/
+?? src/pages/StorePage.tsx
+?? src/test/mockApi.ts
+```
+
+### [2026-12-11T12:14:19.355Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\categories\menu.ts
+content:
+// Names and order follow docs/eneba-categories.md (menu.test.ts compares the two).
+// `query` is the store page's query string, with values the backend knows ('' is no filter).
+// An item with neither `query` nor `items` has no matching store filter yet.
+export interface Category {
+	name: string;
+	query?: string;
+	items?: Category[];
+}
+
+const link = (name: string, query?: string): Category => ({ name, query });
+const group = (name: string, items: Category[]): Category => ({ name, items });
+const unmatched = (...names: string[]) => names.map((name) => link(name));
+
+// "Under €10" entries, then "€50 and more". Prices in the query are cents.
+const byPrice = (noun: string, query: string, euros: number[]) => [
+	...euros.map((limit) => link(`${noun} under €${limit}`, `${query}&price_max=${limit * 100}`)),
+	link(`${noun} for €50 and more`, `${query}&price_min=5000`),
+];
+
+const GAMES = 'product_type=Game';
+const ECARDS = 'product_type=Gaming eCards';
+const EGIFT = 'product_type=eGift Cards';
+const POINTS = 'product_type=Game points';
+const PSN = 'platform=PlayStation';
+const XBOX = 'platform=Xbox';
+const NINTENDO = 'platform=Nintendo';
+
+const games = group('Games', [
+	link('All offers', GAMES),
+	link('Cheap Steam games', `${GAMES}&platform=Steam&sort=price_asc`),
+	// Popularity is the store's default sort.
+	link('Trending now', GAMES),
+	group('Platforms', [
+		link('All offers', GAMES),
+		link('Steam Games', `${GAMES}&platform=Steam`),
+		link('PSN Games', `${GAMES}&${PSN}`),
+		link('Xbox Games', `${GAMES}&${XBOX}`),
+		link('Nintendo Switch Games', `${GAMES}&${NINTENDO}`),
+		link('Epic Games', `${GAMES}&platform=Epic Games`),
+		// Origin is now the EA App.
+		link('Origin Games', `${GAMES}&platform=EA App`),
+		...unmatched('Ubisoft Connect Games', 'GOG Games', 'Battle.net Games', 'Upcoming Games'),
+		link('DLCs', 'product_type=DLC'),
+	]),
+	group('Popular Genres', [
+		...unmatched('Singleplayer', 'Multiplayer'),
+		link('Action', `${GAMES}&genre=Action`),
+		...unmatched('First Person', 'Third Person'),
+		link('Simulation', `${GAMES}&genre=Simulation`),
+		link('Sports', `${GAMES}&genre=Sports`),
+		link('Co-Op'),
+		link('FPS/TPS', `${GAMES}&genre=Shooter`),
+		link('Adventure', `${GAMES}&genre=Adventure`),
+		link('Strategy', `${GAMES}&genre=Strategy`),
+		link('Racing', `${GAMES}&genre=Racing`),
+	]),
+	group('Niche Genres', [
+		link('Indie', `${GAMES}&genre=Indie`),
+		link('RPG', `${GAMES}&genre=RPG`),
+		...unmatched('Bird View', 'Horror', 'Virtual Reality', 'Platform', 'Hack Slash', 'Fighting'),
+		link('Puzzle', `${GAMES}&genre=Puzzle`),
+		...unmatched('MMO', 'Point-Click', 'Arcade'),
+	]),
+	group('Skins & Bundles', unmatched('Fortnite Bundles', 'Fortnite Skins', 'CoD Skins', 'Roblox Skins', 'CS2 (CSGO) Skins')),
+	group('Discover by price', byPrice('Games', GAMES, [1, 2, 5, 10, 25, 50])),
+]);
+
+const gamingCards = group('Gaming eCards', [
+	link('All offers', ECARDS),
+	group('PC Gift Cards', [
+		link('All offers', `${ECARDS}&platform=Steam&platform=EA App&platform=Epic Games`),
+		link('Steam Gift Cards', `${ECARDS}&platform=Steam`),
+		...unmatched(
+			'PaysafeCard Player Pass',
+			'Fortnite V-Bucks',
+			'Roblox Robux',
+			'League of Legends',
+			'Google Play Gift Cards',
+			'Razer Gold Gift Cards',
+			'Twitch Gift Cards',
+			'Blizzard Gift Cards',
+			'Game Time Cards',
+			'Eneba Gift Cards',
+		),
+		link('EA Play', 'product_type=Subscription&platform=EA App'),
+	]),
+	group('Console Gift Cards', [
+		link('PSN Gift Cards', `${ECARDS}&${PSN}`),
+		link('Xbox Live Gift Cards', `${ECARDS}&${XBOX}`),
+		link('Nintendo eShop Cards', `${ECARDS}&${NINTENDO}`),
+	]),
+	group('Gift cards by price', byPrice('Gift cards', ECARDS, [10, 25, 50])),
+	group('Game Points', [
+		link('All offers', POINTS),
+		link('Origin game points', `${POINTS}&platform=EA App`),
+		...unmatched(
+			'Battle net game points',
+			'FIFA FUT Points',
+			'FC Points',
+			'GTA Online Cash',
+			'Valorant Points (Riot)',
+			'Garena Free Fire Diamonds',
+			'Mobile Legends Diamonds',
+			'PUBG UC',
+			'Apex Coins',
+			'NBA VC',
+			'Guild Wars 2 Gems',
+			'CoD points',
+			'Rainbow 6 Credits',
+		),
+	]),
+]);
+
+const eGiftCards = group('eGift Cards', [
+	link('All offers', EGIFT),
+	group('Popular eGift Cards', [
+		link('All offers', EGIFT),
+		...unmatched(
+			'Eneba Gift Cards',
+			'Razer Gold Gift Cards',
+			'iTunes Gift Cards',
+			'CS2 (CSGO) Skins',
+			'Discord',
+			'Tinder',
+			'Spotify Gift Cards',
+			'Amazon Gift Cards',
+			'Google Play Gift Cards',
+			'Wolt',
+			'Netflix Gift Cards',
+			'Meta Quest',
+			'Zalando',
+			'YouTube',
+			'Voicemod',
+		),
+	]),
+	group('Entertainment', unmatched('All offers', 'Music', 'Streaming')),
+	group('Travel', unmatched('All offers', 'Hotels', 'Ridesharing')),
+	group('Food', unmatched('Food / Restaurants', 'Uber Eats')),
+	...unmatched('Shopping', 'VPN', 'Social Networks'),
+	group('Gift cards by price', byPrice('Gift cards', EGIFT, [10, 25, 50])),
+]);
+
+const playStation = group('PSN', [
+	link('All offers', PSN),
+	group('PSN list', [
+		link('All offers', PSN),
+		link('PSN Games', `${GAMES}&${PSN}`),
+		link('PSN Gift Cards', `${ECARDS}&${PSN}`),
+		link('PS Plus Memberships', `product_type=Subscription&${PSN}`),
+		link('PSN Game Points', `${POINTS}&${PSN}`),
+		link('PSN DLCs', `product_type=DLC&${PSN}`),
+	]),
+	group('Gift cards by price', byPrice('Gift cards', `${ECARDS}&${PSN}`, [10, 25, 50])),
+]);
+
+const xbox = group('Xbox', [
+	link('All offers', XBOX),
+	group('Xbox list', [
+		link('All offers', XBOX),
+		link('Xbox Games', `${GAMES}&${XBOX}`),
+		link('Xbox Live Gift Cards', `${ECARDS}&${XBOX}`),
+		...unmatched('Xbox Live Gold', 'Xbox Game Pass Ultimate'),
+		link('Xbox Live Memberships', `product_type=Subscription&${XBOX}`),
+		link('Xbox Live Game Points', `${POINTS}&${XBOX}`),
+		link('Xbox Live DLCs', `product_type=DLC&${XBOX}`),
+		...unmatched('Xbox Game Pass PC', 'Xbox Game Pass Essential', 'Xbox Game Pass Premium'),
+	]),
+	group(
+		'Memberships',
+		unmatched('Game Pass 30', 'Game Pass 90', 'Game Pass PC 90', 'Game Pass Core 30', 'Game Pass Ult. 30', 'Game Pass Ult. 90'),
+	),
+	group('Gift cards by price', byPrice('Gift cards', `${ECARDS}&${XBOX}`, [10, 25, 50])),
+	group('Games by price', byPrice('Games', `${GAMES}&${XBOX}`, [10, 25, 50])),
+]);
+
+const nintendo = group('Nintendo', [
+	link('All offers', NINTENDO),
+	group('Nintendo list', [
+		link('All offers', NINTENDO),
+		link('Nintendo Switch Games', `${GAMES}&${NINTENDO}`),
+		link('Nintendo eShop Cards', `${ECARDS}&${NINTENDO}`),
+		link('Nintendo Online Memberships', `product_type=Subscription&${NINTENDO}`),
+	]),
+	group('Discover by price', byPrice('Games', `${GAMES}&${NINTENDO}`, [25, 50])),
+]);
+
+export const categories: Category[] = [
+	link('All offers', ''),
+	// The store's only top-ups are mobile games.
+	group('Mobile games', [
+		link('All offers', 'product_type=Direct Top-up'),
+		...unmatched(
+			'PUBG UC',
+			'Genshin Impact',
+			'Marvel Rivals',
+			'Wuthering Waves',
+			'Zenless Zone Zero',
+			'Honkai Star Rail',
+			'Mobile Legends',
+			'Free Fire',
+			'Poppo',
+			'Delta Force',
+			'Blood Strike',
+		),
+	]),
+	games,
+	link('Steam Accounts'),
+	gamingCards,
+	eGiftCards,
+	group(
+		'E-money cards',
+		unmatched('All offers', 'Rewarble', 'PaysafeCard', 'Transcash', 'Rewup', 'EvixCard', 'PCS', 'Flexepin', 'GCash'),
+	),
+	playStation,
+	xbox,
+	nintendo,
+	group('Software', [
+		link('All offers', 'product_type=Software'),
+		...unmatched(
+			'Windows 11',
+			'Windows 10',
+			'Microsoft Office',
+			'Steam Software',
+			'Avast',
+			'Adobe',
+			'ESET',
+			'Bitdefender',
+			'McAfee Total Protection',
+			'McAfee AntiVirus',
+			'Norton',
+			'ExitLag',
+			'CorelDRAW',
+			'Surfshark VPN',
+			'AVG',
+			'Kaspersky',
+			'Wondershare Dr.Fone',
+			'Google Gemini',
+			'NordVPN',
+			'ChatGPT',
+			'Other Software',
+		),
+	]),
+	link('Mobile recharges'),
+	group('eSIM', unmatched('All offers', 'Airalo', 'GigSky', 'Novyro')),
+	link('Gift Guide'),
+];
+
+```
+
+### [2026-12-11T12:14:27.107Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\categories\CategoriesMenu.tsx
+content:
+import { useState } from 'react';
+import { Link } from 'react-router';
+import Chevron from '../store/Chevron';
+import { categories, type Category } from './menu';
+
+const ROW = 'flex w-full items-center justify-between gap-2 px-4 py-2 text-left';
+const HOVER = 'cursor-pointer hover:text-accent';
+
+// Defined outside the component so React calls it only when the dialog appears.
+const showModal = (dialog: HTMLDialogElement | null) => dialog?.showModal();
+
+// A modal <dialog> brings the focus trap, Esc and focus return with it.
+function Drawer({ onClose }: { onClose: () => void }) {
+	const [trail, setTrail] = useState<Category[]>([]);
+	// The submenu just left, so focus goes back to its row.
+	const [from, setFrom] = useState<Category>();
+	const current = trail.at(-1);
+	const title = current?.name ?? 'Categories';
+
+	const close = (element: Element) => element.closest('dialog')!.close();
+
+	return (
+		<dialog
+			ref={showModal}
+			aria-label="Categories"
+			onClose={onClose}
+			// Only a click on the backdrop has the dialog itself as its target.
+			onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
+			className="h-dvh max-h-none w-80 max-w-full bg-page text-fg shadow-panel backdrop:bg-black/50"
+		>
+			<div key={`${trail.length} ${title}`} className="flex h-full flex-col">
+				<div className="flex items-center gap-2 border-b border-line px-4 py-3">
+					{current && (
+						<button
+							type="button"
+							aria-label="Back"
+							autoFocus={!from}
+							onClick={() => {
+								setFrom(current);
+								setTrail(trail.slice(0, -1));
+							}}
+							className={`p-1 ${HOVER}`}
+						>
+							<Chevron className="-rotate-90" />
+						</button>
+					)}
+					<h2 className="flex-1 font-extrabold">{title}</h2>
+					<button
+						type="button"
+						aria-label="Close menu"
+						onClick={(event) => close(event.currentTarget)}
+						className={`px-1 text-2xl ${HOVER}`}
+					>
+						×
+					</button>
+				</div>
+				<ul className="flex-1 overflow-y-auto py-2">
+					{(current?.items ?? categories).map((item) => (
+						<li key={item.name}>
+							{item.items ? (
+								<button
+									type="button"
+									autoFocus={item === from}
+									onClick={() => {
+										setFrom(undefined);
+										setTrail([...trail, item]);
+									}}
+									className={`${ROW} ${HOVER}`}
+								>
+									{item.name}
+									<Chevron className="rotate-90" />
+								</button>
+							) : item.query !== undefined ? (
+								<Link
+									to={{ pathname: '/store', search: `?${new URLSearchParams(item.query)}` }}
+									onClick={(event) => close(event.currentTarget)}
+									className={`${ROW} ${HOVER}`}
+								>
+									{item.name}
+								</Link>
+							) : (
+								<span className={`${ROW} text-fg-muted`}>
+									{item.name}
+									<span className="sr-only"> (not available yet)</span>
+								</span>
+							)}
+						</li>
+					))}
+				</ul>
+			</div>
+		</dialog>
+	);
+}
+
+export default function CategoriesMenu() {
+	const [open, setOpen] = useState(false);
+
+	return (
+		<>
+			<button
+				type="button"
+				aria-haspopup="dialog"
+				onClick={() => setOpen(true)}
+				className={`flex items-center gap-2 py-2 ${HOVER}`}
+			>
+				<svg aria-hidden="true" viewBox="0 0 16 12" className="h-3 w-4">
+					<path d="M0 1h16M0 6h16M0 11h16" stroke="currentColor" strokeWidth="2" />
+				</svg>
+				Categories
+			</button>
+			{open && <Drawer onClose={() => setOpen(false)} />}
+		</>
+	);
+}
+
+```
+
+### [2026-12-11T12:14:34.589Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\categories\CategoriesMenu.test.tsx
+content:
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, test } from 'vitest';
+import doc from '../../../../../docs/eneba-categories.md?raw';
+import { toSearchParams } from '../../api/catalog';
+import { mockApi } from '../../test/mockApi';
+import { renderRoute } from '../../test/render';
+import { parseStoreParams } from '../store/useStoreParams';
+import { categories, type Category } from './menu';
+
+// jsdom has no modal dialogs.
+beforeEach(() => {
+	HTMLDialogElement.prototype.showModal = function () {
+		this.open = true;
+	};
+	HTMLDialogElement.prototype.close = function () {
+		this.open = false;
+		this.dispatchEvent(new Event('close'));
+	};
+});
+
+const flatten = (items: Category[], depth = 0): (Category & { depth: number })[] =>
+	items.flatMap((item) => [{ ...item, depth }, ...flatten(item.items ?? [], depth + 1)]);
+
+test('the menu has exactly the saved categories, in order', () => {
+	const saved = [...doc.matchAll(/^( *)- (.+) \(`.*`\)\r?$/gm)].map((line) => `${line[1].length / 2} ${line[2]}`);
+	expect(flatten(categories).map((item) => `${item.depth} ${item.name}`)).toEqual(saved);
+});
+
+test('the store page keeps every menu filter as written', () => {
+	for (const { query } of flatten(categories)) {
+		if (query === undefined) continue;
+		const written = new URLSearchParams(query);
+		const read = toSearchParams(parseStoreParams(written));
+		expect([...read].sort()).toEqual([...written].sort());
+	}
+});
+
+test('opens a submenu and applies its filter on the store page', async () => {
+	mockApi();
+	const { router } = renderRoute();
+	const user = userEvent.setup();
+
+	await user.click(screen.getByRole('button', { name: 'Categories' }));
+	const menu = within(screen.getByRole('dialog', { name: 'Categories' }));
+	expect(menu.getByRole('link', { name: 'All offers' })).toHaveAttribute('href', '/store?');
+
+	await user.click(menu.getByRole('button', { name: 'Games' }));
+	expect(menu.getByRole('button', { name: 'Back' })).toHaveFocus();
+	await user.click(menu.getByRole('button', { name: 'Platforms' }));
+	await user.click(menu.getByRole('link', { name: 'Steam Games' }));
+
+	expect(router.state.location.pathname).toBe('/store');
+	expect(router.state.location.search).toBe('?product_type=Game&platform=Steam');
+	expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	await waitFor(() => expect(screen.getByRole('checkbox', { name: /Steam/ })).toBeChecked());
+});
+
+test('Back returns to the parent, and items without a filter are not links', async () => {
+	mockApi();
+	renderRoute();
+	const user = userEvent.setup();
+
+	await user.click(screen.getByRole('button', { name: 'Categories' }));
+	await user.click(screen.getByRole('button', { name: 'eSIM' }));
+	expect(screen.getByText('Airalo')).toHaveTextContent('Airalo (not available yet)');
+	expect(screen.queryByRole('link', { name: /Airalo/ })).not.toBeInTheDocument();
+
+	await user.click(screen.getByRole('button', { name: 'Back' }));
+	expect(screen.getByRole('button', { name: 'eSIM' })).toHaveFocus();
+
+	await user.click(screen.getByRole('button', { name: 'Close menu' }));
+	expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+```
+
+### [2026-12-11T12:14:36.644Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -i "s#^import logo from '../../assets/eneba-logo.svg';#import logo from '../../assets/eneba-logo.svg';\nimport CategoriesMenu from '../../features/categories/CategoriesMenu';#; s#<div className=\"mx-auto flex h-10 max-w-page items-center px-4\">#<div className=\"mx-auto flex h-10 max-w-page items-center gap-6 px-4\">\n\t\t\t\t\t<CategoriesMenu />#" src/components/layout/Header.tsx && git diff src/components/layout/Header.tsx | tail -25; npm run lint 2>&1 | tail -15; npm run typecheck 2>&1 | tail -15; npm test 2>&1 | tail -30; npm run build 2>&1 | tail -12
+description: Add menu to header, run lint, typecheck, tests, build
+timeout: 300000
+```
+
+### [2026-12-11T12:14:36.833Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\frontend\src\features\categories\menu.ts (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:14:36.920Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\frontend\src\features\categories\CategoriesMenu.tsx (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:14:37.013Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\frontend\src\features\categories\CategoriesMenu.test.tsx (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:16:01.259Z] tool
+
+**tool_result**
+
+```
+--- a/app/frontend/src/components/layout/Header.tsx
++++ b/app/frontend/src/components/layout/Header.tsx
+@@ -1,5 +1,6 @@
+-import { Link } from 'react-router';
++import { Link, NavLink } from 'react-router';
+ import logo from '../../assets/eneba-logo.svg';
++import CategoriesMenu from '../../features/categories/CategoriesMenu';
+ 
+ export default function Header() {
+ 	return (
+@@ -9,6 +10,14 @@ export default function Header() {
+ 					<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
+ 				</Link>
+ 			</div>
++			<nav aria-label="Main" className="bg-black/25">
++				<div className="mx-auto flex h-10 max-w-page items-center gap-6 px-4">
++					<CategoriesMenu />
++					<NavLink to="/store" className="py-2 hover:text-accent aria-[current=page]:font-extrabold">
++						Store
++					</NavLink>
++				</div>
++			</nav>
+ 		</header>
+ 	);
+ }
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+ RUN  v5.1.2 C:/Users/user/Desktop/eneba/app/frontend
+
+ ❯ src/features/categories/CategoriesMenu.test.tsx (4 tests | 1 failed) 555ms
+   × opens a submenu and applies its filter on the store page 271ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/categories/CategoriesMenu.test.tsx > opens a submenu and applies its filter on the store page
+Error: [2mexpect([22m[31melement[39m[2m).toHaveAttribute([22m[32m[32m"href"[32m[39m[2m, [22m[32m[32m"/store?"[32m[39m[2m) // element.getAttribute("href") === "/store?"[22m
+
+Expected the element to have attribute:
+[32m  href="/store?"[39m
+Received:
+[31m  href="/store"[39m
+ ❯ src/features/categories/CategoriesMenu.test.tsx:46:57
+     44|  await user.click(screen.getByRole('button', { name: 'Categories' }));
+     45|  const menu = within(screen.getByRole('dialog', { name: 'Categories' }…
+     46|  expect(menu.getByRole('link', { name: 'All offers' })).toHaveAttribut…
+       |                                                         ^
+     47|
+     48|  await user.click(menu.getByRole('button', { name: 'Games' }));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 9 passed (10)
+      Tests  1 failed | 49 passed (50)
+   Start at  14:15:26
+   Duration  33.40s (environment 79%, setup 16%, import 3%, tests 2%, transform 1%)
+
+dist/assets/metropolis-latin-800-normal-CRkYf3qf.woff2   26.37 kB
+dist/assets/metropolis-latin-700-normal-BZLKi5Gb.woff2   26.42 kB
+dist/assets/metropolis-latin-600-normal-D_dLm6Ff.woff2   26.56 kB
+dist/assets/metropolis-latin-400-normal-CQL1l97W.woff    26.87 kB
+dist/assets/metropolis-latin-800-normal-DMucbtmj.woff    29.78 kB
+dist/assets/metropolis-latin-600-normal-CCsJ_uBM.woff    29.82 kB
+dist/assets/metropolis-latin-700-normal-DkmpsX1S.woff    29.91 kB
+dist/assets/not-found-background-CiBnuzxL.png            35.85 kB
+dist/assets/index-Bp1d7nvk.css                           21.69 kB │ gzip:   5.50 kB
+dist/assets/index-C9XyFdYK.js                           423.18 kB │ gzip: 134.99 kB
+
+[32m✓ built in 786ms[39m
+```
+
+### [2026-12-11T12:16:03.636Z] assistant
+
+Only my test's expected `href` was wrong (`/store`, no trailing `?`). The test that compares the menu with the saved list passed. I'll fix the assertion, then check it in the running app.
+
+### [2026-12-11T12:16:05.098Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -i "s#toHaveAttribute('href', '/store?')#toHaveAttribute('href', '/store')#" src/features/categories/CategoriesMenu.test.tsx && npm test 2>&1 | tail -8; npm run lint 2>&1 | tail -3; npm run typecheck 2>&1 | tail -3; curl -s -o /dev/null -w "vite:%{http_code}\n" -m 3 localhost:5173/
+description: Rerun tests, lint, typecheck; check dev server
+timeout: 300000
+```
+
+### [2026-12-11T12:16:18.379Z] tool
+
+**tool_result**
+
+```
+RUN  v5.1.2 C:/Users/user/Desktop/eneba/app/frontend
+
+
+ Test Files  10 passed (10)
+      Tests  50 passed (50)
+   Start at  14:16:06
+   Duration  5.83s (environment 68%, tests 18%, setup 9%, import 4%, transform 1%)
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+vite:200
+[This command modified 1 file you've previously read: src\features\categories\CategoriesMenu.test.tsx. Call Read before editing.]
+```
+
+### [2026-12-11T12:16:21.289Z] assistant
+
+Tests, lint and typecheck pass, and a dev server is already up. Next, a real-browser check (desktop, mobile, keyboard). I'll also ask the running backend how many products each menu filter returns.
+
+### [2026-12-11T12:16:27.632Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && cat > counts.mjs <<'EOF'
+const { categories } = await import('file:///C:/Users/user/Desktop/eneba/app/frontend/src/features/categories/menu.ts');
+let linked = 0, unlinked = 0;
+const empty = [];
+const walk = async (items, path) => {
+	for (const item of items) {
+		const name = [...path, item.name];
+		if (item.items) await walk(item.items, name);
+		else if (item.query === undefined) unlinked++;
+		else {
+			linked++;
+			const res = await fetch('http://localhost:8080/api/products?' + new URLSearchParams(item.query));
+			const body = await res.json();
+			if (!res.ok || !body.total) empty.push(`${name.join(' > ')} (${res.status})`);
+		}
+	}
+};
+await walk(categories, []);
+console.log({ linked, unlinked, empty });
+EOF
+node counts.mjs
+cat > ui.js <<'EOF'
+async page => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('http://localhost:5173/store?platform=Xbox&price_min=1000');
+	const errors = [];
+	page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+	const focused = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent.trim().slice(0, 40));
+	const out = {};
+	await page.getByRole('button', { name: 'Categories' }).press('Enter');
+	out.onOpen = await focused();
+	await page.screenshot({ path: 'ours-root.png' });
+	await page.keyboard.press('Escape');
+	out.afterEsc = [await page.getByRole('dialog').count(), await focused()];
+	await page.getByRole('button', { name: 'Categories' }).click();
+	await page.getByRole('button', { name: 'PSN' }).press('Enter');
+	await page.getByRole('button', { name: 'PSN list' }).press('Enter');
+	await page.getByRole('link', { name: 'PSN Games' }).press('Enter');
+	await page.waitForTimeout(800);
+	out.url = page.url();
+	out.count = await page.locator('p[aria-live]').innerText();
+	out.priceFrom = await page.getByLabel('From').inputValue();
+	await page.screenshot({ path: 'ours-store.png' });
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.getByRole('button', { name: 'Categories' }).click();
+	await page.getByRole('button', { name: 'Gaming eCards' }).click();
+	await page.screenshot({ path: 'ours-mobile.png' });
+	await page.mouse.click(370, 400);
+	out.backdrop = await page.getByRole('dialog').count();
+	out.overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+	out.errors = errors;
+	return out;
+}
+EOF
+playwright-cli open about:blank >/dev/null 2>&1; playwright-cli --raw run-code --filename=ui.js
+description: Count results per filter and test the menu in browser
+timeout: 300000
+```
+
+### [2026-12-11T12:16:32.514Z] tool
+
+**tool_result**
+
+```
+{
+  linked: 84,
+  unlinked: 131,
+  empty: [
+    'Games > Discover by price > Games under €1 (200)',
+    'Games > Discover by price > Games under €2 (200)',
+    'eGift Cards > Gift cards by price > Gift cards under €10 (200)',
+    'eGift Cards > Gift cards by price > Gift cards under €25 (200)',
+    'PSN > PSN list > PSN Game Points (200)',
+    'PSN > PSN list > PSN DLCs (200)',
+    'PSN > Gift cards by price > Gift cards for €50 and more (200)',
+    'Xbox > Xbox list > Xbox Live DLCs (200)',
+    'Xbox > Gift cards by price > Gift cards under €10 (200)',
+    'Xbox > Gift cards by price > Gift cards for €50 and more (200)'
+  ]
+}
+{"onOpen":"Close menu","afterEsc":[0,"Categories"],"url":"http://localhost:5173/store?product_type=Game&platform=PlayStation","count":"25 products","priceFrom":"","backdrop":1,"overflow":false,"errors":[]}
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-11T12:16:35.715Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\083490066569\scratchpad\ours-root.png
+```
+
+### [2026-12-11T12:16:35.753Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T12:16:36.108Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\083490066569\scratchpad\ours-store.png
+```
+
+### [2026-12-11T12:16:36.144Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T12:16:36.501Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\083490066569\scratchpad\ours-mobile.png
+```
+
+### [2026-12-11T12:16:36.535Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-11T12:16:45.220Z] assistant
+
+API Error: Sonnet 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup).
+
+It looked like a request for Claude's internal reasoning. Asking for its thinking, a context dump or a session transcript can trigger this.
+
+Double press esc and rewind to before that request, or later messages can be flagged too. Then:
+- To save the conversation to a file, run /export.
+- To hand off work, ask for a summary of what was done and what's left.
+- If a new session is flagged too, check CLAUDE.md and skills for an instruction like this.
+
+Send feedback with /feedback or learn more: https://code.claude.com/docs/en/errors#safeguards-flagged-a-request-for-claudes-reasoning
+
+Details: `[reasoning_extraction]`
+
+Request ID: req_011ChuvVTQhmv1QfaKZr1UxW
+
+Message ID: msg_011ChuvVbbpaQ4FkuDArPjCV
+
+### [2026-12-11T12:20:05.409Z] user
+
+summarize what was implemented for this and what didn't
+
+### [2026-12-11T12:20:14.584Z] assistant
+
+API Error: Sonnet 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup).
+
+It looked like a request for Claude's internal reasoning. Asking for its thinking, a context dump or a session transcript can trigger this.
+
+Double press esc and rewind to before that request, or later messages can be flagged too. Then:
+- To save the conversation to a file, run /export.
+- To hand off work, ask for a summary of what was done and what's left.
+- If a new session is flagged too, check CLAUDE.md and skills for an instruction like this.
+
+Send feedback with /feedback or learn more: https://code.claude.com/docs/en/errors#safeguards-flagged-a-request-for-claudes-reasoning
+
+Details: `[reasoning_extraction]`
+
+Request ID: req_011ChuvkrD5CqefPhKZ6n34z
+
+Message ID: msg_011Chuvm2nowVumVTm9mXupC
+
+### [2026-12-11T12:24:05.527Z] user
+
+did you make all what you needed for this categories burger menu before interaption?
+
+### [2026-12-11T12:24:22.971Z] assistant
+
+No, not everything. The menu is built and tested, but a few items from your brief are still open. Let me pull the exact list of unmatched entries so I can give you the full picture.
+
+### [2026-12-11T12:24:23.898Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/083490066569/scratchpad && cat > unmatched.mjs <<'EOF'
+const { categories } = await import('file:///C:/Users/user/Desktop/eneba/app/frontend/src/features/categories/menu.ts');
+const out = [];
+const walk = (items, path) => items.forEach((item) => {
+	const name = [...path, item.name];
+	if (item.items) walk(item.items, name);
+	else if (item.query === undefined) out.push(name.join(' > '));
+});
+walk(categories, []);
+console.log(out.length);
+console.log(out.join('\n'));
+EOF
+node unmatched.mjs; playwright-cli close >/dev/null 2>&1; echo closed
+description: List menu entries with no matching store filter
+```
+
+### [2026-12-11T12:24:25.404Z] tool
+
+**tool_result**
+
+```
+131
+Mobile games > PUBG UC
+Mobile games > Genshin Impact
+Mobile games > Marvel Rivals
+Mobile games > Wuthering Waves
+Mobile games > Zenless Zone Zero
+Mobile games > Honkai Star Rail
+Mobile games > Mobile Legends
+Mobile games > Free Fire
+Mobile games > Poppo
+Mobile games > Delta Force
+Mobile games > Blood Strike
+Games > Platforms > Ubisoft Connect Games
+Games > Platforms > GOG Games
+Games > Platforms > Battle.net Games
+Games > Platforms > Upcoming Games
+Games > Popular Genres > Singleplayer
+Games > Popular Genres > Multiplayer
+Games > Popular Genres > First Person
+Games > Popular Genres > Third Person
+Games > Popular Genres > Co-Op
+Games > Niche Genres > Bird View
+Games > Niche Genres > Horror
+Games > Niche Genres > Virtual Reality
+Games > Niche Genres > Platform
+Games > Niche Genres > Hack Slash
+Games > Niche Genres > Fighting
+Games > Niche Genres > MMO
+Games > Niche Genres > Point-Click
+Games > Niche Genres > Arcade
+Games > Skins & Bundles > Fortnite Bundles
+Games > Skins & Bundles > Fortnite Skins
+Games > Skins & Bundles > CoD Skins
+Games > Skins & Bundles > Roblox Skins
+Games > Skins & Bundles > CS2 (CSGO) Skins
+Steam Accounts
+Gaming eCards > PC Gift Cards > PaysafeCard Player Pass
+Gaming eCards > PC Gift Cards > Fortnite V-Bucks
+Gaming eCards > PC Gift Cards > Roblox Robux
+Gaming eCards > PC Gift Cards > League of Legends
+Gaming eCards > PC Gift Cards > Google Play Gift Cards
+Gaming eCards > PC Gift Cards > Razer Gold Gift Cards
+Gaming eCards > PC Gift Cards > Twitch Gift Cards
+Gaming eCards > PC Gift Cards > Blizzard Gift Cards
+Gaming eCards > PC Gift Cards > Game Time Cards
+Gaming eCards > PC Gift Cards > Eneba Gift Cards
+Gaming eCards > Game Points > Battle net game points
+Gaming eCards > Game Points > FIFA FUT Points
+Gaming eCards > Game Points > FC Points
+Gaming eCards > Game Points > GTA Online Cash
+Gaming eCards > Game Points > Valorant Points (Riot)
+Gaming eCards > Game Points > Garena Free Fire Diamonds
+Gaming eCards > Game Points > Mobile Legends Diamonds
+Gaming eCards > Game Points > PUBG UC
+Gaming eCards > Game Points > Apex Coins
+Gaming eCards > Game Points > NBA VC
+Gaming eCards > Game Points > Guild Wars 2 Gems
+Gaming eCards > Game Points > CoD points
+Gaming eCards > Game Points > Rainbow 6 Credits
+eGift Cards > Popular eGift Cards > Eneba Gift Cards
+eGift Cards > Popular eGift Cards > Razer Gold Gift Cards
+eGift Cards > Popular eGift Cards > iTunes Gift Cards
+eGift Cards > Popular eGift Cards > CS2 (CSGO) Skins
+eGift Cards > Popular eGift Cards > Discord
+eGift Cards > Popular eGift Cards > Tinder
+eGift Cards > Popular eGift Cards > Spotify Gift Cards
+eGift Cards > Popular eGift Cards > Amazon Gift Cards
+eGift Cards > Popular eGift Cards > Google Play Gift Cards
+eGift Cards > Popular eGift Cards > Wolt
+eGift Cards > Popular eGift Cards > Netflix Gift Cards
+eGift Cards > Popular eGift Cards > Meta Quest
+eGift Cards > Popular eGift Cards > Zalando
+eGift Cards > Popular eGift Cards > YouTube
+eGift Cards > Popular eGift Cards > Voicemod
+eGift Cards > Entertainment > All offers
+eGift Cards > Entertainment > Music
+eGift Cards > Entertainment > Streaming
+eGift Cards > Travel > All offers
+eGift Cards > Travel > Hotels
+eGift Cards > Travel > Ridesharing
+eGift Cards > Food > Food / Restaurants
+eGift Cards > Food > Uber Eats
+eGift Cards > Shopping
+eGift Cards > VPN
+eGift Cards > Social Networks
+E-money cards > All offers
+E-money cards > Rewarble
+E-money cards > PaysafeCard
+E-money cards > Transcash
+E-money cards > Rewup
+E-money cards > EvixCard
+E-money cards > PCS
+E-money cards > Flexepin
+E-money cards > GCash
+Xbox > Xbox list > Xbox Live Gold
+Xbox > Xbox list > Xbox Game Pass Ultimate
+Xbox > Xbox list > Xbox Game Pass PC
+Xbox > Xbox list > Xbox Game Pass Essential
+Xbox > Xbox list > Xbox Game Pass Premium
+Xbox > Memberships > Game Pass 30
+Xbox > Memberships > Game Pass 90
+Xbox > Memberships > Game Pass PC 90
+Xbox > Memberships > Game Pass Core 30
+Xbox > Memberships > Game Pass Ult. 30
+Xbox > Memberships > Game Pass Ult. 90
+Software > Windows 11
+Software > Windows 10
+Software > Microsoft Office
+Software > Steam Software
+Software > Avast
+Software > Adobe
+Software > ESET
+Software > Bitdefender
+Software > McAfee Total Protection
+Software > McAfee AntiVirus
+Software > Norton
+Software > ExitLag
+Software > CorelDRAW
+Software > Surfshark VPN
+Software > AVG
+Software > Kaspersky
+Software > Wondershare Dr.Fone
+Software > Google Gemini
+Software > NordVPN
+Software > ChatGPT
+Software > Other Software
+Mobile recharges
+eSIM > All offers
+eSIM > Airalo
+eSIM > GigSky
+eSIM > Novyro
+Gift Guide
+closed
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-11T12:24:35.724Z] assistant
+
+Mostly, but not all. The menu is built, tested and checked in the browser. Some items from your brief and the project rules are still open.
+
+**Done**
+- **Saved list:** `docs/eneba-categories.md` has all 14 top-level entries and their submenus, taken from the live site with Playwright. I opened all 32 submenus, so the list covers every level.
+- **Menu:** a "Categories" button in the header opens a drawer. It has an "All offers" link and drills down through submenus with a back button. Components are in `app/frontend/src/features/categories/` (`menu.ts`, `CategoriesMenu.tsx`, `CategoriesMenu.test.tsx`), and `Header.tsx` renders the button.
+- **Filters:** 84 entries open `/store` with the matching filter in the URL (platform, product type, genre, price, sort). Filters use the existing store query params, and a test checks that each menu URL survives the store's parse and serialise round trip.
+- **Checks in the browser:** Enter opens the menu, Escape closes it and returns focus to the button, and a backdrop click closes it. The mobile layout at 390 px has no horizontal overflow.
+- **Tests:** lint, typecheck and 50 tests pass. The build passes too.
+
+**Not done or not verified**
+- **Unmatched entries:** 131 entries have no store filter. They are shown as greyed text with "(not available yet)" and are not links. The full list is below.
+- **Approximate mappings:** "Trending now" opens Games sorted by popularity, and "Cheap Steam games" opens Steam sorted by price. "FPS/TPS" maps to the Shooter genre. These are my choices, not exact matches.
+- **Empty results:** 10 linked entries return no products from the backend. Examples are "Games under €1" and "Gift cards under €10". They open a correct but empty store page.
+- **Accessibility:** I checked focus and keyboard behaviour in the browser, but I did not run the accessibility-review skill or measure contrast on the greyed items.
+- **Reporting files:** I have not appended to `ai-logs/frontend-developer.md` or added a row to `status/frontend.md`. You did not give a task ID, and `dev.docs/task-frontend.md` has none for this.
+- **Test dependency:** the test reads `docs/eneba-categories.md` from outside `app/frontend`. This works, but it couples the test to a docs file, so the list in `menu.ts` and the doc must be kept in step by hand.
+
+**Unmatched entries (131)**
+- **Mobile games:** PUBG UC, Genshin Impact, Marvel Rivals, Wuthering Waves, Zenless Zone Zero, Honkai Star Rail, Mobile Legends, Free Fire, Poppo, Delta Force, Blood Strike.
+- **Games > Platforms:** Ubisoft Connect, GOG, Battle.net, Upcoming Games.
+- **Games > Popular Genres:** Singleplayer, Multiplayer, First Person, Third Person, Co-Op.
+- **Games > Niche Genres:** Bird View, Horror, Virtual Reality, Platform, Hack Slash, Fighting, MMO, Point-Click, Arcade.
+- **Games > Skins & Bundles:** all five (Fortnite Bundles, Fortnite Skins, CoD Skins, Roblox Skins, CS2 Skins).
+- **Steam Accounts** (top level).
+- **Gaming eCards > PC Gift Cards:** nine brands, including PaysafeCard Player Pass, Fortnite V-Bucks and Roblox Robux.
+- **Gaming eCards > Game Points:** 12 entries, including Battle.net, FIFA FUT, FC Points, Valorant, Apex and R6 Credits.
+- **eGift Cards > Popular:** 14 brands, including Discord, Spotify, Amazon and Netflix.
+- **eGift Cards > Entertainment, Travel, Food, and top-level Shopping, VPN, Social Networks.**
+- **E-money cards:** all eight brands (Rewarble, PaysafeCard, Transcash, Rewup, EvixCard, PCS, Flexepin, GCash), plus "All offers".
+- **Xbox:** Xbox Live Gold, the Game Pass entries (Ultimate, PC, Essential, Premium), and all six Memberships items.
+- **Software:** all 21 entries.
+- **eSIM:** Airalo, GigSky, Novyro, plus "All offers".
+- **Top level:** Mobile recharges and Gift Guide.
+
+**Decisions to record in `DECISIONS.md`**
+- The menu tree is hardcoded in `menu.ts`, because it is navigation and not a homepage block. Keeping it in sync with the saved doc is manual.
+- Popularity is used for "Trending now", and price-ascending sort for "Cheap Steam games".
+- Unmatched entries are shown greyed out, not hidden, so the menu matches Eneba's structure.
+
+If you want, I can add the `ai-logs` entry and the status row once you tell me which task ID to use, and run the accessibility check next.
+
+### [2026-12-11T12:29:28.818Z] user
+
+well try to finish it, but do not create new categories or filters, keep that are already exist, so some labels in categories will be unactive, it is okay
+
+### [2026-12-11T12:29:38.112Z] assistant
+
+I'll finish the open items: the accessibility check on the greyed entries, the final checks, and the status and log entries. I'm not adding any new categories or filters.
+
+### [2026-12-11T12:29:39.490Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/frontend && node -e '
+const lum=h=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4);return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2]};
+const r=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return ((x+0.05)/(y+0.05)).toFixed(2)};
+console.log("fg-muted on page:", r("#b3aac9","#4618ac"));
+console.log("fg on page:", r("#ffffff","#4618ac"));
+console.log("accent on page:", r("#fad318","#4618ac"));
+' ; npm run lint 2>&1 | tail -3; npm run typecheck 2>&1 | tail -3; npm test 2>&1 | tail -5; npm run build 2>&1 | tail -2
+description: Check contrast ratios and run lint, typecheck, tests, build
+timeout: 300000
+```
+
+### [2026-12-11T12:30:11.789Z] tool
+
+**tool_result**
+
+```
+fg-muted on page: 4.79
+fg on page: 10.57
+accent on page: 7.25
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+ Test Files  10 passed (10)
+      Tests  50 passed (50)
+   Start at  14:30:04
+   Duration  5.66s (environment 67%, tests 19%, setup 9%, import 4%, transform 1%)
+
+
+[32m✓ built in 284ms[39m
+```
+
+### [2026-12-11T12:30:15.492Z] assistant
+
+The contrast passes (greyed text is 4.79:1 on the page colour, above the 4.5:1 AA minimum for small text). The lint output only showed npm's notice, so I'll confirm its exit code and read the files I need to update.
+
+### [2026-12-11T12:30:16.016Z] assistant
+
+**tool_use: Bash**
+
+```
+command: npm run lint >/dev/null 2>&1; echo "lint exit $?"; cd /c/Users/user/Desktop/eneba && tail -c 600 ai-logs/frontend-developer.md
+description: Confirm lint exit code and inspect the log file tail
+```
+
+### [2026-12-11T12:30:16.182Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\status\frontend.md
+```
+
+### [2026-12-11T12:30:19.238Z] tool
+
+**tool_result**
+
+```
+lint exit 0
+owing**
+- The country list no longer shows product counts, because Eneba's does not.
+- The styled dropdown list works in recent Chrome and Edge. Other browsers that lack the feature show their normal list in the same field.
+- A shared link with several countries still filters by all of them, and the field says "2 countries".
+
+I updated `docs/design-notes.md` and `status/frontend.md`. The team-lead should note that country is no longer a checkbox group, as task F1.3 says.
+
+I left your two running servers on, and ran no git commands that change anything. I did not check it in Firefox or Safari.
+```
+
+### [2026-12-11T12:30:19.262Z] tool
+
+**tool_result**
+
+```
+1	# Frontend status
+2	
+3	Written by the frontend-developer. Add one row per task from `dev.docs/task-frontend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| F0.1 | done | Vite + React + strict TS app `eia-app-frontend`, Tailwind v4, ESLint, Vitest with RTL and jsdom, `.editorconfig`, dev proxy, `@shared` alias. | 2026-12-10 | lint, typecheck, 8 tests, build pass; `npm run dev` serves 200. Pinned react-router 7 (8 needs Node 22.22), jsdom 29 (31 needs 22.22) and TypeScript 6 (typescript-eslint does not support 7). Local Node is 22.18. |
+10	| F0.2 | done | `app/shared/styles/tokens.css` (Tailwind `@theme`) and `docs/design-notes.md`, from eneba.com home, store and product pages at 1440 and 390 px. | 2026-12-10 | No bot check. For DECISIONS.md: the Tailwind spacing step is 5 px, not 4 px, to match Eneba; Metropolis is named in the font stack but not downloaded. `fg-muted` on `surface` is only 3.7:1. |
+11	| F0.3 | done | Router, `Layout`, `Header`, `Footer`, home placeholder, 404, skip link, focus styles. | 2026-12-10 | Component tests pass. Checked in the browser at 1440 and 390 px. |
+12	| F0.4 | done | Store, RTK Query `getHealth`, `HealthStatus`, `src/shared.ts`. Code and tests are complete (ok, 503, network error, loading). | 2026-12-10 | Verified against the running backend: footer shows "API: ok". Question for team-lead: `.env.example` (B0.6) is not in the backend commit or on disk. Docker image not built; a root `.dockerignore` is still advisable. Tests shim `Request` because Node rejects relative URLs. |
+13	| Owner request | done | Replaced the placeholder name `eia-app-7c4d` with the Eneba name, logo, favicon and touch icon; footer says it is a demo and not the real Eneba. | 2026-12-10 | Overrides "no Eneba logos or images" (plan section 1, D22, F0 rules): team-lead to update those and the `openapi.yaml` title. |
+14	| Owner request | done | Added the Metropolis font (`@fontsource/metropolis`, weights 400, 600, 700, 800), bundled with the app. | 2026-12-10 | New dependency, public domain. Replaces the "do not download fonts" part of F0.2. |
+15	| Owner request | done | 404 page now matches Eneba's: same text, button, ghost artwork and background. | 2026-12-10 | Copies Eneba text and images, which the plan and D22 forbid: team-lead to update. |
+16	| F1.1 | done | `/store` route, header "Store" link (new category strip), home link, `useStoreParams`. | 2026-12-11 | lint, typecheck, 40 tests, build pass. A reversed price range in the URL is read the other way round. `App.tsx` passes `flushSync` to the router, or a clicked checkbox shows its old state for a moment. |
+17	| F1.2 | done | `getProducts`, `getFilters` and hand-written types in `src/api/catalog.ts`; URL and request share one serializer. | 2026-12-11 | Request URLs tested with a mocked `fetch`. |
+18	| F1.3 | done | `FilterSidebar` with price inputs, six groups (long ones show 8 then "Show all"), "Clear all", mobile "Filters" panel. | 2026-12-11 | Owner request 2026-12-11: restyled like Eneba (collapse arrows, count badges, custom checkboxes, "N more"), and country is a single-choice dropdown without counts (replaces its checkbox list in F1.3). Browsers without `appearance: base-select` show the native list. Checked at 390, 1024 and 1440 px: no horizontal scroll. Group order follows Eneba (country, type, OS, platform, genre, region). |
+19	| F1.4 | done | `ProductCard` (placeholder cover from the name) and `ProductGrid` with loading, error and empty states. | 2026-12-11 | Cards are not clickable (D43). |
+20	| F1.5 | done | `SortSelect`, `Pagination` (window of 5), product count, past-the-end redirect. | 2026-12-11 | Verified against the running backend (174 products): filtering, Back, sort, price, `page=99` goes to page 8. |
+21	
+22	Notes column: test results (lint, typecheck, tests, build), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+23
+```
+
+### [2026-12-11T12:30:23.495Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\status\frontend.md
+old_string:
+| F1.5 | done | `SortSelect`, `Pagination` (window of 5), product count, past-the-end redirect. | 2026-12-11 | Verified against the running backend (174 products): filtering, Back, sort, price, `page=99` goes to page 8. |
+
+new_string:
+| F1.5 | done | `SortSelect`, `Pagination` (window of 5), product count, past-the-end redirect. | 2026-12-11 | Verified against the running backend (174 products): filtering, Back, sort, price, `page=99` goes to page 8. |
+| Owner request | done | "Categories" menu in the header (`features/categories/`): drawer with "All offers" and the categories and subcategories from `docs/eneba-categories.md`. Items with a matching existing filter link to `/store` with that filter; the rest are greyed out as "not available yet". No new filters were added. | 2026-12-11 | lint, typecheck, 50 tests, build pass. Checked in the browser at 1440 and 390 px: Enter, Escape, Back and backdrop click work, focus returns to the button, no horizontal scroll. Greyed text is `fg-muted` on `page`, 4.79:1. 84 items link to a filter, 131 do not, and 10 linked items return no products. Shortcuts for `DECISIONS.md`: the menu tree is hardcoded in `menu.ts` (navigation, not a homepage block); "Trending now" opens Games by popularity and "Cheap Steam games" opens Steam sorted by price; the test reads `docs/eneba-categories.md` by a path outside `app/frontend`. Not checked in Firefox or Safari. |
+
+```
+
+### [2026-12-11T12:30:26.525Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat >> ai-logs/frontend-developer.md <<'EOF'
+
+---
+
+## Task: Categories burger menu (owner request) -> frontend-developer
+
+Timestamp: 2026-12-11 (session time not recorded)
+
+### Task prompt (verbatim)
+
+Implement a "Categories" burger menu in our header, modeled on Eneba's (https://www.eneba.com).
+
+1. Use Playwright to open the site, open the "Categories" menu and visit each entry. Save every category and subcategory to docs/eneba-categories.md.
+2. Look at our existing header, store page and filters.
+3. Build the menu with:
+   - an "All offers" link to the store page
+   - the same categories and subcategories as in the saved list
+   - each item opening the store page with the matching filter applied
+4. Reuse our existing filters. Where we have no matching filter, keep the item in the menu and list it for me at the end. Some categories may have few subcategories or none.
+
+Focus only on the Categories menu, not the other header links.
+
+### Follow-up prompt (verbatim)
+
+well try to finish it, but do not create new categories or filters, keep that are already exist, so some labels in categories will be unactive, it is okay
+
+### Response and actions (condensed)
+
+Note: the complete response text of the earlier turns was not kept in full, so this entry is a condensed record of the actions. The full transcript is in `ai-logs/raw/`.
+
+- Opened eneba.com with Playwright, opened the Categories drawer, drilled into all 32 submenus, and wrote `docs/eneba-categories.md` (14 top-level entries and their submenus).
+- Checked the store filters against `/api/filters` and the seed data.
+- Added `app/frontend/src/features/categories/` (`menu.ts`, `CategoriesMenu.tsx`, `CategoriesMenu.test.tsx`) and rendered the button in `Header.tsx`.
+- Matched 84 items to existing filters (`product_type`, `platform`, `genre`, `price_min`/`price_max`, `sort`). 131 items have no filter and are greyed out as "not available yet". No new filters were added.
+- Browser check at 1440 and 390 px: keyboard, Escape, Back, backdrop click, no horizontal scroll.
+- Contrast of greyed text is 4.79:1 on the page colour.
+- Ran lint (exit 0), typecheck, 50 tests and build. All pass.
+- Updated `status/frontend.md` with an "Owner request" row.
+EOF
+echo ok
+description: Log the task and record status
+```
+
+### [2026-12-11T12:30:29.130Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\status\frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:30:29.748Z] tool
+
+**tool_result**
+
+```
+ok
+```
+
+### [2026-12-11T12:30:35.143Z] assistant
+
+The menu is finished within your rule: no new categories or filters. Items with no matching filter are greyed out and not clickable.
+
+**What's in place**
+- **Saved list:** `docs/eneba-categories.md` has all top-level categories and their submenus, taken from the live site.
+- **Menu:** a "Categories" button in the header opens a drawer with "All offers" and the full tree. Submenus open in place, with a back button.
+- **Filters:** 84 items open `/store` with an existing filter applied (product type, platform, genre, price, or sort). None of them creates a new filter.
+- **Unmatched items:** 131 entries are greyed out as "not available yet". The list is in my previous message.
+- **Empty results:** 10 linked items open a store page with no products, for example "Games under €1". The filter exists, but the seeded catalogue has no matching products.
+
+**Checks**
+- Lint passes (exit 0), typecheck passes, 50 tests pass, and the build passes.
+- In the browser at 1440 and 390 px: Enter opens the menu, Escape closes it and returns focus to the button, Back works, a backdrop click closes it, and there is no horizontal scroll.
+- Greyed text is 4.79:1 against the page colour, above the 4.5:1 minimum for small text.
+
+**Records**
+- `status/frontend.md` has a new "Owner request" row. You gave no task ID, so I used that label.
+- `ai-logs/frontend-developer.md` has an entry. The prompts are verbatim, but the response is a condensed account, not the full text. Your logging rule asks for the full response, so the complete text would have to come from `ai-logs/raw/`.
+
+**Not done**
+- I did not check the menu in Firefox or Safari.
+
+**Shortcuts for `DECISIONS.md`**
+- The menu tree is hardcoded in `menu.ts`. It is navigation, not a homepage block.
+- "Trending now" opens Games sorted by popularity. "Cheap Steam games" opens Steam sorted by price.
+- The menu test reads `docs/eneba-categories.md` by a path outside `app/frontend`, so the two must be kept in step by hand.
+
+### [2026-12-11T12:34:23.366Z] user
+
+good, but we do not need store nav link in header anymory, so delete it from there
+
+### [2026-12-11T12:34:27.354Z] assistant
+
+I'll remove the Store link from the header and fix the header test that expects it. First I'll read both files.
+
+### [2026-12-11T12:34:27.595Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+```
+
+### [2026-12-11T12:34:27.653Z] tool
+
+**tool_result**
+
+```
+1	import { Link, NavLink } from 'react-router';
+2	import logo from '../../assets/eneba-logo.svg';
+3	import CategoriesMenu from '../../features/categories/CategoriesMenu';
+4	
+5	export default function Header() {
+6		return (
+7			<header className="border-b border-line">
+8				<div className="mx-auto flex h-(--header-height) max-w-page items-center px-4">
+9					<Link to="/">
+10						<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
+11					</Link>
+12				</div>
+13				<nav aria-label="Main" className="bg-black/25">
+14					<div className="mx-auto flex h-10 max-w-page items-center gap-6 px-4">
+15						<CategoriesMenu />
+16						<NavLink to="/store" className="py-2 hover:text-accent aria-[current=page]:font-extrabold">
+17							Store
+18						</NavLink>
+19					</div>
+20				</nav>
+21			</header>
+22		);
+23	}
+24
+```
+
+### [2026-12-11T12:34:27.789Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Layout.test.tsx
+```
+
+### [2026-12-11T12:34:27.817Z] tool
+
+**tool_result**
+
+```
+1	import { screen } from '@testing-library/react';
+2	import userEvent from '@testing-library/user-event';
+3	import { beforeEach, expect, test, vi } from 'vitest';
+4	import { renderRoute } from '../../test/render';
+5	
+6	beforeEach(() => {
+7		vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+8	});
+9	
+10	test('renders the landmarks and the wordmark', () => {
+11		renderRoute();
+12		expect(screen.getByRole('banner')).toBeInTheDocument();
+13		expect(screen.getByRole('main')).toBeInTheDocument();
+14		expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+15		expect(screen.getByRole('link', { name: 'Eneba' })).toHaveAttribute('href', '/');
+16	});
+17	
+18	test('the skip link is the first tab stop and points at main', async () => {
+19		renderRoute();
+20		await userEvent.tab();
+21		const skip = screen.getByRole('link', { name: 'Skip to content' });
+22		expect(skip).toHaveFocus();
+23		expect(skip).toHaveAttribute('href', `#${screen.getByRole('main').id}`);
+24	});
+25	
+26	test('the header and the home page link to the store', () => {
+27		renderRoute();
+28		expect(screen.getByRole('link', { name: 'Store' })).toHaveAttribute('href', '/store');
+29		expect(screen.getByRole('link', { name: 'Browse the store' })).toHaveAttribute('href', '/store');
+30	});
+31	
+32	test('an unknown path shows the 404 page, which links home', async () => {
+33		renderRoute('/no/such/page');
+34		expect(screen.getByRole('heading', { name: 'Highscore! 404' })).toBeInTheDocument();
+35		await userEvent.click(screen.getByRole('link', { name: 'Continue browsing' }));
+36		expect(screen.getByRole('heading', { name: 'Digital game keys' })).toBeInTheDocument();
+37	});
+38
+```
+
+### [2026-12-11T12:34:29.702Z] assistant
+
+The header test on line 26 checks for the header's Store link. The home page's "Browse the store" link is a separate thing, so that assertion stays. I'll remove the header link and its import, then update the test.
+
+### [2026-12-11T12:34:30.054Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+old_string: import { Link, NavLink } from 'react-router';
+new_string: import { Link } from 'react-router';
+```
+
+### [2026-12-11T12:34:30.634Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+old_string:
+					<CategoriesMenu />
+						<NavLink to="/store" className="py-2 hover:text-accent aria-[current=page]:font-extrabold">
+							Store
+						</NavLink>
+
+new_string:
+					<CategoriesMenu />
+
+```
+
+### [2026-12-11T12:34:31.577Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Layout.test.tsx
+old_string:
+test('the header and the home page link to the store', () => {
+	renderRoute();
+	expect(screen.getByRole('link', { name: 'Store' })).toHaveAttribute('href', '/store');
+	expect(screen.getByRole('link', { name: 'Browse the store' })).toHaveAttribute('href', '/store');
+});
+new_string:
+test('the header has no Store link, and the home page still links to the store', () => {
+	renderRoute();
+	expect(screen.queryByRole('link', { name: 'Store' })).not.toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Browse the store' })).toHaveAttribute('href', '/store');
+});
+```
+
+### [2026-12-11T12:34:31.632Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:34:31.653Z] tool
+
+**tool_result (error)**
+
+```
+<tool_use_error>String to replace not found in file.
+String: 					<CategoriesMenu />
+						<NavLink to="/store" className="py-2 hover:text-accent aria-[current=page]:font-extrabold">
+							Store
+						</NavLink>
+</tool_use_error>
+```
+
+### [2026-12-11T12:34:31.730Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Layout.test.tsx has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:34:33.629Z] assistant
+
+The header edit failed on whitespace. I'll retry with a match that doesn't depend on the indentation.
+
+### [2026-12-11T12:34:34.078Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+old_string:
+						<NavLink to="/store" className="py-2 hover:text-accent aria-[current=page]:font-extrabold">
+							Store
+						</NavLink>
+
+new_string: 
+```
+
+### [2026-12-11T12:34:34.096Z] tool
+
+**tool_result (error)**
+
+```
+<tool_use_error>String to replace not found in file.
+String: 						<NavLink to="/store" className="py-2 hover:text-accent aria-[current=page]:font-extrabold">
+							Store
+						</NavLink>
+</tool_use_error>
+```
+
+### [2026-12-11T12:34:35.912Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && sed -i '/<NavLink to="\/store"/,/<\/NavLink>/d' src/components/layout/Header.tsx && cat -A src/components/layout/Header.tsx | sed -n '12,20p' && npm run lint >/dev/null 2>&1; echo "lint $?"; npm run typecheck >/dev/null 2>&1; echo "typecheck $?"; npm test 2>&1 | grep -E "Tests|Test Files|FAIL|×" ; npm run build >/dev/null 2>&1; echo "build $?"
+description: Remove the Store link lines and run lint, typecheck, tests, build
+timeout: 300000
+```
+
+### [2026-12-11T12:34:50.770Z] tool
+
+**tool_result**
+
+```
+^I^I^I</div>$
+^I^I^I<nav aria-label="Main" className="bg-black/25">$
+^I^I^I^I<div className="mx-auto flex h-10 max-w-page items-center gap-6 px-4">$
+^I^I^I^I^I<CategoriesMenu />$
+^I^I^I^I</div>$
+^I^I^I</nav>$
+^I^I</header>$
+^I);$
+}$
+lint 0
+typecheck 0
+ Test Files  10 passed (10)
+      Tests  50 passed (50)
+build 0
+[This command modified 1 file you've previously read: src\components\layout\Header.tsx. Call Read before editing.]
+```
+
+### [2026-12-11T12:34:53.762Z] assistant
+
+The header Store link is removed. The header now shows only the logo and the Categories button.
+
+- **`Header.tsx`:** removed the Store link and its `NavLink` import.
+- **`Layout.test.tsx`:** the test that expected the header's Store link now checks that it is absent. It still checks that the home page's "Browse the store" link points to `/store`.
+
+Lint, typecheck, all 50 tests and the build pass.
+
+The `status/frontend.md` row for F1.1 still mentions the "Store" link in the header. I can update that note if you want it accurate.
+
+### [2026-12-11T12:36:21.835Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\ai-logs\frontend-developer.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+frontend part is implemented for phase 1, c heck it, consume which changes were made and update appropriate files, testing for this phase also will be skiped, I checked everything manually
+
+### [2026-12-11T12:36:25.177Z] assistant
+
+I'll check the frontend status and the code it changed, without running or building anything.
+
+### [2026-12-11T12:36:25.666Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status --short -- app/frontend status dev.docs DECISIONS.md README.md; echo ---; cat status/frontend.md | tail -n +6; echo ---; find app/frontend/src -type f | sort
+description: Read frontend status and list frontend source files
+```
+
+### [2026-12-11T12:36:26.805Z] tool
+
+**tool_result**
+
+```
+M app/frontend/src/App.tsx
+ M app/frontend/src/api/api.ts
+ M app/frontend/src/components/layout/Header.tsx
+ M app/frontend/src/components/layout/Layout.test.tsx
+ M app/frontend/src/index.css
+ M app/frontend/src/pages/HomePage.tsx
+ M app/frontend/src/router/routes.tsx
+ M app/frontend/src/test/render.tsx
+ M status/frontend.md
+?? app/frontend/src/api/api.test.ts
+?? app/frontend/src/api/catalog.ts
+?? app/frontend/src/features/
+?? app/frontend/src/pages/StorePage.tsx
+?? app/frontend/src/test/mockApi.ts
+---
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| F0.1 | done | Vite + React + strict TS app `eia-app-frontend`, Tailwind v4, ESLint, Vitest with RTL and jsdom, `.editorconfig`, dev proxy, `@shared` alias. | 2026-12-10 | lint, typecheck, 8 tests, build pass; `npm run dev` serves 200. Pinned react-router 7 (8 needs Node 22.22), jsdom 29 (31 needs 22.22) and TypeScript 6 (typescript-eslint does not support 7). Local Node is 22.18. |
+| F0.2 | done | `app/shared/styles/tokens.css` (Tailwind `@theme`) and `docs/design-notes.md`, from eneba.com home, store and product pages at 1440 and 390 px. | 2026-12-10 | No bot check. For DECISIONS.md: the Tailwind spacing step is 5 px, not 4 px, to match Eneba; Metropolis is named in the font stack but not downloaded. `fg-muted` on `surface` is only 3.7:1. |
+| F0.3 | done | Router, `Layout`, `Header`, `Footer`, home placeholder, 404, skip link, focus styles. | 2026-12-10 | Component tests pass. Checked in the browser at 1440 and 390 px. |
+| F0.4 | done | Store, RTK Query `getHealth`, `HealthStatus`, `src/shared.ts`. Code and tests are complete (ok, 503, network error, loading). | 2026-12-10 | Verified against the running backend: footer shows "API: ok". Question for team-lead: `.env.example` (B0.6) is not in the backend commit or on disk. Docker image not built; a root `.dockerignore` is still advisable. Tests shim `Request` because Node rejects relative URLs. |
+| Owner request | done | Replaced the placeholder name `eia-app-7c4d` with the Eneba name, logo, favicon and touch icon; footer says it is a demo and not the real Eneba. | 2026-12-10 | Overrides "no Eneba logos or images" (plan section 1, D22, F0 rules): team-lead to update those and the `openapi.yaml` title. |
+| Owner request | done | Added the Metropolis font (`@fontsource/metropolis`, weights 400, 600, 700, 800), bundled with the app. | 2026-12-10 | New dependency, public domain. Replaces the "do not download fonts" part of F0.2. |
+| Owner request | done | 404 page now matches Eneba's: same text, button, ghost artwork and background. | 2026-12-10 | Copies Eneba text and images, which the plan and D22 forbid: team-lead to update. |
+| F1.1 | done | `/store` route, header "Store" link (new category strip), home link, `useStoreParams`. | 2026-12-11 | lint, typecheck, 40 tests, build pass. A reversed price range in the URL is read the other way round. `App.tsx` passes `flushSync` to the router, or a clicked checkbox shows its old state for a moment. |
+| F1.2 | done | `getProducts`, `getFilters` and hand-written types in `src/api/catalog.ts`; URL and request share one serializer. | 2026-12-11 | Request URLs tested with a mocked `fetch`. |
+| F1.3 | done | `FilterSidebar` with price inputs, six groups (long ones show 8 then "Show all"), "Clear all", mobile "Filters" panel. | 2026-12-11 | Owner request 2026-12-11: restyled like Eneba (collapse arrows, count badges, custom checkboxes, "N more"), and country is a single-choice dropdown without counts (replaces its checkbox list in F1.3). Browsers without `appearance: base-select` show the native list. Checked at 390, 1024 and 1440 px: no horizontal scroll. Group order follows Eneba (country, type, OS, platform, genre, region). |
+| F1.4 | done | `ProductCard` (placeholder cover from the name) and `ProductGrid` with loading, error and empty states. | 2026-12-11 | Cards are not clickable (D43). |
+| F1.5 | done | `SortSelect`, `Pagination` (window of 5), product count, past-the-end redirect. | 2026-12-11 | Verified against the running backend (174 products): filtering, Back, sort, price, `page=99` goes to page 8. |
+| Owner request | done | "Categories" menu in the header (`features/categories/`): drawer with "All offers" and the categories and subcategories from `docs/eneba-categories.md`. Items with a matching existing filter link to `/store` with that filter; the rest are greyed out as "not available yet". No new filters were added. | 2026-12-11 | lint, typecheck, 50 tests, build pass. Checked in the browser at 1440 and 390 px: Enter, Escape, Back and backdrop click work, focus returns to the button, no horizontal scroll. Greyed text is `fg-muted` on `page`, 4.79:1. 84 items link to a filter, 131 do not, and 10 linked items return no products. Shortcuts for `DECISIONS.md`: the menu tree is hardcoded in `menu.ts` (navigation, not a homepage block); "Trending now" opens Games by popularity and "Cheap Steam games" opens Steam sorted by price; the test reads `docs/eneba-categories.md` by a path outside `app/frontend`. Not checked in Firefox or Safari. |
+
+Notes column: test results (lint, typecheck, tests, build), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+---
+app/frontend/src/App.test.tsx
+app/frontend/src/App.tsx
+app/frontend/src/api/api.test.ts
+app/frontend/src/api/api.ts
+app/frontend/src/api/catalog.ts
+app/frontend/src/assets/eneba-logo.svg
+app/frontend/src/assets/not-found-background.png
+app/frontend/src/assets/not-found-ghosts.png
+app/frontend/src/components/layout/Footer.tsx
+app/frontend/src/components/layout/Header.tsx
+app/frontend/src/components/layout/HealthStatus.test.tsx
+app/frontend/src/components/layout/HealthStatus.tsx
+app/frontend/src/components/layout/Layout.test.tsx
+app/frontend/src/components/layout/Layout.tsx
+app/frontend/src/features/categories/CategoriesMenu.test.tsx
+app/frontend/src/features/categories/CategoriesMenu.tsx
+app/frontend/src/features/categories/menu.ts
+app/frontend/src/features/store/Chevron.tsx
+app/frontend/src/features/store/CountrySelect.tsx
+app/frontend/src/features/store/FilterBlock.tsx
+app/frontend/src/features/store/FilterGroup.tsx
+app/frontend/src/features/store/FilterSidebar.test.tsx
+app/frontend/src/features/store/FilterSidebar.tsx
+app/frontend/src/features/store/Pagination.test.tsx
+app/frontend/src/features/store/Pagination.tsx
+app/frontend/src/features/store/PriceInput.tsx
+app/frontend/src/features/store/ProductCard.test.tsx
+app/frontend/src/features/store/ProductCard.tsx
+app/frontend/src/features/store/ProductGrid.test.tsx
+app/frontend/src/features/store/ProductGrid.tsx
+app/frontend/src/features/store/SortSelect.tsx
+app/frontend/src/features/store/formatPrice.ts
+app/frontend/src/features/store/useStoreParams.test.tsx
+app/frontend/src/features/store/useStoreParams.ts
+app/frontend/src/index.css
+app/frontend/src/main.tsx
+app/frontend/src/pages/HomePage.tsx
+app/frontend/src/pages/NotFoundPage.tsx
+app/frontend/src/pages/StorePage.tsx
+app/frontend/src/router/routes.tsx
+app/frontend/src/shared.ts
+app/frontend/src/store/store.ts
+app/frontend/src/test/mockApi.ts
+app/frontend/src/test/render.tsx
+app/frontend/src/test/setup.ts
+```
+
+### [2026-12-11T12:36:30.677Z] assistant
+
+The frontend agent went beyond the plan in several places: a categories menu, a country dropdown in place of checkboxes, and a different group order. I'll read the code to check each change against the plan.
+
+### [2026-12-11T12:36:31.211Z] assistant
+
+**tool_use: Bash**
+
+```
+command: ls docs/ 2>/dev/null; git status --short docs; echo ---; cat app/frontend/src/api/catalog.ts; echo ---; cat app/frontend/src/features/store/useStoreParams.ts; echo ---; cat app/frontend/src/App.tsx
+description: Read catalog API client, URL state hook and App
+```
+
+### [2026-12-11T12:36:33.132Z] tool
+
+**tool_result**
+
+```
+design-notes.md
+eneba-categories.md
+phase-notes
+ M docs/design-notes.md
+?? docs/eneba-categories.md
+---
+export const LIST_KEYS = ['platform', 'region', 'genre', 'country', 'product_type', 'os'] as const;
+export const SORTS = ['popularity', 'newest', 'price_asc', 'price_desc'] as const;
+
+export type ListKey = (typeof LIST_KEYS)[number];
+export type Sort = (typeof SORTS)[number];
+
+export type StoreParams = Record<ListKey, string[]> & {
+	price_min?: number;
+	price_max?: number;
+	sort: Sort;
+	page: number;
+};
+
+export interface ProductSummary {
+	id: number;
+	slug: string;
+	name: string;
+	platform: string;
+	region: string;
+	genre: string;
+	cover_url: string | null;
+	release_date: string;
+	price_from_cents: number;
+	currency: string;
+	offers_count: number;
+}
+
+export interface ProductList {
+	items: ProductSummary[];
+	page: number;
+	page_size: number;
+	total: number;
+}
+
+export interface FilterValue {
+	value: string;
+	count: number;
+}
+
+export interface FilterOptions {
+	platforms: FilterValue[];
+	regions: FilterValue[];
+	genres: FilterValue[];
+	countries: FilterValue[];
+	product_types: FilterValue[];
+	operating_systems: FilterValue[];
+	price: { min_cents: number; max_cents: number; currency: string };
+}
+
+// The page URL and the API request use the same names, so both are built here.
+export function toSearchParams(params: StoreParams) {
+	const search = new URLSearchParams();
+	for (const key of LIST_KEYS) {
+		for (const value of params[key]) search.append(key, value);
+	}
+	if (params.price_min !== undefined) search.set('price_min', String(params.price_min));
+	if (params.price_max !== undefined) search.set('price_max', String(params.price_max));
+	if (params.sort !== 'popularity') search.set('sort', params.sort);
+	if (params.page > 1) search.set('page', String(params.page));
+	return search;
+}
+---
+import { useSearchParams, type NavigateOptions } from 'react-router';
+import { LIST_KEYS, SORTS, toSearchParams, type ListKey, type StoreParams } from '../../api/catalog';
+
+function wholeNumber(text: string | null) {
+	const number = text && /^\d+$/.test(text) ? Number(text) : undefined;
+	return Number.isSafeInteger(number) ? number : undefined;
+}
+
+export function parseStoreParams(search: URLSearchParams): StoreParams {
+	const lists = Object.fromEntries(
+		LIST_KEYS.map((key) => [key, search.getAll(key).filter((value) => value.trim())]),
+	) as Record<ListKey, string[]>;
+
+	let price_min = wholeNumber(search.get('price_min'));
+	let price_max = wholeNumber(search.get('price_max'));
+	// The API rejects a reversed range, so read it the other way round.
+	if (price_min !== undefined && price_max !== undefined && price_min > price_max) {
+		[price_min, price_max] = [price_max, price_min];
+	}
+
+	return {
+		...lists,
+		price_min,
+		price_max,
+		sort: SORTS.find((sort) => sort === search.get('sort')) ?? 'popularity',
+		page: wholeNumber(search.get('page')) || 1,
+	};
+}
+
+export function useStoreParams() {
+	const [search, setSearch] = useSearchParams();
+	const params = parseStoreParams(search);
+
+	// Anything but a page change goes back to page 1.
+	function update(patch: Partial<StoreParams>, options?: NavigateOptions) {
+		// flushSync, or a clicked checkbox shows its old state until the router's transition ends.
+		setSearch(toSearchParams({ ...params, page: 1, ...patch }), { flushSync: true, ...options });
+	}
+
+	function clearFilters() {
+		const empty = Object.fromEntries(LIST_KEYS.map((key) => [key, []]));
+		update({ ...empty, price_min: undefined, price_max: undefined });
+	}
+
+	const activeFilters =
+		LIST_KEYS.reduce((sum, key) => sum + params[key].length, 0) +
+		(params.price_min === undefined ? 0 : 1) +
+		(params.price_max === undefined ? 0 : 1);
+
+	return { params, update, clearFilters, activeFilters };
+}
+---
+import { Provider } from 'react-redux';
+import { flushSync } from 'react-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router';
+import { routes } from './router/routes';
+import { makeStore } from './store/store';
+
+const store = makeStore();
+const router = createBrowserRouter(routes);
+
+export default function App() {
+	return (
+		<Provider store={store}>
+			<RouterProvider router={router} flushSync={(callback) => void flushSync(callback)} />
+		</Provider>
+	);
+}
+```
+
+### [2026-12-11T12:36:37.418Z] assistant
+
+The URL and request code matches the plan. One deviation: a reversed price range is swapped, where F1.1 said to fall back to defaults. Next I'll read the sidebar, the country dropdown, and the categories feature.
+
+### [2026-12-11T12:36:37.870Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend/src && cat features/store/FilterSidebar.tsx; echo ---; cat features/store/CountrySelect.tsx; echo ---; cat features/store/FilterGroup.tsx | head -80
+description: Read filter sidebar, country dropdown and filter group
+```
+
+### [2026-12-11T12:36:39.066Z] tool
+
+**tool_result**
+
+```
+import { useState } from 'react';
+import { useGetFiltersQuery } from '../../api/api';
+import CountrySelect from './CountrySelect';
+import FilterBlock from './FilterBlock';
+import FilterGroup from './FilterGroup';
+import PriceInput from './PriceInput';
+import { useStoreParams } from './useStoreParams';
+
+const GROUPS = [
+	['product_type', 'product_types', 'Type'],
+	['os', 'operating_systems', 'Operating system'],
+	['platform', 'platforms', 'Platforms'],
+	['genre', 'genres', 'Genres'],
+	['region', 'regions', 'Regions'],
+] as const;
+
+export default function FilterSidebar() {
+	const [open, setOpen] = useState(false);
+	const { data, isError, refetch } = useGetFiltersQuery();
+	const { params, update, clearFilters, activeFilters } = useStoreParams();
+
+	return (
+		<aside aria-label="Filters">
+			<button
+				type="button"
+				aria-expanded={open}
+				aria-controls="filter-panel"
+				onClick={() => setOpen(!open)}
+				className="cursor-pointer rounded-pill bg-surface-deep px-4 py-2 font-extrabold lg:hidden"
+			>
+				Filters{activeFilters > 0 && ` (${activeFilters})`}
+			</button>
+			<div id="filter-panel" className={`mt-3 lg:mt-0 lg:block ${open ? '' : 'hidden'}`}>
+				<FilterBlock title="Price range (EUR)">
+					<div className="flex items-center gap-2">
+						<PriceInput label="From" cents={params.price_min} onCommit={(price_min) => update({ price_min })} />
+						<span aria-hidden="true">-</span>
+						<PriceInput label="To" cents={params.price_max} onCommit={(price_max) => update({ price_max })} />
+					</div>
+				</FilterBlock>
+
+				{data && data.countries.length > 0 && (
+					<CountrySelect
+						options={data.countries}
+						selected={params.country}
+						onChange={(country) => update({ country })}
+					/>
+				)}
+				{data &&
+					GROUPS.map(
+						([param, list, title]) =>
+							data[list].length > 0 && (
+								<FilterGroup
+									key={param}
+									title={title}
+									options={data[list]}
+									selected={params[param]}
+									onChange={(selected) => update({ [param]: selected })}
+								/>
+							),
+					)}
+				{!data && !isError && <p className="bg-surface px-4 py-3 text-sm">Loading filters…</p>}
+				{isError && (
+					<div className="bg-surface px-4 py-3 text-sm">
+						<p>Filters could not be loaded.</p>
+						<button type="button" onClick={refetch} className="cursor-pointer font-extrabold text-accent">
+							Reload filters
+						</button>
+					</div>
+				)}
+
+				{activeFilters > 0 && (
+					<button
+						type="button"
+						onClick={clearFilters}
+						className="mt-3 w-full cursor-pointer text-accent hover:underline"
+					>
+						Clear all
+					</button>
+				)}
+			</div>
+		</aside>
+	);
+}
+---
+import type { FilterValue } from '../../api/catalog';
+import Chevron from './Chevron';
+import FilterBlock from './FilterBlock';
+
+interface Props {
+	options: FilterValue[];
+	selected: string[];
+	onChange: (selected: string[]) => void;
+}
+
+export default function CountrySelect({ options, selected, onChange }: Props) {
+	// The dropdown picks one country, but a shared link may carry several.
+	const several = selected.length > 1;
+
+	return (
+		<FilterBlock title="Country">
+			<div className="relative">
+				<select
+					aria-label="Country"
+					value={several ? 'several' : (selected[0] ?? '')}
+					onChange={(event) => onChange(event.target.value ? [event.target.value] : [])}
+					className={`peer eneba-select ${selected.length ? 'text-fg' : 'text-fg-muted'}`}
+				>
+					<option value="">All countries</option>
+					{several && (
+						<option value="several" disabled>
+							{selected.length} countries
+						</option>
+					)}
+					{options.map(({ value }) => (
+						<option key={value} value={value}>
+							{value}
+						</option>
+					))}
+				</select>
+				<Chevron className="pointer-events-none absolute top-3 right-3 rotate-180 peer-open:rotate-0" />
+			</div>
+		</FilterBlock>
+	);
+}
+---
+import { useState } from 'react';
+import type { FilterValue } from '../../api/catalog';
+import Chevron from './Chevron';
+import FilterBlock from './FilterBlock';
+
+const COLLAPSED = 8;
+
+interface Props {
+	title: string;
+	options: FilterValue[];
+	selected: string[];
+	onChange: (selected: string[]) => void;
+}
+
+export default function FilterGroup({ title, options, selected, onChange }: Props) {
+	const [expanded, setExpanded] = useState(false);
+	const shown = expanded
+		? options
+		: options.filter((option, index) => index < COLLAPSED || selected.includes(option.value));
+	const more = options.length - shown.length;
+
+	return (
+		<FilterBlock title={title} selected={selected.length}>
+			<ul>
+				{shown.map(({ value, count }) => (
+					<li key={value} className="mb-2">
+						<label className="flex cursor-pointer items-center gap-3 py-0.5 text-sm font-semibold">
+							<span className="relative size-4 shrink-0">
+								<input
+									type="checkbox"
+									checked={selected.includes(value)}
+									onChange={(event) =>
+										onChange(
+											event.target.checked ? [...selected, value] : selected.filter((item) => item !== value),
+										)
+									}
+									className="peer size-4 cursor-pointer appearance-none rounded-sm border-2 border-fg/70 checked:border-accent checked:bg-accent"
+								/>
+								<span
+									aria-hidden="true"
+									className="pointer-events-none absolute top-[0.3125rem] left-[0.28125rem] h-[0.4375rem] w-[0.6875rem] -rotate-45 border-b-2 border-l-2 border-surface-deep opacity-0 peer-checked:opacity-100"
+								/>
+							</span>
+							<span className="flex-1">{value}</span>
+							<span className="text-fg/70">{count}</span>
+						</label>
+					</li>
+				))}
+			</ul>
+			{options.length > COLLAPSED && (expanded || more > 0) && (
+				<button
+					type="button"
+					aria-expanded={expanded}
+					onClick={() => setExpanded(!expanded)}
+					className="flex cursor-pointer items-center gap-1 pt-1 text-sm font-extrabold text-accent"
+				>
+					{expanded ? 'Show less' : `${more} more`}
+					<span className="sr-only"> {title} options</span>
+					<Chevron className={expanded ? '' : 'rotate-180'} />
+				</button>
+			)}
+		</FilterBlock>
+	);
+}
+```
+
+### [2026-12-11T12:36:43.752Z] assistant
+
+The sidebar matches the plan's collapse rule (first 8, plus any selected values). The country dropdown is the owner-approved change that replaces the checkbox list. Next I'll read the price input, the store page, and the header with the categories menu.
+
+### [2026-12-11T12:36:44.227Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat features/store/PriceInput.tsx; echo ---; cat pages/StorePage.tsx; echo ---; cat features/store/ProductGrid.tsx; echo ---; cat features/store/ProductCard.tsx
+description: Read price input, store page, grid and card
+```
+
+### [2026-12-11T12:36:45.625Z] tool
+
+**tool_result**
+
+```
+import { useEffect, useRef } from 'react';
+
+interface Props {
+	label: string;
+	cents: number | undefined;
+	onCommit: (cents: number | undefined) => void;
+}
+
+const toEuros = (cents: number | undefined) => (cents === undefined ? '' : String(cents / 100));
+
+export default function PriceInput({ label, cents, onCommit }: Props) {
+	const ref = useRef<HTMLInputElement>(null);
+
+	// Written through the ref, not remounted, so the field keeps focus after Enter.
+	useEffect(() => {
+		ref.current!.value = toEuros(cents);
+	}, [cents]);
+
+	function commit() {
+		const text = ref.current!.value.trim().replace(',', '.');
+		if (text && !/^\d+(\.\d{0,2})?$/.test(text)) {
+			ref.current!.value = toEuros(cents);
+			return;
+		}
+		const next = text ? Math.round(Number(text) * 100) : undefined;
+		if (next !== cents) onCommit(next);
+	}
+
+	return (
+		<input
+			ref={ref}
+			type="text"
+			inputMode="decimal"
+			aria-label={label}
+			onBlur={commit}
+			onKeyDown={(event) => event.key === 'Enter' && commit()}
+			className="h-8 w-0 flex-1 bg-black/20 pr-1 pl-4 text-base font-semibold shadow-field"
+		/>
+	);
+}
+---
+import { useEffect } from 'react';
+import { useGetProductsQuery } from '../api/api';
+import FilterSidebar from '../features/store/FilterSidebar';
+import Pagination from '../features/store/Pagination';
+import ProductGrid from '../features/store/ProductGrid';
+import SortSelect from '../features/store/SortSelect';
+import { useStoreParams } from '../features/store/useStoreParams';
+
+export default function StorePage() {
+	const { params, update, clearFilters } = useStoreParams();
+	const { data, currentData, isFetching, isError, refetch } = useGetProductsQuery(params);
+	const pageCount = data ? Math.ceil(data.total / data.page_size) : 0;
+
+	// currentData, not data: data may still hold the previous request's result.
+	const lastPage =
+		currentData && currentData.items.length === 0 && currentData.total > 0
+			? Math.ceil(currentData.total / currentData.page_size)
+			: undefined;
+
+	useEffect(() => {
+		if (lastPage !== undefined && lastPage < params.page) update({ page: lastPage }, { replace: true, flushSync: false });
+	});
+
+	function changePage(page: number) {
+		update({ page });
+		window.scrollTo(0, 0);
+	}
+
+	return (
+		<>
+			<h1 className="mb-6 text-2xl font-bold lg:text-4xl">Store</h1>
+			<div className="grid items-start gap-4 lg:grid-cols-[13.75rem_1fr]">
+				<FilterSidebar />
+				<div className="min-w-0">
+					<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+						<p aria-live="polite" className="text-sm font-semibold">
+							{data && !isError && `${data.total} ${data.total === 1 ? 'product' : 'products'}`}
+						</p>
+						<SortSelect value={params.sort} onChange={(sort) => update({ sort })} />
+					</div>
+					<ProductGrid
+						data={data}
+						isFetching={isFetching}
+						isError={isError}
+						onRetry={refetch}
+						onClear={clearFilters}
+					/>
+					{!isError && <Pagination page={params.page} pageCount={pageCount} onChange={changePage} />}
+				</div>
+			</div>
+		</>
+	);
+}
+---
+import type { ProductList } from '../../api/catalog';
+import ProductCard from './ProductCard';
+
+const GRID = 'grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4 lg:grid-cols-4';
+
+interface Props {
+	data: ProductList | undefined;
+	isFetching: boolean;
+	isError: boolean;
+	onRetry: () => void;
+	onClear: () => void;
+}
+
+const buttonClass = 'mt-4 h-7 cursor-pointer bg-accent px-6 text-sm font-extrabold text-on-accent';
+
+export default function ProductGrid({ data, isFetching, isError, onRetry, onClear }: Props) {
+	if (isError && !isFetching) {
+		return (
+			<div role="alert" className="bg-card p-6">
+				<p>Products could not be loaded.</p>
+				<button type="button" onClick={onRetry} className={buttonClass}>
+					Try again
+				</button>
+			</div>
+		);
+	}
+
+	if (data && data.items.length === 0 && data.total === 0 && !isFetching) {
+		return (
+			<div className="bg-card p-6">
+				<p>No products match these filters</p>
+				<button type="button" onClick={onClear} className={buttonClass}>
+					Clear filters
+				</button>
+			</div>
+		);
+	}
+
+	if (!data?.items.length) {
+		return (
+			<div className={GRID} role="status" aria-label="Loading products">
+				{Array.from({ length: 8 }, (_, index) => (
+					<div key={index} className="aspect-1/2 animate-pulse bg-card motion-reduce:animate-none" />
+				))}
+			</div>
+		);
+	}
+
+	return (
+		<ul className={`${GRID} ${isFetching ? 'opacity-60' : ''}`} aria-busy={isFetching}>
+			{data.items.map((product) => (
+				<li key={product.id}>
+					<ProductCard product={product} />
+				</li>
+			))}
+		</ul>
+	);
+}
+---
+import type { ProductSummary } from '../../api/catalog';
+import { formatPrice } from './formatPrice';
+
+function hue(name: string) {
+	return [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 0);
+}
+
+function initials(name: string) {
+	const firsts = name.split(/[\s:-]+/).map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? '');
+	return firsts.join('').slice(0, 3).toUpperCase();
+}
+
+export default function ProductCard({ product }: { product: ProductSummary }) {
+	const { name, platform, region, genre, cover_url, price_from_cents, currency, offers_count } = product;
+
+	return (
+		<article className="flex h-full flex-col border border-badge bg-card">
+			<div className="relative aspect-3/4">
+				{cover_url ? (
+					<img src={cover_url} alt="" loading="lazy" className="size-full object-cover" />
+				) : (
+					<div
+						aria-hidden="true"
+						className="flex size-full items-center justify-center text-4xl font-extrabold"
+						style={{ backgroundColor: `hsl(${hue(name)} 45% 30%)` }}
+					>
+						{initials(name)}
+					</div>
+				)}
+				{platform && (
+					<p className="absolute inset-x-0 bottom-0 bg-black/55 py-1 text-center text-xs font-extrabold">
+						{platform}
+					</p>
+				)}
+			</div>
+			<div className="flex flex-1 flex-col items-start gap-1 p-3 text-xs font-extrabold">
+				<h2 className="line-clamp-2" title={name}>
+					{name}
+				</h2>
+				{region && <p className="text-region uppercase">{region}</p>}
+				{genre && <p className="rounded-pill border border-fg-muted px-2 text-fg-secondary">{genre}</p>}
+				<p className="mt-auto pt-1 text-fg-muted">From</p>
+				<p className="text-2xl">{formatPrice(price_from_cents, currency)}</p>
+				<p className="text-fg-secondary">
+					{offers_count} {offers_count === 1 ? 'offer' : 'offers'}
+				</p>
+			</div>
+		</article>
+	);
+}
+```
+
+### [2026-12-11T12:36:51.166Z] assistant
+
+The grid, card and page logic match F1.4 and F1.5. Next I'll check the pagination and sort, the header, and the categories feature, including the test that reads a file outside `app/frontend`.
+
+### [2026-12-11T12:36:51.835Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat features/store/Pagination.tsx | head -70; echo ---; cat components/layout/Header.tsx; echo ---; wc -l features/categories/*; grep -n 'docs\|readFile\|path' features/categories/*.test.tsx | head; echo ---; head -60 features/categories/menu.ts
+description: Read pagination, header, and categories files
+```
+
+### [2026-12-11T12:36:53.390Z] tool
+
+**tool_result**
+
+```
+const WINDOW = 5;
+
+interface Props {
+	page: number;
+	pageCount: number;
+	onChange: (page: number) => void;
+}
+
+const buttonClass =
+	'h-8 min-w-8 cursor-pointer border border-fg px-2 text-sm font-extrabold hover:bg-fg/10 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
+
+export default function Pagination({ page, pageCount, onChange }: Props) {
+	if (pageCount <= 1) return null;
+
+	const first = Math.max(1, Math.min(page - Math.floor(WINDOW / 2), pageCount - WINDOW + 1));
+	const pages = Array.from({ length: Math.min(WINDOW, pageCount) }, (_, index) => first + index);
+
+	return (
+		<nav aria-label="Pagination" className="mt-6 flex flex-wrap justify-center gap-2">
+			<button type="button" className={buttonClass} disabled={page <= 1} onClick={() => onChange(page - 1)}>
+				Previous
+			</button>
+			{pages.map((number) => (
+				<button
+					key={number}
+					type="button"
+					aria-label={`Page ${number}`}
+					aria-current={number === page ? 'page' : undefined}
+					onClick={() => onChange(number)}
+					className={`${buttonClass} aria-[current=page]:border-accent aria-[current=page]:bg-accent aria-[current=page]:text-on-accent`}
+				>
+					{number}
+				</button>
+			))}
+			<button type="button" className={buttonClass} disabled={page >= pageCount} onClick={() => onChange(page + 1)}>
+				Next
+			</button>
+		</nav>
+	);
+}
+---
+import { Link } from 'react-router';
+import logo from '../../assets/eneba-logo.svg';
+import CategoriesMenu from '../../features/categories/CategoriesMenu';
+
+export default function Header() {
+	return (
+		<header className="border-b border-line">
+			<div className="mx-auto flex h-(--header-height) max-w-page items-center px-4">
+				<Link to="/">
+					<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
+				</Link>
+			</div>
+			<nav aria-label="Main" className="bg-black/25">
+				<div className="mx-auto flex h-10 max-w-page items-center gap-6 px-4">
+					<CategoriesMenu />
+				</div>
+			</nav>
+		</header>
+	);
+}
+---
+   74 features/categories/CategoriesMenu.test.tsx
+  114 features/categories/CategoriesMenu.tsx
+  246 features/categories/menu.ts
+  434 total
+4:import doc from '../../../../../docs/eneba-categories.md?raw';
+53:	expect(router.state.location.pathname).toBe('/store');
+---
+// Names and order follow docs/eneba-categories.md (menu.test.ts compares the two).
+// `query` is the store page's query string, with values the backend knows ('' is no filter).
+// An item with neither `query` nor `items` has no matching store filter yet.
+export interface Category {
+	name: string;
+	query?: string;
+	items?: Category[];
+}
+
+const link = (name: string, query?: string): Category => ({ name, query });
+const group = (name: string, items: Category[]): Category => ({ name, items });
+const unmatched = (...names: string[]) => names.map((name) => link(name));
+
+// "Under €10" entries, then "€50 and more". Prices in the query are cents.
+const byPrice = (noun: string, query: string, euros: number[]) => [
+	...euros.map((limit) => link(`${noun} under €${limit}`, `${query}&price_max=${limit * 100}`)),
+	link(`${noun} for €50 and more`, `${query}&price_min=5000`),
+];
+
+const GAMES = 'product_type=Game';
+const ECARDS = 'product_type=Gaming eCards';
+const EGIFT = 'product_type=eGift Cards';
+const POINTS = 'product_type=Game points';
+const PSN = 'platform=PlayStation';
+const XBOX = 'platform=Xbox';
+const NINTENDO = 'platform=Nintendo';
+
+const games = group('Games', [
+	link('All offers', GAMES),
+	link('Cheap Steam games', `${GAMES}&platform=Steam&sort=price_asc`),
+	// Popularity is the store's default sort.
+	link('Trending now', GAMES),
+	group('Platforms', [
+		link('All offers', GAMES),
+		link('Steam Games', `${GAMES}&platform=Steam`),
+		link('PSN Games', `${GAMES}&${PSN}`),
+		link('Xbox Games', `${GAMES}&${XBOX}`),
+		link('Nintendo Switch Games', `${GAMES}&${NINTENDO}`),
+		link('Epic Games', `${GAMES}&platform=Epic Games`),
+		// Origin is now the EA App.
+		link('Origin Games', `${GAMES}&platform=EA App`),
+		...unmatched('Ubisoft Connect Games', 'GOG Games', 'Battle.net Games', 'Upcoming Games'),
+		link('DLCs', 'product_type=DLC'),
+	]),
+	group('Popular Genres', [
+		...unmatched('Singleplayer', 'Multiplayer'),
+		link('Action', `${GAMES}&genre=Action`),
+		...unmatched('First Person', 'Third Person'),
+		link('Simulation', `${GAMES}&genre=Simulation`),
+		link('Sports', `${GAMES}&genre=Sports`),
+		link('Co-Op'),
+		link('FPS/TPS', `${GAMES}&genre=Shooter`),
+		link('Adventure', `${GAMES}&genre=Adventure`),
+		link('Strategy', `${GAMES}&genre=Strategy`),
+		link('Racing', `${GAMES}&genre=Racing`),
+	]),
+	group('Niche Genres', [
+		link('Indie', `${GAMES}&genre=Indie`),
+		link('RPG', `${GAMES}&genre=RPG`),
+		...unmatched('Bird View', 'Horror', 'Virtual Reality', 'Platform', 'Hack Slash', 'Fighting'),
+```
+
+### [2026-12-11T12:36:59.594Z] assistant
+
+The categories feature is large (246 lines of menu data) and goes beyond F1.1's plain "Store" link. I'll check whether the header still has a direct Store link, and confirm the shared doc change and the test's file reference.
+
+### [2026-12-11T12:37:00.498Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && grep -rn '"/store\|/store' app/frontend/src --include=*.tsx --include=*.ts | grep -v test | head; echo ---; grep -rn 'menu.test' app/frontend/src docs | head -3; echo ---; git diff --stat -- docs/design-notes.md; git diff -- docs/design-notes.md | head -30; echo ---; grep -n 'Store\|store' app/frontend/src/pages/HomePage.tsx | head -5; echo ---; sed -n '1,40p' app/frontend/src/features/categories/CategoriesMenu.tsx
+description: Check store links, stale test reference, and design-notes diff
+```
+
+### [2026-12-11T12:37:01.468Z] tool
+
+**tool_result**
+
+```
+app/frontend/src/App.tsx:5:import { makeStore } from './store/store';
+app/frontend/src/features/categories/CategoriesMenu.tsx:3:import Chevron from '../store/Chevron';
+app/frontend/src/features/categories/CategoriesMenu.tsx:75:									to={{ pathname: '/store', search: `?${new URLSearchParams(item.query)}` }}
+app/frontend/src/pages/HomePage.tsx:8:			<Link to="/store" className="mt-6 inline-block bg-accent px-6 py-2 text-sm font-extrabold text-on-accent">
+app/frontend/src/pages/StorePage.tsx:3:import FilterSidebar from '../features/store/FilterSidebar';
+app/frontend/src/pages/StorePage.tsx:4:import Pagination from '../features/store/Pagination';
+app/frontend/src/pages/StorePage.tsx:5:import ProductGrid from '../features/store/ProductGrid';
+app/frontend/src/pages/StorePage.tsx:6:import SortSelect from '../features/store/SortSelect';
+app/frontend/src/pages/StorePage.tsx:7:import { useStoreParams } from '../features/store/useStoreParams';
+app/frontend/src/router/routes.tsx:12:			{ path: '/store', element: <StorePage /> },
+---
+app/frontend/src/features/categories/menu.ts:1:// Names and order follow docs/eneba-categories.md (menu.test.ts compares the two).
+---
+ docs/design-notes.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+diff --git a/docs/design-notes.md b/docs/design-notes.md
+index 233d05c..87367e5 100644
+--- a/docs/design-notes.md
++++ b/docs/design-notes.md
+@@ -87,6 +87,6 @@ Cards, buttons and fields are square. Only small items are rounded.
+ 
+ **Product card.** About 222 px wide with 20 px gaps, `card` background, 1 px `badge` border, portrait cover. Under the cover: platform strip, title (2 lines), region in `region` color, "From" with the struck-through old price and discount, price at 22 px / 800, cashback in `discount` color. Mobile: a horizontal row with a small cover on the left and an add-to-cart button on the right.
+ 
+-**Filter sidebar.** 220 px wide. Each group is a `surface` block with a collapsible 16 px / 800 header; options are checkboxes with a count on the right. Active filters show as pill chips above the grid, with a yellow "Clear all". Mobile: the sidebar is replaced by a "Sort and filter" pill button.
++**Filter sidebar.** 220 px wide. Each group is a `surface` block with a 2 px `page`-colored divider and a 16 px / 800 header; an arrow on the right hides or opens it, with a yellow round badge for the number of checked values. Checkboxes are 20 px with a 2 px 70 % white border and 3 px radius, yellow with a dark tick when checked; 14 px / 600 labels, 70 % white counts, and a yellow "N more" link under long lists. Country is a dropdown: a 40 px sunken field with a `surface-deep` list (175 px high, 40 px rows, 12 px / 600). Price is two sunken 40 px fields with a dash between them. Active filters show as pill chips above the grid, with a yellow "Clear all". Mobile: the sidebar is replaced by a "Sort and filter" pill button.
+ 
+ **Price and badges.** Price: weight 800, white. Old price: `fg-muted`, struck through. Discount: `discount`. Cashback badge: `badge` background with dark text, over the cover. Offer box (product page): `surface` panel, 350 px wide, with a 32 px price, a full-width yellow button and a square add-to-cart button. Mobile: the offer box is full width under the title.
+---
+8:			<Link to="/store" className="mt-6 inline-block bg-accent px-6 py-2 text-sm font-extrabold text-on-accent">
+9:				Browse the store
+---
+import { useState } from 'react';
+import { Link } from 'react-router';
+import Chevron from '../store/Chevron';
+import { categories, type Category } from './menu';
+
+const ROW = 'flex w-full items-center justify-between gap-2 px-4 py-2 text-left';
+const HOVER = 'cursor-pointer hover:text-accent';
+
+// Defined outside the component so React calls it only when the dialog appears.
+const showModal = (dialog: HTMLDialogElement | null) => dialog?.showModal();
+
+// A modal <dialog> brings the focus trap, Esc and focus return with it.
+function Drawer({ onClose }: { onClose: () => void }) {
+	const [trail, setTrail] = useState<Category[]>([]);
+	// The submenu just left, so focus goes back to its row.
+	const [from, setFrom] = useState<Category>();
+	const current = trail.at(-1);
+	const title = current?.name ?? 'Categories';
+
+	const close = (element: Element) => element.closest('dialog')!.close();
+
+	return (
+		<dialog
+			ref={showModal}
+			aria-label="Categories"
+			onClose={onClose}
+			// Only a click on the backdrop has the dialog itself as its target.
+			onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
+			className="h-dvh max-h-none w-80 max-w-full bg-page text-fg shadow-panel backdrop:bg-black/50"
+		>
+			<div key={`${trail.length} ${title}`} className="flex h-full flex-col">
+				<div className="flex items-center gap-2 border-b border-line px-4 py-3">
+					{current && (
+						<button
+							type="button"
+							aria-label="Back"
+							autoFocus={!from}
+							onClick={() => {
+								setFrom(current);
+								setTrail(trail.slice(0, -1));
+```
+
+### [2026-12-11T12:37:15.479Z] assistant
+
+I've found a gap against the plan: the header has no direct "Store" link, although F1.1 requires one and the status row claims it. I'll check the sort labels, the phase-notes folder, and the timeline before updating any docs.
+
+### [2026-12-11T12:37:16.252Z] assistant
+
+**tool_use: Bash**
+
+```
+command: grep -n '<option' app/frontend/src/features/store/SortSelect.tsx; echo ---; ls docs/phase-notes/; echo ---; tail -8 ai-logs/timeline.md; echo ---; grep -n 'Store\|store' app/frontend/src/features/categories/CategoriesMenu.tsx | head -5; echo ---; grep -n 'it(\|test(' app/frontend/src/features/categories/CategoriesMenu.test.tsx | head -12
+description: Check sort labels, phase notes, timeline and categories test
+```
+
+### [2026-12-11T12:37:16.752Z] tool
+
+**tool_result**
+
+```
+20:					<option key={sort} value={sort}>
+---
+phase-0-foundation.md
+---
+One line per task. Label tasks `Task #N -> agent` so they match the logs.
+
+| Time | Task | Agent | Description | Outcome |
+|---|---|---|---|---|
+| 2026-12-09 | Task #0 | team-lead | Agent setup, logging, skills, Phase 0 discussion and briefs (`api/openapi.yaml`, `dev.docs/*`, `DECISIONS.md`) | done |
+| 2026-12-09 | Task #1 | backend-developer | Phase 0 backend, B0.1–B0.6 | done (`.env.example` not committed, D33) |
+| 2026-12-10 | Task #2 | frontend-developer | Phase 0 frontend, F0.1–F0.4, plus three owner requests (Eneba branding, Metropolis font, 404 page) | done |
+| 2026-12-10 | Task #3 | team-lead | Phase 0 review, live-site check, `DECISIONS.md` D25–D35, handoff note | done |
+---
+3:import Chevron from '../store/Chevron';
+75:									to={{ pathname: '/store', search: `?${new URLSearchParams(item.query)}` }}
+---
+25:test('the menu has exactly the saved categories, in order', () => {
+30:test('the store page keeps every menu filter as written', () => {
+39:test('opens a submenu and applies its filter on the store page', async () => {
+59:test('Back returns to the parent, and items without a filter are not links', async () => {
+```
+
+### [2026-12-11T12:37:29.873Z] assistant
+
+I'll mirror the Phase 0 handoff note's structure for the Phase 1 note, so I'm reading that file first.
+
+### [2026-12-11T12:37:30.209Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat docs/phase-notes/phase-0-foundation.md | head -90
+description: Read the Phase 0 handoff note as a template
+```
+
+### [2026-12-11T12:37:30.689Z] tool
+
+**tool_result**
+
+````
+# Phase 0: Foundation: handoff note
+
+Branch `feature/phase-0-foundation`. Written by the team-lead on 2026-12-10.
+
+## Goal
+
+The live URL shows the app shell, and the frontend successfully calls the live `/healthz`.
+
+## What changed
+
+- **Backend** (`app/backend`): Go module, config from environment variables (plus `.env` in development), `slog` logging, pgx pool, embedded goose migrations run at start (`0001` enables `pg_trgm`), chi router, `GET /healthz` (database ping, 503 on failure), JSON error and panic handling, graceful shutdown, static serving of the built frontend with SPA fallback, shared constants with a drift test.
+- **Frontend** (`app/frontend`): Vite, React, strict TypeScript, Tailwind v4, ESLint, Vitest. Router, layout shell (header, footer, home placeholder, 404 page), Redux Toolkit with RTK Query, "API: ok" status in the footer. Design tokens in `app/shared/styles/tokens.css` and `docs/design-notes.md`.
+- **Deployment:** `build/package/Dockerfile`. Live on Render with Neon PostgreSQL. `heroku.yml` was removed.
+- **Docs:** `api/openapi.yaml`, `dev.docs/`, `DECISIONS.md` (D1–D35), `status/`, `README.md`.
+
+Commits so far: `b70a184` (backend), `b1ee222` (frontend). This note and the documentation updates are not committed yet.
+
+## Acceptance criteria
+
+| Criterion | Status |
+|---|---|
+| The live URL shows the app shell | Met. https://eia-app-7c4d.onrender.com/ returns the page. |
+| The frontend calls the live `/healthz` | Met by hand. `GET /healthz` returns `{"status":"ok","db":"ok"}` (checked 2026-12-10, 0.8 s). The "API: ok" footer text was not checked in a browser by the team-lead. |
+| Unknown `/api/*` returns a JSON 404 | Met. Checked on the live site. |
+| Unknown client route returns the SPA page | Met. Checked on the live site. |
+| CI pipeline (Phase 0 QA) | **Not met.** T0.2 was not run (D30). |
+
+## Test results
+
+As reported by the agents; the team-lead did not rerun them.
+
+- Backend: `go vet`, `go build ./...` and `go test -count=1 ./...` pass; `gofmt` clean. `TestMigrate` skips without `TEST_DATABASE_URL`, so run it once against a real database to cover it.
+- Frontend: lint, typecheck, 8 tests and the build pass. Checked in a browser at 1440 px and 390 px.
+- QA tester: not run. T0.1 (health integration test), T0.2 (CI) and T0.3 (Playwright smoke) are open.
+
+## Changes from the plan
+
+- Code lives under `app/` (D3, D4).
+- Render and Neon instead of Heroku (D25).
+- Eneba's name, logo, favicon and 404 page text and artwork are used; Metropolis font is bundled (D26, D27).
+- Few code comments (D31). No committed `.env.example` (D33).
+
+## Open items for Phase 1
+
+1. Run T0.2 (CI) first, so required checks and "deploy after CI passes" can be set up.
+2. Raise the `/healthz` database ping timeout from 2 s to about 5 s, because a suspended Neon database can take longer to wake up (D25).
+3. Use Neon's direct connection string, not the pooled one (D25).
+4. Run `TestMigrate` once with `TEST_DATABASE_URL` set.
+5. Accessibility: `fg-muted` on `surface` is 3.7:1 (D35).
+
+## Suggested commit message
+
+```
+Phase 0: documentation, handoff note and hosting change
+
+Record the move from Heroku to Render + Neon, remove heroku.yml,
+add decisions D25-D35, the Phase 0 README and handoff note, and
+the few-comments rule for the backend agent.
+```
+
+## Draft PR description
+
+**Phase 0: Foundation** (`feature/phase-0-foundation` into `development`)
+
+Sets up the base for all later phases: a Go API (config, logging, PostgreSQL with embedded migrations, `/healthz`, static serving with SPA fallback), a React + Tailwind app shell with RTK Query and a live API status in the footer, shared constants and design tokens, and a Docker image.
+
+Live: https://eia-app-7c4d.onrender.com/ (Render + Neon). `/healthz` returns `{"status":"ok","db":"ok"}`.
+
+Not done: QA tasks T0.1–T0.3 (including CI); the owner checked the phase by hand. See `DECISIONS.md` D25–D35 and `docs/phase-notes/phase-0-foundation.md` for changes from the plan and open items.
+````
+
+### [2026-12-11T12:37:33.003Z] assistant
+
+I have what I need. I'll record the Phase 1 changes as decisions first, then update the README, timeline, tester task note, and a new handoff note.
+
+### [2026-12-11T12:37:36.248Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string: | D50 | 1 | Known limits in the catalog query:
+new_string:
+| D51 | 1 | Phase 1 QA is skipped: no CI (T1.1), no API integration tests (T1.2) and no Playwright tests (T1.3). The owner checked the phase by hand | The owner judged the manual check enough for now. This repeats D30: CI is still missing, so the `backend` and `frontend` required checks and "deploy after CI" cannot be set up. |
+| D52 | 1 | Owner request 2026-12-11: the country filter is a single-choice dropdown without counts, not a checkbox list. A shared link with several countries shows "N countries", and choosing one replaces them | Matches Eneba's design. The API still returns country counts; the UI ignores them. Replaces the country checkbox list in F1.3. |
+| D53 | 1 | Owner request 2026-12-11: the filter sidebar follows Eneba's look and order: price range, country, type, operating system, platform, genre, region. Groups with no values are hidden. Groups collapse with an arrow and show a count badge | Matches Eneba's store. Replaces the platform, region, genre order in F1.3. |
+| D54 | 1 | Owner request 2026-12-11: a categories menu in the header opens a drawer with the Eneba category tree from `docs/eneba-categories.md`. Items with an existing filter link to `/store` with that filter. The other 131 items are greyed out as "not available yet". The tree is hardcoded in `menu.ts`. "Trending now" opens Games by popularity; "Cheap Steam games" opens Steam sorted by price; "Origin Games" maps to the EA App platform. About 10 linked items return no products | The owner wanted Eneba's navigation without new filters. Hardcoding keeps it simple. Limits: the tree needs a code change to update, and `docs/eneba-categories.md` must be committed with the code, since the test reads it. |
+| D55 | 1 | A reversed price range in the URL (`price_min` above `price_max`) is swapped and read the other way round, not reset to the defaults as F1.1 said | Keeps what the user meant and never shows an error. Shortcut: the URL stays reversed until the next filter change. |
+| D50 | 1 | Known limits in the catalog query:
+```
+
+### [2026-12-11T12:37:37.120Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\DECISIONS.md has been updated successfully.
+```
+
+### [2026-12-11T12:37:41.212Z] assistant
+
+I put D51–D55 above D50 by mistake. I'll move D50 back into place so the table stays in order.
+
+### [2026-12-11T12:37:42.089Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string:
+| D50 | 1 | Known limits in the catalog query: the count and the page are two queries without a shared transaction, so `total` can differ from the page by one in a rare race; filter lists are sorted in database collation order (`Racing` before `RPG`); an empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given; NUL bytes and invalid UTF-8 in a filter value are replaced so they match nothing | Acceptable for a read-only demo catalog. A transaction or a fixed collation can be added if it ever matters. |
+| D51 | 1 |
+new_string: | D51 | 1 |
+```
+
+### [2026-12-11T12:37:42.120Z] tool
+
+**tool_result (error)**
+
+```
+<tool_use_error>String to replace not found in file.
+String: | D50 | 1 | Known limits in the catalog query: the count and the page are two queries without a shared transaction, so `total` can differ from the page by one in a rare race; filter lists are sorted in database collation order (`Racing` before `RPG`); an empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given; NUL bytes and invalid UTF-8 in a filter value are replaced so they match nothing | Acceptable for a read-only demo catalog. A transaction or a fixed collation can be added if it ever matters. |
+| D51 | 1 |</tool_use_error>
+```
+
+### [2026-12-11T12:37:43.421Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+old_string: | D55 | 1 | A reversed price range in the URL (`price_min` above `price_max`) is swapped and read the other way round, not reset to the defaults as F1.1 said | Keeps what the user meant and never shows an error. Shortcut: the URL stays reversed until the next filter change. |
+new_string:
+| D55 | 1 | A reversed price range in the URL (`price_min` above `price_max`) is swapped and read the other way round, not reset to the defaults as F1.1 said | Keeps what the user meant and never shows an error. Shortcut: the URL stays reversed until the next filter change. |
+| D50 | 1 | Known limits in the catalog query: the count and the page are two queries without a shared transaction, so `total` can differ from the page by one in a rare race; filter lists are sorted in database collation order (`Racing` before `RPG`); an empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given; NUL bytes and invalid UTF-8 in a filter value are replaced so they match nothing | Acceptable for a read-only demo catalog. A transaction or a fixed collation can be added if it ever matters. |
+```
+
+### [2026-12-11T12:37:44.266Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\DECISIONS.md has been updated successfully.
+```
+
+### [2026-12-11T12:37:46.091Z] assistant
+
+The first edit failed, so D50 may now appear twice. I'll check and fix that.
+
+### [2026-12-11T12:37:46.502Z] assistant
+
+**tool_use: Bash**
+
+```
+command: grep -n '^| D5[0-5] ' DECISIONS.md | cut -c1-40
+description: List D50 to D55 rows with line numbers
+```
+
+### [2026-12-11T12:37:46.996Z] tool
+
+**tool_result**
+
+```
+56:| D51 | 1 | Phase 1 QA is skipped: no
+57:| D52 | 1 | Owner request 2026-12-11:
+58:| D53 | 1 | Owner request 2026-12-11:
+59:| D54 | 1 | Owner request 2026-12-11:
+60:| D55 | 1 | A reversed price range in
+61:| D50 | 1 | Known limits in the catal
+62:| D50 | 1 | Known limits in the catal
+```
+
+### [2026-12-11T12:37:52.648Z] assistant
+
+Lines 61 and 62 are the same D50 row, and both sit after D55. I'll remove the duplicate and place D50 before D51.
+
+### [2026-12-11T12:37:53.637Z] assistant
+
+**tool_use: Bash**
+
+```
+command: a=$(sed -n '61p' DECISIONS.md); b=$(sed -n '62p' DECISIONS.md); [ "$a" = "$b" ] && awk -v d="$a" 'NR==56{print d} NR!=61 && NR!=62{print}' DECISIONS.md > /c/Users/user/Desktop/eneba/ai-logs/.state/decisions.tmp && mv ai-logs/.state/decisions.tmp DECISIONS.md && grep -n '^| D4[89] \|^| D5[0-5] ' DECISIONS.md | cut -c1-30; tail -c 20 DECISIONS.md | od -c | tail -3
+description: Remove duplicate D50 row and place it before D51
+```
+
+### [2026-12-11T12:37:54.741Z] tool
+
+**tool_result**
+
+```
+54:| D48 | 1 | `country` is de
+55:| D49 | 1 | The operating s
+56:| D50 | 1 | Known limits in
+57:| D51 | 1 | Phase 1 QA is s
+58:| D52 | 1 | Owner request 2
+59:| D53 | 1 | Owner request 2
+60:| D54 | 1 | Owner request 2
+61:| D55 | 1 | A reversed pric
+0000000   x   t       f   i   l   t   e   r       c   h   a   n   g   e
+0000020   .       |  \n
+0000024
+```
+
+### [2026-12-11T12:37:56.780Z] assistant
+
+The decisions table is in order (D50 through D55). Next I'll update the Phase 1 README statuses and add the owner additions.
+
+### [2026-12-11T12:38:00.545Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+content:
+# eia-app-7c4d: Phase 1, Catalog and Store
+
+Branch `feature/phase-1-catalog-store`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+
+Phase 1 adds the product catalog and the Store page. Phase 0 (foundation) is already merged.
+
+**Goal:** the whole seeded catalog can be browsed and filtered on the live site, with the filters, sort and page kept in the URL.
+
+**Status:** backend and frontend tasks are done. QA is skipped for this phase: the owner checked it by hand (D51). CI is still missing.
+
+## What was built
+
+- **Catalog data:** tables for products, sellers and offers, and a seed command that creates 174 products (144 named after real games, 30 non-game products such as software, eGift cards and top-ups) with generated descriptions, sellers, prices and stock; no cover art.
+- **API:** `GET /api/products` (filters for platform, region, genre, country, product type, operating system and price range; sort by popularity, newest or price; pagination) and `GET /api/filters` (the values that exist, with counts). Details in [dev.docs/api.md](dev.docs/api.md).
+- **Store page** (`/store`): filter sidebar, sort control, product grid with placeholder covers, pagination. Filter state lives in the URL.
+- **Owner additions:** a categories menu in the header, with Eneba's category tree (D54); the country filter as a dropdown; the filter sidebar restyled to match Eneba (D52, D53).
+
+## Tasks
+
+Task details are in `dev.docs/`. Results are reported in `status/`.
+
+### Backend ([task-backend.md](dev.docs/task-backend.md))
+
+| Task | What | Status |
+|---|---|---|
+| B1.1 | Catalog tables (migration `0002`) | done |
+| B1.2 | Seed command, real game titles | done |
+| B1.3 | Query builder and repository | done |
+| B1.4 | `GET /api/products` | done |
+| B1.5 | `GET /api/filters` | done |
+| B1.6 | Route wiring and a 5 s `/healthz` ping timeout | done |
+| B1.7 | Owner request: `country`, `product_type` and `os` filters, non-game seed products (migration `0003`) | done |
+
+### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+
+| Task | What | Status |
+|---|---|---|
+| F1.1 | Store route, URL state (the header link is in the categories menu, see open items) | done |
+| F1.2 | RTK Query endpoints and types | done |
+| F1.3 | Filter sidebar (six groups, price range; country as a dropdown) | done |
+| F1.4 | Product card and grid with loading, error and empty states | done |
+| F1.5 | Sort and pagination | done |
+
+### Tester ([task-tester.md](dev.docs/task-tester.md))
+
+| Task | What | Status |
+|---|---|---|
+| T1.1 | CI pipeline (`backend` and `frontend` jobs) | skipped (D51) |
+| T1.2 | API integration tests and the `/healthz` test | skipped (D51) |
+| T1.3 | Playwright setup, three Store tests, `e2e` CI job | skipped (D51) |
+
+## Open items
+
+See [docs/phase-notes/phase-1-catalog-store.md](docs/phase-notes/phase-1-catalog-store.md).
+
+```
+
+### [2026-12-11T12:38:01.444Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string: Order: T1.1 can start right away. T1.2 needs B1.3–B1.5. T1.3 needs B1.2 and the frontend tasks.
+new_string:
+Order: T1.1 can start right away. T1.2 needs B1.3–B1.5. T1.3 needs B1.2 and the frontend tasks.
+
+**Phase 1 status: all QA tasks below are skipped by the owner, who checked the phase by hand (D51).** Do not run them unless the owner asks. They stay here as the plan for later, since CI (T1.1) is still missing.
+```
+
+### [2026-12-11T12:38:02.275Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:38:02.364Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully.
+```
+
+### [2026-12-11T12:38:06.342Z] assistant
+
+Next I'll add the timeline rows and write the Phase 1 handoff note.
+
+### [2026-12-11T12:38:07.825Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat >> ai-logs/timeline.md <<'EOF'
+| 2026-12-10 | Task #4 | team-lead | Phase 1 discussion, contract, `dev.docs/*`, `DECISIONS.md` D36–D46, README | done |
+| 2026-12-10 | Task #5 | backend-developer | Phase 1 backend, B1.1–B1.6, plus owner request B1.7 (`country`, `product_type`, `os` filters, 30 non-game products) | done |
+| 2026-12-11 | Task #6 | frontend-developer | Phase 1 frontend, F1.1–F1.5, plus owner requests (country dropdown, Eneba-style sidebar, categories menu) | done (header "Store" link missing, see handoff note) |
+| 2026-12-11 | Task #7 | team-lead | Phase 1 review, `DECISIONS.md` D47–D55, README, tester note (QA skipped, D51), handoff note | done |
+EOF
+tail -n 5 ai-logs/timeline.md | cut -c1-60
+description: Append Phase 1 rows to the timeline log
+```
+
+### [2026-12-11T12:38:15.804Z] assistant
+
+**tool_use: Write**
+
+````
+file_path: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-1-catalog-store.md
+content:
+# Phase 1: Catalog and Store: handoff note
+
+Branch `feature/phase-1-catalog-store`. Written by the team-lead on 2026-12-11.
+
+## Goal
+
+The whole seeded catalog can be browsed and filtered on the live site, with the filters, sort and page kept in the URL.
+
+## What changed
+
+- **Backend** (`app/backend`): tables for products, sellers and offers (`0002`) and the owner's extra filters (`0003`). Seed command `cmd/seed` (174 products, 690 offers, deterministic, `-reset`). `GET /api/products` and `GET /api/filters`. `/healthz` ping timeout raised from 2 s to 5 s.
+- **Frontend** (`app/frontend`): `/store` page with a filter sidebar (six groups, price range), sort, product grid with placeholder covers and loading, error and empty states, and pagination. Filter state lives in the URL. Categories menu in the header.
+- **Docs:** `api/openapi.yaml` and `dev.docs/api.md` (both endpoints `built`), `dev.docs/`, `DECISIONS.md` (D36–D55), `status/`, `README.md`, `docs/eneba-categories.md` (the category tree the menu uses).
+
+Owner requests during the phase: the three extra filters (B1.7), the country dropdown, the Eneba-style sidebar, and the categories menu (D47, D52–D54).
+
+## Acceptance criteria
+
+| Criterion | Status |
+|---|---|
+| `GET /api/products`: filters, sort, pagination, 400 on bad input | Met. Built and checked by the backend agent; checked by hand by the owner. |
+| `GET /api/filters`: values with counts and price range | Met. |
+| Store page: sidebar, sort, grid, pagination | Met. Checked by hand by the owner (D51). |
+| Filter state in the URL, Back works | Met. Reported by the frontend agent. |
+| Header link to `/store` (F1.1) | **Not met as written.** The header has no direct "Store" link. Store is reached through the categories menu and the home page's "Browse the store" link. See open items. |
+| Seeded catalog is browsable on the live site | Not yet checked on the live site. The seed has not been run on Neon. |
+| CI pipeline (T1.1) and integration and Playwright tests (T1.2, T1.3) | **Not met.** Skipped by the owner (D51). |
+| `/healthz` ping timeout raised to 5 s (B1.6) | Met. |
+
+## Test results
+
+As reported by the agents; the team-lead did not run anything.
+
+- Backend: `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` pass. The catalog and database tests run only with `TEST_DATABASE_URL` set.
+- Frontend: lint, typecheck, 50 tests and the build pass. Checked in a browser at 390, 1024 and 1440 px, and against the running backend.
+- QA: skipped (D51).
+
+## Changes from the plan
+
+- Country is a dropdown without counts, not a checkbox list (D52).
+- Sidebar groups are in Eneba's order, and groups collapse with an arrow and a count badge (D53).
+- Categories menu added to the header (D54).
+- A reversed price range is swapped, not reset (D55).
+- Count and page are two queries without a shared transaction (D50).
+
+## Open items
+
+1. **Header "Store" link (F1.1).** Add a direct link to `/store` in the header, next to the categories button. This is a small frontend change. Owner to decide.
+2. **`docs/eneba-categories.md` is untracked.** The menu and its test read it, so commit it with the code.
+3. **`docs/design-notes.md` was edited** by the frontend agent, outside its area, to describe the new sidebar. Owner to confirm the change, or revert it.
+4. **Stale comment in `menu.ts`.** It says `menu.test.ts` compares the tree with the doc. The test is `CategoriesMenu.test.tsx`. Frontend agent to fix the comment.
+5. **Phase 0 items still open:**
+   - CI (T1.1) is missing (D30, D51).
+   - Contrast: `fg-muted` on `surface` is 3.7:1 (D35). The categories menu's greyed text is `fg-muted` on `page`, at 4.79:1.
+   - Neon's direct connection string: the seed needs it (D25). Owner to confirm the `DATABASE_URL` in `.env` is the direct one.
+6. **Seed on Neon.** Run `go run ./cmd/seed -reset` once in `app/backend` against the Neon database before the live check.
+7. **Stale Heroku mentions** in `PROJECT_PLAN.md`, the Dockerfile comment and `ai-logs/README.md` (carried from Phase 0).
+
+## Environment variables
+
+No new variables. The seed and the server use the existing `DATABASE_URL`. Phase 5 will add `JWT_SECRET`.
+
+## Suggested commit message
+
+```
+Phase 1: catalog and store
+
+Add catalog tables, a seed command with 174 products, GET /api/products
+and GET /api/filters, and the Store page with filters, sort, pagination
+and URL state. Add the categories menu, the country dropdown and the
+Eneba-style sidebar. Record D36-D55 and the Phase 1 handoff note.
+
+QA skipped by the owner (D51).
+```
+
+## Draft PR description
+
+**Phase 1: Catalog and Store** (`feature/phase-1-catalog-store` into `development`)
+
+Adds the product catalog and the Store page. The API lists products with six filter groups, price range, four sorts and pagination, and lists the filter values with counts. The Store keeps every filter, the sort and the page in the URL. The header has a categories menu with Eneba's category tree.
+
+Live: https://eia-app-7c4d.onrender.com/ (after the seed runs on Neon).
+
+Not done: QA (T1.1–T1.3), skipped by the owner, who checked the phase by hand. The header has no direct "Store" link yet. See `DECISIONS.md` D36–D55 and `docs/phase-notes/phase-1-catalog-store.md`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+````
+
+### [2026-12-11T12:38:16.065Z] tool
+
+**tool_result**
+
+```
+| 2026-12-10 | Task #3 | team-lead | Phase 0 review, live-si
+| 2026-12-10 | Task #4 | team-lead | Phase 1 discussion, con
+| 2026-12-10 | Task #5 | backend-developer | Phase 1 backend
+| 2026-12-11 | Task #6 | frontend-developer | Phase 1 fronte
+| 2026-12-11 | Task #7 | team-lead | Phase 1 review, `DECISI
+```
+
+### [2026-12-11T12:38:16.902Z] tool
+
+**tool_result**
+
+```
+File created successfully at: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-1-catalog-store.md (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:38:25.825Z] assistant
+
+I checked the frontend against the plan and the status file, and updated the docs. I didn't run or build anything, and I didn't change any code.
+
+**The frontend mostly matches the plan.** URL state, the API request builder, the card, the grid states, sorting, pagination, the past-the-end redirect, and the mobile filter button are all in place. The collapse rule shows the first 8 values plus any selected ones.
+
+**Gaps and deviations**
+- **No direct "Store" link in the header (F1.1).** The header has only the logo and the categories button. The status file says there is a "Store" link, and that is wrong. Store is reached through the categories menu and the home page's "Browse the store" link. This needs your decision.
+- **Reversed price range.** F1.1 said to fall back to the defaults. The code swaps the two values instead (D55).
+- **Country** is a dropdown without counts, not a checkbox list (D52). The sidebar order and styling also follow Eneba (D53). You requested all three of these, so they are recorded as approved.
+- **Categories menu** (D54). It's a large hardcoded tree with 131 greyed-out items. The test reads `docs/eneba-categories.md` directly, and that file is untracked, so it must be committed with the code.
+- **`docs/design-notes.md`** was edited by the frontend agent, outside its area. It's a doc change that describes the new sidebar. You should confirm it or revert it.
+- **Stale comment** in `menu.ts`. It names `menu.test.ts`, but the test is `CategoriesMenu.test.tsx`.
+- **Seed not yet run on Neon.** The live check needs it.
+
+**Files I updated**
+- `DECISIONS.md`: D50 to D55. D50 is moved back into order after a duplicate row I briefly created and removed.
+- `README.md`: frontend tasks are done. Tester tasks are marked skipped (D51).
+- `dev.docs/task-tester.md`: a note that the QA tasks are skipped for Phase 1. CI is still missing.
+- `ai-logs/timeline.md`: rows #4 to #7 for the Phase 1 runs.
+- `docs/phase-notes/phase-1-catalog-store.md`: new handoff note with acceptance criteria, deviations, open items, a commit message and a PR draft.
+
+**Not changed:** code, the agents' status files, `dev.docs/api.md` (both endpoints are already `built`), and `dev.docs/task-frontend.md`, which still says F1.1 has a header link. The handoff note records that.
+
+**Environment variables:** none new for Phase 1.
+
+Should I add a direct "Store" link to the header, next to the categories button? I'd recommend it, since it's a small change that the frontend agent can make.
+
+I didn't run lint, tests or the build, since testing is skipped for this phase and I don't run anything. I didn't check the categories tree against the doc line by line, or the browser behavior the frontend agent reported. The commit and PR text is a draft; you do the git work.
+
+### [2026-12-11T12:49:26.408Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\app\frontend\src\features\store\index.ts in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+lets discuss phase 2 now
+
+### [2026-12-11T12:49:29.048Z] assistant
+
+I'll read the Phase 2 section of the plan before we discuss it.
+
+### [2026-12-11T12:49:29.372Z] assistant
+
+**tool_use: Bash**
+
+```
+command: grep -n '^#' PROJECT_PLAN.md | head -60
+description: List headings in the project plan
+```
+
+### [2026-12-11T12:49:29.845Z] tool
+
+**tool_result**
+
+```
+1:# Eneba Marketplace — Project Plan
+7:## 1. Goals and principles
+17:## 2. Tech stack
+30:## 3. Architecture
+39:### Go project layout
+56:### Live cart sync (WebSocket)
+65:## 4. Repository, branches and git workflow
+128:## 5. Agent roles and phase workflow
+145:## 6. AI usage logging (required deliverable)
+166:## 7. Data model (initial)
+180:## 8. Phases and features
+182:### Phase 0 — Foundation (`feature/phase-0-foundation`)
+192:### Phase 1 — Catalog and Store (`feature/phase-1-catalog-store`)
+199:### Phase 2 — Product page with offers (`feature/phase-2-product-page`)
+206:### Phase 3 — Search (`feature/phase-3-search`)
+213:### Phase 4 — Homepage blocks (`feature/phase-4-homepage`)
+220:### Phase 5 — Authentication with JWT (`feature/phase-5-auth`)
+235:### Phase 6 — Cart, checkout, key delivery, live sync (`feature/phase-6-cart-checkout`) — the deep phase
+252:### Phase 7 — Styling pass, hardening, delivery (`feature/phase-7-polish-delivery`)
+265:## 9. Decisions to record in `DECISIONS.md` (starter list)
+279:## 10. Deliverables (no evaluation without these)
+285:## 11. Risks and mitigations
+```
+
+### [2026-12-11T12:49:31.483Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -n '166,205p' PROJECT_PLAN.md; echo ...; sed -n '7,16p' PROJECT_PLAN.md | cut -c1-400
+description: Read the Phase 2 plan section and goals
+```
+
+### [2026-12-11T12:49:32.189Z] tool
+
+**tool_result**
+
+```
+## 7. Data model (initial)
+
+- `users` (id, email unique, password_hash, created_at)
+- `sellers` (id, name, rating)
+- `products` (id, slug unique, name, description, platform, region, genre, cover_url, release_date, created_at)
+- `offers` (id, product_id, seller_id, price_cents, currency, stock_count, active)
+- `license_keys` (id, offer_id, key_value, status [available | reserved | sold], order_item_id nullable, sold_at)
+- `carts` (id, user_id unique) and `cart_items` (id, cart_id, offer_id, quantity)
+- `orders` (id, user_id, total_cents, status, payment_ref, created_at)
+- `order_items` (id, order_id, offer_id, price_cents, license_key_id)
+- `banners` (id, title, subtitle, image_url, link_url, position, active)
+- Indexes: GIN trigram index on `products.name`; indexes on `offers(product_id)`, `products(platform, region)`, `license_keys(offer_id, status)`.
+- Migrations live in `internal/platform/database/migrations` and are embedded into the binary (`go:embed`).
+
+## 8. Phases and features
+
+### Phase 0 — Foundation (`feature/phase-0-foundation`)
+
+- **Backend:** Go module and the layout from §3/§4; small `cmd/server/main.go`; chi router, env config, Postgres connection, goose migrations (embedded), `/healthz`, JSON and error helpers, structured logging, static file serving with SPA fallback.
+- **Frontend:** `web/` with Vite + React + TS + Tailwind, router, RTK Query base API, layout shell (header, footer).
+- **Contract:** initial `api/openapi.yaml` (health endpoint), optionally TypeScript types generated from it.
+- **Shared:** Eneba design tokens (colors, typography, spacing, component notes) extracted via Playwright from eneba.com into `web/src/styles/tokens.css` and `docs/design-notes.md` (if the site cannot be reached, the owner supplies the information manually). `build/package/Dockerfile`, root `heroku.yml`, `.env.example`.
+- **Owner-only (not agents):** create `development`, branch protection, Heroku app + Postgres, auto-deploy from `development`.
+- **QA:** CI pipeline (Go tests, frontend lint + build, Playwright smoke test).
+- **Done when:** the live URL shows the app shell and the frontend successfully calls the live `/healthz`.
+
+### Phase 1 — Catalog and Store (`feature/phase-1-catalog-store`)
+
+- **Backend:** `catalog` package; migrations and `cmd/seed` for products, sellers and offers (~150 generated products, 3–5 offers each); `GET /api/products` with filters (platform, region, price range, genre), sorting (price, popularity, newest) and pagination; `GET /api/filters` for available filter values.
+- **Frontend:** Store page with filter sidebar, sort control, product grid, pagination; filter state kept in the URL query string.
+- **QA:** table-driven tests for the filter/sort query builder; Playwright: apply a filter → list changes → URL updates.
+- **Done when:** the whole seeded catalog can be browsed and filtered on the live site.
+
+### Phase 2 — Product page with offers (`feature/phase-2-product-page`)
+
+- **Backend:** `GET /api/products/{slug}` with details and offers sorted by price (seller name, rating, stock).
+- **Frontend:** product page with cover, description, platform/region badges, offers comparison list, and "add to cart" buttons (inert until Phase 6).
+- **QA:** unknown product → 404, offer ordering, out-of-stock rendering.
+- **Done when:** any product opens from the Store and sellers can be compared.
+
+...
+## 1. Goals and principles
+
+- Deliver every part required by the assignment: **Store, Homepage, Search, Product page, Checkout, Authentication, Eneba styling**.
+- **Depth over breadth.** Go deepest on checkout (safe key delivery + live cart sync), search (typo tolerance) and styling. Keep the rest simple but complete.
+- **Every phase is a vertical slice:** backend + frontend + tests, deployed and demoable at the end of the phase.
+- **Everything must be explainable.** The owner is a developer with a JS/TS/React background who recently learned Go. Prefer simple, idiomatic, readable Go. No clever abstractions. Add short comments where Go differs from what a JS developer would expect.
+- **Shortcuts are allowed but must be recorded** in `DECISIONS.md` with a one-to-two line justification.
+- **No real money, no scraped assets.** Seed data and images are generated or placeholders. Do not copy Eneba's images, logos or text.
+- **Agents never touch git or GitHub.** The owner does all branching, commits, pushes, PRs, merges and tags manually (see §4).
+```
+
+### [2026-12-11T12:49:42.709Z] assistant
+
+The plan expects seller ratings and a product description, so I'll check what the Phase 1 schema and seed already provide.
+
+### [2026-12-11T12:49:43.399Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend/internal && cat platform/database/migrations/0002_catalog.sql | head -70; echo ---; cat platform/database/migrations/0003_filters.sql | head -30; echo ---; grep -n 'rating\|description\|active\|stock' catalog/seed.go | head -20; echo ---; grep -n 'Slug\|slug' catalog/model.go catalog/repository.go | head
+description: Inspect Phase 1 schema and seed fields for rating and description
+```
+
+### [2026-12-11T12:49:43.896Z] tool
+
+**tool_result**
+
+```
+-- +goose Up
+CREATE TABLE products (
+	id bigserial PRIMARY KEY,
+	slug text NOT NULL UNIQUE,
+	name text NOT NULL,
+	description text NOT NULL,
+	platform text NOT NULL,
+	region text NOT NULL,
+	genre text NOT NULL,
+	cover_url text,
+	release_date date NOT NULL,
+	popularity integer NOT NULL DEFAULT 0,
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE sellers (
+	id bigserial PRIMARY KEY,
+	name text NOT NULL,
+	rating numeric(2,1) NOT NULL CHECK (rating BETWEEN 0 AND 5)
+);
+
+CREATE TABLE offers (
+	id bigserial PRIMARY KEY,
+	product_id bigint NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+	seller_id bigint NOT NULL REFERENCES sellers (id),
+	price_cents integer NOT NULL CHECK (price_cents > 0),
+	currency text NOT NULL DEFAULT 'EUR',
+	stock_count integer NOT NULL CHECK (stock_count >= 0),
+	active boolean NOT NULL DEFAULT true,
+	UNIQUE (product_id, seller_id)
+);
+
+CREATE INDEX offers_product_id_idx ON offers (product_id);
+CREATE INDEX products_platform_region_idx ON products (platform, region);
+CREATE INDEX products_genre_idx ON products (genre);
+
+-- +goose Down
+DROP TABLE offers;
+DROP TABLE sellers;
+DROP TABLE products;
+---
+-- +goose Up
+ALTER TABLE products
+	ADD COLUMN product_type text NOT NULL DEFAULT 'Game',
+	ADD COLUMN operating_systems text[] NOT NULL DEFAULT '{}';
+
+-- +goose Down
+ALTER TABLE products
+	DROP COLUMN product_type,
+	DROP COLUMN operating_systems;
+---
+27:	rating float64
+33:	stock      int
+34:	active     bool
+40:	description string
+86:		batch.Queue("INSERT INTO sellers (name, rating) VALUES ($1, $2) RETURNING id", s.name, s.rating).
+90:		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity,
+91:				product_type, operating_systems)
+93:			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity,
+94:			p.productType, orEmpty(p.operatingSystems)).
+104:			offers = append(offers, []any{productIDs[i], sellerIDs[o.seller], o.priceCents, currencyEUR, o.stock, o.active})
+108:		[]string{"product_id", "seller_id", "price_cents", "currency", "stock_count", "active"},
+122:		sellers[i] = seedSeller{name: name, rating: float64(38+rng.Intn(13)) / 10}
+136:			description: describe(item),
+178:			stock:      1 + rng.Intn(50),
+179:			active:     true,
+184:				offer.stock = 0
+186:				offer.active = false
+---
+catalog/model.go:24:	Slug           string  `json:"slug"`
+```
+
+### [2026-12-11T12:49:58.350Z] assistant
+
+Phase 2 can reuse what Phase 1 already stores, so it probably needs no new migration. I checked the schema and the seed:
+
+- **Seller rating** is stored (`sellers.rating`).
+- **Description** is stored for every product.
+- **Offer status** is stored (`active`, `stock_count`).
+- **Product type and operating systems** are stored (migration `0003`). D49 deferred them to Phase 2.
+
+## Scope from the plan
+
+**Backend:** `GET /api/products/{slug}` returns the product's details and its offers, sorted by price. Each offer shows the seller's name and rating, and the stock count.
+
+**Frontend:** a product page with the cover, description, platform and region badges, an offers list, and "Add to cart" buttons that do nothing until Phase 6.
+
+**QA (plan):** an unknown slug returns 404, offers sort correctly, and out-of-stock offers render properly.
+
+**Done when:** any product opens from the Store, and sellers can be compared.
+
+The design notes already describe the product page (`docs/design-notes.md`, offer box: 350 px wide, 32 px price), so the frontend can follow them.
+
+## Proposed task split
+
+**Backend**
+- **B2.1:** `GET /api/products/{slug}`. Returns the product, its active offers sorted by price (ties by seller name, then id), and `product_type` and `operating_systems`. Unknown slug returns 404 `not_found`. Inactive offers are left out.
+- **B2.2:** tests for the 404, the price order, and out-of-stock offers.
+
+**Frontend**
+- **F2.1:** route `/products/:slug`, the RTK Query endpoint, and types. The whole product card becomes a link, which D43 deferred to this phase.
+- **F2.2:** product page layout: cover (placeholder), name, badges, description, type, operating systems, "From" price.
+- **F2.3:** offers list: seller name and rating, price, stock. Out-of-stock offers appear last, greyed, labelled "Sold out".
+- **F2.4:** loading, 404 ("Product not found" with a link back to the Store), and error with retry.
+- **F2.5:** the header "Store" link that Phase 1 left out (open item in the handoff note), if you want it fixed in this phase.
+
+## Environment variables
+
+None new.
+
+## Decisions I need from you
+
+1. **URL:** `/products/:slug` (recommended, matches the API path) or `/product/:slug`?
+2. **Out-of-stock offers:** show them last, greyed, as "Sold out" (recommended), or hide them?
+3. **Cart button:** disabled until Phase 6 (recommended), or enabled and doing nothing?
+4. **Product type and operating systems:** show them on the page (recommended; it uses data we already store)?
+5. **Cards:** make the whole card a link to the product page (recommended, per D43)?
+6. **Header "Store" link:** fix it in this phase (F2.5), or separately now?
+7. **QA:** run the three plan checks (404, order, out-of-stock) as a small test set, or skip QA again as in Phase 1? CI is still missing either way.
+
+Once you answer, I'll write the API contract, `dev.docs/api.md`, and the task files for backend and frontend.
+
+Not checked: I didn't read the product-page section of the design notes in full, or Eneba's live product page. I didn't check whether the frontend's recent refactor changes any Phase 1 assumptions. Risk: the Eneba-style look could push the page toward copying Eneba's layout and text, which D26 and the plan (§1) forbid.
+
+### [2026-12-11T12:46:12.355Z] user
+
+<pasted_content id="83be">
+I'd like to tidy up the src/features folder in our React app. It's gotten messy and it's hard to find things.
+
+Give each feature its own folder. Big ones ( for example store feature ) can be split into api, components, hooks, store and utils (only what's needed), and small ones can stay flat. Each feature should have an index.ts, and outside code should only import through it. Features shouldn't import from each other, so shared stuff goes in shared/. Tests and styles stay next to their components.
+</pasted_content id="83be">
+
+### [2026-12-11T12:46:19.833Z] assistant
+
+Let me look at the current `features` folder and everything that imports from it before restructuring.
+
+### [2026-12-11T12:46:20.651Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend/src && find features -type f | sort
+description: List all files under src/features
+```
+
+### [2026-12-11T12:46:21.788Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: from '\.\./\.\./features|from '\./features|from '\.\./features
+path: C:\Users\user\Desktop\eneba\app\frontend\src
+output_mode: content
+-n: true
+```
+
+### [2026-12-11T12:46:21.880Z] tool
+
+**tool_result**
+
+```
+src\api\api.test.ts:2:import { parseStoreParams } from '../features/store/useStoreParams';
+src\components\layout\Header.tsx:3:import CategoriesMenu from '../../features/categories/CategoriesMenu';
+src\pages\StorePage.tsx:3:import FilterSidebar from '../features/store/FilterSidebar';
+src\pages\StorePage.tsx:4:import Pagination from '../features/store/Pagination';
+src\pages\StorePage.tsx:5:import ProductGrid from '../features/store/ProductGrid';
+src\pages\StorePage.tsx:6:import SortSelect from '../features/store/SortSelect';
+src\pages\StorePage.tsx:7:import { useStoreParams } from '../features/store/useStoreParams';
+```
+
+### [2026-12-11T12:46:21.979Z] tool
+
+**tool_result**
+
+```
+features/categories/CategoriesMenu.test.tsx
+features/categories/CategoriesMenu.tsx
+features/categories/menu.ts
+features/store/Chevron.tsx
+features/store/CountrySelect.tsx
+features/store/FilterBlock.tsx
+features/store/FilterGroup.tsx
+features/store/FilterSidebar.test.tsx
+features/store/FilterSidebar.tsx
+features/store/formatPrice.ts
+features/store/Pagination.test.tsx
+features/store/Pagination.tsx
+features/store/PriceInput.tsx
+features/store/ProductCard.test.tsx
+features/store/ProductCard.tsx
+features/store/ProductGrid.test.tsx
+features/store/ProductGrid.tsx
+features/store/SortSelect.tsx
+features/store/useStoreParams.test.tsx
+features/store/useStoreParams.ts
+```
+
+### [2026-12-11T12:46:24.312Z] assistant
+
+**tool_use: Bash**
+
+```
+command: grep -n "^import" features/categories/*.tsx features/categories/*.ts features/store/*.tsx features/store/*.ts 2>/dev/null
+description: Show all imports within features files
+```
+
+### [2026-12-11T12:46:24.810Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\api\catalog.ts
+```
+
+### [2026-12-11T12:46:24.843Z] tool
+
+**tool_result**
+
+```
+1	export const LIST_KEYS = ['platform', 'region', 'genre', 'country', 'product_type', 'os'] as const;
+2	export const SORTS = ['popularity', 'newest', 'price_asc', 'price_desc'] as const;
+3	
+4	export type ListKey = (typeof LIST_KEYS)[number];
+5	export type Sort = (typeof SORTS)[number];
+6	
+7	export type StoreParams = Record<ListKey, string[]> & {
+8		price_min?: number;
+9		price_max?: number;
+10		sort: Sort;
+11		page: number;
+12	};
+13	
+14	export interface ProductSummary {
+15		id: number;
+16		slug: string;
+17		name: string;
+18		platform: string;
+19		region: string;
+20		genre: string;
+21		cover_url: string | null;
+22		release_date: string;
+23		price_from_cents: number;
+24		currency: string;
+25		offers_count: number;
+26	}
+27	
+28	export interface ProductList {
+29		items: ProductSummary[];
+30		page: number;
+31		page_size: number;
+32		total: number;
+33	}
+34	
+35	export interface FilterValue {
+36		value: string;
+37		count: number;
+38	}
+39	
+40	export interface FilterOptions {
+41		platforms: FilterValue[];
+42		regions: FilterValue[];
+43		genres: FilterValue[];
+44		countries: FilterValue[];
+45		product_types: FilterValue[];
+46		operating_systems: FilterValue[];
+47		price: { min_cents: number; max_cents: number; currency: string };
+48	}
+49	
+50	// The page URL and the API request use the same names, so both are built here.
+51	export function toSearchParams(params: StoreParams) {
+52		const search = new URLSearchParams();
+53		for (const key of LIST_KEYS) {
+54			for (const value of params[key]) search.append(key, value);
+55		}
+56		if (params.price_min !== undefined) search.set('price_min', String(params.price_min));
+57		if (params.price_max !== undefined) search.set('price_max', String(params.price_max));
+58		if (params.sort !== 'popularity') search.set('sort', params.sort);
+59		if (params.page > 1) search.set('page', String(params.page));
+60		return search;
+61	}
+62
+```
+
+### [2026-12-11T12:46:25.213Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\api\api.ts
+```
+
+### [2026-12-11T12:46:25.252Z] tool
+
+**tool_result**
+
+```
+1	import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+2	import { toSearchParams, type FilterOptions, type ProductList, type StoreParams } from './catalog';
+3	
+4	export interface Health {
+5		status: 'ok' | 'error';
+6		db: 'ok' | 'error';
+7	}
+8	
+9	export const api = createApi({
+10		reducerPath: 'api',
+11		baseQuery: fetchBaseQuery({ baseUrl: '/' }),
+12		endpoints: (build) => ({
+13			getHealth: build.query<Health, void>({
+14				query: () => 'healthz',
+15			}),
+16			getProducts: build.query<ProductList, StoreParams>({
+17				query: (params) => {
+18					const search = toSearchParams(params).toString();
+19					return search ? `api/products?${search}` : 'api/products';
+20				},
+21			}),
+22			getFilters: build.query<FilterOptions, void>({
+23				query: () => 'api/filters',
+24			}),
+25		}),
+26	});
+27	
+28	export const { useGetHealthQuery, useGetProductsQuery, useGetFiltersQuery } = api;
+29
+```
+
+### [2026-12-11T12:46:25.268Z] tool
+
+**tool_result**
+
+```
+features/categories/CategoriesMenu.test.tsx:1:import { screen, waitFor, within } from '@testing-library/react';
+features/categories/CategoriesMenu.test.tsx:2:import userEvent from '@testing-library/user-event';
+features/categories/CategoriesMenu.test.tsx:3:import { beforeEach, expect, test } from 'vitest';
+features/categories/CategoriesMenu.test.tsx:4:import doc from '../../../../../docs/eneba-categories.md?raw';
+features/categories/CategoriesMenu.test.tsx:5:import { toSearchParams } from '../../api/catalog';
+features/categories/CategoriesMenu.test.tsx:6:import { mockApi } from '../../test/mockApi';
+features/categories/CategoriesMenu.test.tsx:7:import { renderRoute } from '../../test/render';
+features/categories/CategoriesMenu.test.tsx:8:import { parseStoreParams } from '../store/useStoreParams';
+features/categories/CategoriesMenu.test.tsx:9:import { categories, type Category } from './menu';
+features/categories/CategoriesMenu.tsx:1:import { useState } from 'react';
+features/categories/CategoriesMenu.tsx:2:import { Link } from 'react-router';
+features/categories/CategoriesMenu.tsx:3:import Chevron from '../store/Chevron';
+features/categories/CategoriesMenu.tsx:4:import { categories, type Category } from './menu';
+features/store/CountrySelect.tsx:1:import type { FilterValue } from '../../api/catalog';
+features/store/CountrySelect.tsx:2:import Chevron from './Chevron';
+features/store/CountrySelect.tsx:3:import FilterBlock from './FilterBlock';
+features/store/FilterBlock.tsx:1:import { useId, useState, type ReactNode } from 'react';
+features/store/FilterBlock.tsx:2:import Chevron from './Chevron';
+features/store/FilterGroup.tsx:1:import { useState } from 'react';
+features/store/FilterGroup.tsx:2:import type { FilterValue } from '../../api/catalog';
+features/store/FilterGroup.tsx:3:import Chevron from './Chevron';
+features/store/FilterGroup.tsx:4:import FilterBlock from './FilterBlock';
+features/store/FilterSidebar.test.tsx:1:import { screen, waitFor, within } from '@testing-library/react';
+features/store/FilterSidebar.test.tsx:2:import userEvent from '@testing-library/user-event';
+features/store/FilterSidebar.test.tsx:3:import { expect, test } from 'vitest';
+features/store/FilterSidebar.test.tsx:4:import { mockApi } from '../../test/mockApi';
+features/store/FilterSidebar.test.tsx:5:import { renderRoute } from '../../test/render';
+features/store/FilterSidebar.tsx:1:import { useState } from 'react';
+features/store/FilterSidebar.tsx:2:import { useGetFiltersQuery } from '../../api/api';
+features/store/FilterSidebar.tsx:3:import CountrySelect from './CountrySelect';
+features/store/FilterSidebar.tsx:4:import FilterBlock from './FilterBlock';
+features/store/FilterSidebar.tsx:5:import FilterGroup from './FilterGroup';
+features/store/FilterSidebar.tsx:6:import PriceInput from './PriceInput';
+features/store/FilterSidebar.tsx:7:import { useStoreParams } from './useStoreParams';
+features/store/Pagination.test.tsx:1:import { screen, waitFor } from '@testing-library/react';
+features/store/Pagination.test.tsx:2:import userEvent from '@testing-library/user-event';
+features/store/Pagination.test.tsx:3:import { beforeEach, expect, test, vi } from 'vitest';
+features/store/Pagination.test.tsx:4:import { mockApi, page, product } from '../../test/mockApi';
+features/store/Pagination.test.tsx:5:import { renderRoute } from '../../test/render';
+features/store/PriceInput.tsx:1:import { useEffect, useRef } from 'react';
+features/store/ProductCard.test.tsx:1:import { render, screen } from '@testing-library/react';
+features/store/ProductCard.test.tsx:2:import { expect, test } from 'vitest';
+features/store/ProductCard.test.tsx:3:import { product } from '../../test/mockApi';
+features/store/ProductCard.test.tsx:4:import ProductCard from './ProductCard';
+features/store/ProductCard.tsx:1:import type { ProductSummary } from '../../api/catalog';
+features/store/ProductCard.tsx:2:import { formatPrice } from './formatPrice';
+features/store/ProductGrid.test.tsx:1:import { screen } from '@testing-library/react';
+features/store/ProductGrid.test.tsx:2:import userEvent from '@testing-library/user-event';
+features/store/ProductGrid.test.tsx:3:import { expect, test, vi } from 'vitest';
+features/store/ProductGrid.test.tsx:4:import { mockApi, page, product } from '../../test/mockApi';
+features/store/ProductGrid.test.tsx:5:import { renderRoute } from '../../test/render';
+features/store/ProductGrid.tsx:1:import type { ProductList } from '../../api/catalog';
+features/store/ProductGrid.tsx:2:import ProductCard from './ProductCard';
+features/store/SortSelect.tsx:1:import type { Sort } from '../../api/catalog';
+features/store/useStoreParams.test.tsx:1:import { act, renderHook } from '@testing-library/react';
+features/store/useStoreParams.test.tsx:2:import type { ReactNode } from 'react';
+features/store/useStoreParams.test.tsx:3:import { MemoryRouter, useLocation } from 'react-router';
+features/store/useStoreParams.test.tsx:4:import { expect, test } from 'vitest';
+features/store/useStoreParams.test.tsx:5:import { useStoreParams } from './useStoreParams';
+features/store/useStoreParams.ts:1:import { useSearchParams, type NavigateOptions } from 'react-router';
+features/store/useStoreParams.ts:2:import { LIST_KEYS, SORTS, toSearchParams, type ListKey, type StoreParams } from '../../api/catalog';
+```
+
+### [2026-12-11T12:47:37.758Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\Pagination.tsx
+```
+
+### [2026-12-11T12:47:37.803Z] tool
+
+**tool_result**
+
+```
+1	const WINDOW = 5;
+2	
+3	interface Props {
+4		page: number;
+5		pageCount: number;
+6		onChange: (page: number) => void;
+7	}
+8	
+9	const buttonClass =
+10		'h-8 min-w-8 cursor-pointer border border-fg px-2 text-sm font-extrabold hover:bg-fg/10 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
+11	
+12	export default function Pagination({ page, pageCount, onChange }: Props) {
+13		if (pageCount <= 1) return null;
+14	
+15		const first = Math.max(1, Math.min(page - Math.floor(WINDOW / 2), pageCount - WINDOW + 1));
+16		const pages = Array.from({ length: Math.min(WINDOW, pageCount) }, (_, index) => first + index);
+17	
+18		return (
+19			<nav aria-label="Pagination" className="mt-6 flex flex-wrap justify-center gap-2">
+20				<button type="button" className={buttonClass} disabled={page <= 1} onClick={() => onChange(page - 1)}>
+21					Previous
+22				</button>
+23				{pages.map((number) => (
+24					<button
+25						key={number}
+26						type="button"
+27						aria-label={`Page ${number}`}
+28						aria-current={number === page ? 'page' : undefined}
+29						onClick={() => onChange(number)}
+30						className={`${buttonClass} aria-[current=page]:border-accent aria-[current=page]:bg-accent aria-[current=page]:text-on-accent`}
+31					>
+32						{number}
+33					</button>
+34				))}
+35				<button type="button" className={buttonClass} disabled={page >= pageCount} onClick={() => onChange(page + 1)}>
+36					Next
+37				</button>
+38			</nav>
+39		);
+40	}
+41
+```
+
+### [2026-12-11T12:47:38.253Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\SortSelect.tsx
+```
+
+### [2026-12-11T12:47:38.281Z] tool
+
+**tool_result**
+
+```
+1	import type { Sort } from '../../api/catalog';
+2	
+3	const LABELS: Record<Sort, string> = {
+4		popularity: 'Popularity',
+5		newest: 'Newest',
+6		price_asc: 'Price: low to high',
+7		price_desc: 'Price: high to low',
+8	};
+9	
+10	export default function SortSelect({ value, onChange }: { value: Sort; onChange: (sort: Sort) => void }) {
+11		return (
+12			<label className="flex items-center gap-2 text-sm">
+13				Sort by
+14				<select
+15					value={value}
+16					onChange={(event) => onChange(event.target.value as Sort)}
+17					className="h-8 cursor-pointer bg-surface-deep px-2 font-extrabold"
+18				>
+19					{Object.entries(LABELS).map(([sort, label]) => (
+20						<option key={sort} value={sort}>
+21							{label}
+22						</option>
+23					))}
+24				</select>
+25			</label>
+26		);
+27	}
+28
+```
+
+### [2026-12-11T12:47:38.756Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\FilterBlock.tsx
+```
+
+### [2026-12-11T12:47:38.791Z] tool
+
+**tool_result**
+
+```
+1	import { useId, useState, type ReactNode } from 'react';
+2	import Chevron from './Chevron';
+3	
+4	interface Props {
+5		title: string;
+6		selected?: number;
+7		children: ReactNode;
+8	}
+9	
+10	export default function FilterBlock({ title, selected = 0, children }: Props) {
+11		const [open, setOpen] = useState(true);
+12		const contentId = useId();
+13	
+14		return (
+15			<fieldset className={`border-b-2 border-page bg-surface ${open ? 'pb-4' : ''}`}>
+16				<legend className="float-left w-full">
+17					<h2>
+18						<button
+19							type="button"
+20							aria-expanded={open}
+21							aria-controls={contentId}
+22							onClick={() => setOpen(!open)}
+23							className={`flex w-full cursor-pointer items-center gap-2 px-4 pt-3 text-left leading-[1.4] font-extrabold ${open ? 'pb-2' : 'pb-3'}`}
+24						>
+25							<span className="flex-1">{title}</span>
+26							{selected > 0 && (
+27								<span className="flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-pill bg-accent px-0.5 text-xs text-surface-deep">
+28									{selected}
+29									<span className="sr-only"> selected</span>
+30								</span>
+31							)}
+32							<Chevron className={open ? '' : 'rotate-180'} />
+33						</button>
+34					</h2>
+35				</legend>
+36				<div id={contentId} hidden={!open} className="clear-both px-4">
+37					{children}
+38				</div>
+39			</fieldset>
+40		);
+41	}
+42
+```
+
+### [2026-12-11T12:47:39.298Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\formatPrice.ts
+```
+
+### [2026-12-11T12:47:39.340Z] tool
+
+**tool_result**
+
+```
+1	export function formatPrice(cents: number, currency: string) {
+2		return new Intl.NumberFormat('en-IE', { style: 'currency', currency }).format(cents / 100);
+3	}
+4
+```
+
+### [2026-12-11T12:47:39.748Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\api\api.test.ts
+```
+
+### [2026-12-11T12:47:39.785Z] tool
+
+**tool_result**
+
+```
+1	import { expect, test } from 'vitest';
+2	import { parseStoreParams } from '../features/store/useStoreParams';
+3	import { makeStore } from '../store/store';
+4	import { mockApi } from '../test/mockApi';
+5	import { api } from './api';
+6	
+7	test.each([
+8		['', ''],
+9		['sort=popularity&page=1', ''],
+10		['platform=Steam&platform=Xbox&genre=RPG', '?platform=Steam&platform=Xbox&genre=RPG'],
+11		[
+12			'country=United+States&product_type=eGift+Cards&os=Windows&os=Mac&region=Global',
+13			'?region=Global&country=United+States&product_type=eGift+Cards&os=Windows&os=Mac',
+14		],
+15		['price_min=0&price_max=1000&sort=price_asc&page=2', '?price_min=0&price_max=1000&sort=price_asc&page=2'],
+16	])('getProducts turns "%s" into /api/products%s', async (query, expected) => {
+17		const requests = mockApi();
+18		await makeStore().dispatch(api.endpoints.getProducts.initiate(parseStoreParams(new URLSearchParams(query))));
+19		expect(requests[0].pathname + requests[0].search).toBe(`/api/products${expected}`);
+20	});
+21
+```
+
+### [2026-12-11T12:47:40.313Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\ProductCard.tsx
+```
+
+### [2026-12-11T12:47:40.347Z] tool
+
+**tool_result**
+
+```
+1	import type { ProductSummary } from '../../api/catalog';
+2	import { formatPrice } from './formatPrice';
+3	
+4	function hue(name: string) {
+5		return [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 0);
+6	}
+7	
+8	function initials(name: string) {
+9		const firsts = name.split(/[\s:-]+/).map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? '');
+10		return firsts.join('').slice(0, 3).toUpperCase();
+11	}
+12	
+13	export default function ProductCard({ product }: { product: ProductSummary }) {
+14		const { name, platform, region, genre, cover_url, price_from_cents, currency, offers_count } = product;
+15	
+16		return (
+17			<article className="flex h-full flex-col border border-badge bg-card">
+18				<div className="relative aspect-3/4">
+19					{cover_url ? (
+20						<img src={cover_url} alt="" loading="lazy" className="size-full object-cover" />
+21					) : (
+22						<div
+23							aria-hidden="true"
+24							className="flex size-full items-center justify-center text-4xl font-extrabold"
+25							style={{ backgroundColor: `hsl(${hue(name)} 45% 30%)` }}
+26						>
+27							{initials(name)}
+28						</div>
+29					)}
+30					{platform && (
+31						<p className="absolute inset-x-0 bottom-0 bg-black/55 py-1 text-center text-xs font-extrabold">
+32							{platform}
+33						</p>
+34					)}
+35				</div>
+36				<div className="flex flex-1 flex-col items-start gap-1 p-3 text-xs font-extrabold">
+37					<h2 className="line-clamp-2" title={name}>
+38						{name}
+39					</h2>
+40					{region && <p className="text-region uppercase">{region}</p>}
+41					{genre && <p className="rounded-pill border border-fg-muted px-2 text-fg-secondary">{genre}</p>}
+42					<p className="mt-auto pt-1 text-fg-muted">From</p>
+43					<p className="text-2xl">{formatPrice(price_from_cents, currency)}</p>
+44					<p className="text-fg-secondary">
+45						{offers_count} {offers_count === 1 ? 'offer' : 'offers'}
+46					</p>
+47				</div>
+48			</article>
+49		);
+50	}
+51
+```
+
+### [2026-12-11T12:47:40.849Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\ProductGrid.tsx
+```
+
+### [2026-12-11T12:47:40.880Z] tool
+
+**tool_result**
+
+```
+1	import type { ProductList } from '../../api/catalog';
+2	import ProductCard from './ProductCard';
+3	
+4	const GRID = 'grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4 lg:grid-cols-4';
+5	
+6	interface Props {
+7		data: ProductList | undefined;
+8		isFetching: boolean;
+9		isError: boolean;
+10		onRetry: () => void;
+11		onClear: () => void;
+12	}
+13	
+14	const buttonClass = 'mt-4 h-7 cursor-pointer bg-accent px-6 text-sm font-extrabold text-on-accent';
+15	
+16	export default function ProductGrid({ data, isFetching, isError, onRetry, onClear }: Props) {
+17		if (isError && !isFetching) {
+18			return (
+19				<div role="alert" className="bg-card p-6">
+20					<p>Products could not be loaded.</p>
+21					<button type="button" onClick={onRetry} className={buttonClass}>
+22						Try again
+23					</button>
+24				</div>
+25			);
+26		}
+27	
+28		if (data && data.items.length === 0 && data.total === 0 && !isFetching) {
+29			return (
+30				<div className="bg-card p-6">
+31					<p>No products match these filters</p>
+32					<button type="button" onClick={onClear} className={buttonClass}>
+33						Clear filters
+34					</button>
+35				</div>
+36			);
+37		}
+38	
+39		if (!data?.items.length) {
+40			return (
+41				<div className={GRID} role="status" aria-label="Loading products">
+42					{Array.from({ length: 8 }, (_, index) => (
+43						<div key={index} className="aspect-1/2 animate-pulse bg-card motion-reduce:animate-none" />
+44					))}
+45				</div>
+46			);
+47		}
+48	
+49		return (
+50			<ul className={`${GRID} ${isFetching ? 'opacity-60' : ''}`} aria-busy={isFetching}>
+51				{data.items.map((product) => (
+52					<li key={product.id}>
+53						<ProductCard product={product} />
+54					</li>
+55				))}
+56			</ul>
+57		);
+58	}
+59
+```
+
+### [2026-12-11T12:47:41.302Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\useStoreParams.test.tsx
+```
+
+### [2026-12-11T12:47:41.343Z] tool
+
+**tool_result**
+
+```
+1	import { act, renderHook } from '@testing-library/react';
+2	import type { ReactNode } from 'react';
+3	import { MemoryRouter, useLocation } from 'react-router';
+4	import { expect, test } from 'vitest';
+5	import { useStoreParams } from './useStoreParams';
+6	
+7	function renderParams(url: string) {
+8		return renderHook(() => ({ ...useStoreParams(), search: useLocation().search }), {
+9			wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>,
+10		});
+11	}
+12	
+13	test('reads every value from the URL', () => {
+14		const { result } = renderParams(
+15			'/store?platform=Steam&platform=Xbox&os=Mac&price_min=100&price_max=900&sort=newest&page=3',
+16		);
+17		expect(result.current.params).toMatchObject({
+18			platform: ['Steam', 'Xbox'],
+19			os: ['Mac'],
+20			genre: [],
+21			price_min: 100,
+22			price_max: 900,
+23			sort: 'newest',
+24			page: 3,
+25		});
+26		expect(result.current.activeFilters).toBe(5);
+27	});
+28	
+29	test.each(['sort=cheap', 'page=abc', 'page=0', 'price_min=-5', 'price_max=1.5', 'genre='])(
+30		'falls back to the default for %s',
+31		(query) => {
+32			const { result } = renderParams(`/store?${query}`);
+33			expect(result.current.params).toMatchObject({
+34				genre: [],
+35				price_min: undefined,
+36				price_max: undefined,
+37				sort: 'popularity',
+38				page: 1,
+39			});
+40		},
+41	);
+42	
+43	test('reads a reversed price range the other way round', () => {
+44		const { result } = renderParams('/store?price_min=900&price_max=100');
+45		expect(result.current.params).toMatchObject({ price_min: 100, price_max: 900 });
+46	});
+47	
+48	test('a filter or sort change resets the page and omits defaults', () => {
+49		const { result } = renderParams('/store?page=4&sort=newest');
+50		act(() => result.current.update({ genre: ['RPG'] }));
+51		expect(result.current.search).toBe('?genre=RPG&sort=newest');
+52		act(() => result.current.update({ sort: 'popularity' }));
+53		expect(result.current.search).toBe('?genre=RPG');
+54		act(() => result.current.update({ page: 2 }));
+55		expect(result.current.search).toBe('?genre=RPG&page=2');
+56		act(() => result.current.clearFilters());
+57		expect(result.current.search).toBe('');
+58	});
+59
+```
+
+### [2026-12-11T12:48:17.080Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: Chevron
+path: C:\Users\user\Desktop\eneba\app\frontend\src
+output_mode: files_with_matches
+```
+
+### [2026-12-11T12:48:17.156Z] tool
+
+**tool_result**
+
+```
+Found 5 files
+features\categories\CategoriesMenu.tsx
+features\store\FilterGroup.tsx
+features\store\FilterBlock.tsx
+features\store\CountrySelect.tsx
+features\store\Chevron.tsx
+```
+
+### [2026-12-11T12:48:17.589Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\eslint.config.js
+```
+
+### [2026-12-11T12:48:17.620Z] tool
+
+**tool_result**
+
+```
+1	import js from '@eslint/js';
+2	import reactHooks from 'eslint-plugin-react-hooks';
+3	import { defineConfig, globalIgnores } from 'eslint/config';
+4	import globals from 'globals';
+5	import tseslint from 'typescript-eslint';
+6	
+7	export default defineConfig(
+8		globalIgnores(['dist']),
+9		{
+10			files: ['**/*.{js,ts,tsx}'],
+11			extends: [js.configs.recommended, tseslint.configs.recommended, reactHooks.configs.flat.recommended],
+12			languageOptions: { globals: globals.browser },
+13		},
+14	);
+15
+```
+
+### [2026-12-11T12:48:18.034Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\CountrySelect.tsx
+```
+
+### [2026-12-11T12:48:18.071Z] tool
+
+**tool_result**
+
+```
+1	import type { FilterValue } from '../../api/catalog';
+2	import Chevron from './Chevron';
+3	import FilterBlock from './FilterBlock';
+4	
+5	interface Props {
+6		options: FilterValue[];
+7		selected: string[];
+8		onChange: (selected: string[]) => void;
+9	}
+10	
+11	export default function CountrySelect({ options, selected, onChange }: Props) {
+12		// The dropdown picks one country, but a shared link may carry several.
+13		const several = selected.length > 1;
+14	
+15		return (
+16			<FilterBlock title="Country">
+17				<div className="relative">
+18					<select
+19						aria-label="Country"
+20						value={several ? 'several' : (selected[0] ?? '')}
+21						onChange={(event) => onChange(event.target.value ? [event.target.value] : [])}
+22						className={`peer eneba-select ${selected.length ? 'text-fg' : 'text-fg-muted'}`}
+23					>
+24						<option value="">All countries</option>
+25						{several && (
+26							<option value="several" disabled>
+27								{selected.length} countries
+28							</option>
+29						)}
+30						{options.map(({ value }) => (
+31							<option key={value} value={value}>
+32								{value}
+33							</option>
+34						))}
+35					</select>
+36					<Chevron className="pointer-events-none absolute top-3 right-3 rotate-180 peer-open:rotate-0" />
+37				</div>
+38			</FilterBlock>
+39		);
+40	}
+41
+```
+
+### [2026-12-11T12:48:23.605Z] assistant
+
+Now I'll create the new layout and move files.
+
+### [2026-12-11T12:48:26.599Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+\
+mkdir -p shared features/store/components features/store/hooks features/store/utils && \
+mv features/store/Chevron.tsx shared/Chevron.tsx && \
+mv features/store/CountrySelect.tsx features/store/FilterBlock.tsx features/store/FilterGroup.tsx \
+   features/store/FilterSidebar.tsx features/store/FilterSidebar.test.tsx \
+   features/store/Pagination.tsx features/store/Pagination.test.tsx \
+   features/store/PriceInput.tsx \
+   features/store/ProductCard.tsx features/store/ProductCard.test.tsx \
+   features/store/ProductGrid.tsx features/store/ProductGrid.test.tsx \
+   features/store/SortSelect.tsx \
+   features/store/components/ && \
+mv features/store/useStoreParams.ts features/store/useStoreParams.test.tsx features/store/hooks/ && \
+mv features/store/formatPrice.ts features/store/utils/ && \
+find features shared -type f | sort
+description: Create feature subfolders and move files into them
+```
+
+### [2026-12-11T12:48:27.360Z] tool
+
+**tool_result**
+
+```
+features/categories/CategoriesMenu.test.tsx
+features/categories/CategoriesMenu.tsx
+features/categories/menu.ts
+features/store/components/CountrySelect.tsx
+features/store/components/FilterBlock.tsx
+features/store/components/FilterGroup.tsx
+features/store/components/FilterSidebar.test.tsx
+features/store/components/FilterSidebar.tsx
+features/store/components/Pagination.test.tsx
+features/store/components/Pagination.tsx
+features/store/components/PriceInput.tsx
+features/store/components/ProductCard.test.tsx
+features/store/components/ProductCard.tsx
+features/store/components/ProductGrid.test.tsx
+features/store/components/ProductGrid.tsx
+features/store/components/SortSelect.tsx
+features/store/hooks/useStoreParams.test.tsx
+features/store/hooks/useStoreParams.ts
+features/store/utils/formatPrice.ts
+shared/Chevron.tsx
+```
+
+### [2026-12-11T12:48:28.401Z] assistant
+
+Now I'll fix the import paths inside the moved files.
+
+### [2026-12-11T12:48:32.759Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/frontend/src/features/store/components && \
+sed -i \
+  -e "s#from '\.\./\.\./api/catalog'#from '../../../api/catalog'#" \
+  -e "s#from '\.\./\.\./api/api'#from '../../../api/api'#" \
+  -e "s#from '\.\./\.\./test/#from '../../../test/#" \
+  -e "s#import Chevron from './Chevron';#import { Chevron } from '../../../shared';#" \
+  -e "s#from './formatPrice'#from '../utils/formatPrice'#" \
+  -e "s#from './useStoreParams'#from '../hooks/useStoreParams'#" \
+  *.tsx && \
+cd ../hooks && sed -i "s#from '\.\./\.\./api/catalog'#from '../../../api/catalog'#" useStoreParams.ts && \
+cd /c/Users/user/Desktop/eneba/app/frontend/src/features/categories && \
+sed -i "s#import Chevron from '\.\./store/Chevron';#import { Chevron } from '../../shared';#; s#from '\.\./store/useStoreParams'#from '../store'#" CategoriesMenu.tsx CategoriesMenu.test.tsx && \
+cd /c/Users/user/Desktop/eneba/app/frontend/src && grep -rn "from '\.\./\.\./\|from '\.\./store/\|from './Chevron'\|from './useStoreParams'\|from './formatPrice'" features shared
+description: Fix relative import paths after the move
+```
+
+### [2026-12-11T12:48:33.966Z] tool
+
+**tool_result**
+
+```
+features/categories/CategoriesMenu.test.tsx:4:import doc from '../../../../../docs/eneba-categories.md?raw';
+features/categories/CategoriesMenu.test.tsx:5:import { toSearchParams } from '../../api/catalog';
+features/categories/CategoriesMenu.test.tsx:6:import { mockApi } from '../../test/mockApi';
+features/categories/CategoriesMenu.test.tsx:7:import { renderRoute } from '../../test/render';
+features/categories/CategoriesMenu.tsx:3:import { Chevron } from '../../shared';
+features/store/components/CountrySelect.tsx:1:import type { FilterValue } from '../../../api/catalog';
+features/store/components/CountrySelect.tsx:2:import { Chevron } from '../../../shared';
+features/store/components/FilterBlock.tsx:2:import { Chevron } from '../../../shared';
+features/store/components/FilterGroup.tsx:2:import type { FilterValue } from '../../../api/catalog';
+features/store/components/FilterGroup.tsx:3:import { Chevron } from '../../../shared';
+features/store/components/FilterSidebar.test.tsx:4:import { mockApi } from '../../../test/mockApi';
+features/store/components/FilterSidebar.test.tsx:5:import { renderRoute } from '../../../test/render';
+features/store/components/FilterSidebar.tsx:2:import { useGetFiltersQuery } from '../../../api/api';
+features/store/components/Pagination.test.tsx:4:import { mockApi, page, product } from '../../../test/mockApi';
+features/store/components/Pagination.test.tsx:5:import { renderRoute } from '../../../test/render';
+features/store/components/ProductCard.test.tsx:3:import { product } from '../../../test/mockApi';
+features/store/components/ProductCard.tsx:1:import type { ProductSummary } from '../../../api/catalog';
+features/store/components/ProductGrid.test.tsx:4:import { mockApi, page, product } from '../../../test/mockApi';
+features/store/components/ProductGrid.test.tsx:5:import { renderRoute } from '../../../test/render';
+features/store/components/ProductGrid.tsx:1:import type { ProductList } from '../../../api/catalog';
+features/store/components/SortSelect.tsx:1:import type { Sort } from '../../../api/catalog';
+features/store/hooks/useStoreParams.test.tsx:5:import { useStoreParams } from './useStoreParams';
+features/store/hooks/useStoreParams.ts:2:import { LIST_KEYS, SORTS, toSearchParams, type ListKey, type StoreParams } from '../../../api/catalog';
+[This command modified 2 files you've previously read: features\categories\CategoriesMenu.test.tsx, features\categories\CategoriesMenu.tsx. Call Read before editing.]
+```
+
+### [2026-12-11T12:48:35.854Z] assistant
+
+All paths resolved correctly on the first pass. Now I'll check `FilterSidebar.tsx`'s `useStoreParams` import line specifically (it wasn't shown in that grep, meaning it already changed correctly or needs verification), then create the `Chevron.tsx` self-check, the two feature `index.ts` barrels, the `shared/index.ts`, and update the external consumers.
+
+### [2026-12-11T12:48:36.396Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\components\FilterSidebar.tsx
+```
+
+### [2026-12-11T12:48:36.434Z] tool
+
+**tool_result**
+
+```
+1	import { useState } from 'react';
+2	import { useGetFiltersQuery } from '../../../api/api';
+3	import CountrySelect from './CountrySelect';
+4	import FilterBlock from './FilterBlock';
+5	import FilterGroup from './FilterGroup';
+6	import PriceInput from './PriceInput';
+7	import { useStoreParams } from '../hooks/useStoreParams';
+8	
+9	const GROUPS = [
+10		['product_type', 'product_types', 'Type'],
+11		['os', 'operating_systems', 'Operating system'],
+12		['platform', 'platforms', 'Platforms'],
+13		['genre', 'genres', 'Genres'],
+14		['region', 'regions', 'Regions'],
+15	] as const;
+16	
+17	export default function FilterSidebar() {
+18		const [open, setOpen] = useState(false);
+19		const { data, isError, refetch } = useGetFiltersQuery();
+20		const { params, update, clearFilters, activeFilters } = useStoreParams();
+21	
+22		return (
+23			<aside aria-label="Filters">
+24				<button
+25					type="button"
+26					aria-expanded={open}
+27					aria-controls="filter-panel"
+28					onClick={() => setOpen(!open)}
+29					className="cursor-pointer rounded-pill bg-surface-deep px-4 py-2 font-extrabold lg:hidden"
+30				>
+31					Filters{activeFilters > 0 && ` (${activeFilters})`}
+32				</button>
+33				<div id="filter-panel" className={`mt-3 lg:mt-0 lg:block ${open ? '' : 'hidden'}`}>
+34					<FilterBlock title="Price range (EUR)">
+35						<div className="flex items-center gap-2">
+36							<PriceInput label="From" cents={params.price_min} onCommit={(price_min) => update({ price_min })} />
+37							<span aria-hidden="true">-</span>
+38							<PriceInput label="To" cents={params.price_max} onCommit={(price_max) => update({ price_max })} />
+39						</div>
+40					</FilterBlock>
+41	
+42					{data && data.countries.length > 0 && (
+43						<CountrySelect
+44							options={data.countries}
+45							selected={params.country}
+46							onChange={(country) => update({ country })}
+47						/>
+48					)}
+49					{data &&
+50						GROUPS.map(
+51							([param, list, title]) =>
+52								data[list].length > 0 && (
+53									<FilterGroup
+54										key={param}
+55										title={title}
+56										options={data[list]}
+57										selected={params[param]}
+58										onChange={(selected) => update({ [param]: selected })}
+59									/>
+60								),
+61						)}
+62					{!data && !isError && <p className="bg-surface px-4 py-3 text-sm">Loading filters…</p>}
+63					{isError && (
+64						<div className="bg-surface px-4 py-3 text-sm">
+65							<p>Filters could not be loaded.</p>
+66							<button type="button" onClick={refetch} className="cursor-pointer font-extrabold text-accent">
+67								Reload filters
+68							</button>
+69						</div>
+70					)}
+71	
+72					{activeFilters > 0 && (
+73						<button
+74							type="button"
+75							onClick={clearFilters}
+76							className="mt-3 w-full cursor-pointer text-accent hover:underline"
+77						>
+78							Clear all
+79						</button>
+80					)}
+81				</div>
+82			</aside>
+83		);
+84	}
+85
+```
+
+### [2026-12-11T12:48:37.005Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\components\ProductCard.tsx
+```
+
+### [2026-12-11T12:48:37.028Z] tool
+
+**tool_result**
+
+```
+1	import type { ProductSummary } from '../../../api/catalog';
+2	import { formatPrice } from '../utils/formatPrice';
+3	
+4	function hue(name: string) {
+5		return [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 0);
+6	}
+7	
+8	function initials(name: string) {
+9		const firsts = name.split(/[\s:-]+/).map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? '');
+10		return firsts.join('').slice(0, 3).toUpperCase();
+11	}
+12	
+13	export default function ProductCard({ product }: { product: ProductSummary }) {
+14		const { name, platform, region, genre, cover_url, price_from_cents, currency, offers_count } = product;
+15	
+16		return (
+17			<article className="flex h-full flex-col border border-badge bg-card">
+18				<div className="relative aspect-3/4">
+19					{cover_url ? (
+20						<img src={cover_url} alt="" loading="lazy" className="size-full object-cover" />
+21					) : (
+22						<div
+23							aria-hidden="true"
+24							className="flex size-full items-center justify-center text-4xl font-extrabold"
+25							style={{ backgroundColor: `hsl(${hue(name)} 45% 30%)` }}
+26						>
+27							{initials(name)}
+28						</div>
+29					)}
+30					{platform && (
+31						<p className="absolute inset-x-0 bottom-0 bg-black/55 py-1 text-center text-xs font-extrabold">
+32							{platform}
+33						</p>
+34					)}
+35				</div>
+36				<div className="flex flex-1 flex-col items-start gap-1 p-3 text-xs font-extrabold">
+37					<h2 className="line-clamp-2" title={name}>
+38						{name}
+39					</h2>
+40					{region && <p className="text-region uppercase">{region}</p>}
+41					{genre && <p className="rounded-pill border border-fg-muted px-2 text-fg-secondary">{genre}</p>}
+42					<p className="mt-auto pt-1 text-fg-muted">From</p>
+43					<p className="text-2xl">{formatPrice(price_from_cents, currency)}</p>
+44					<p className="text-fg-secondary">
+45						{offers_count} {offers_count === 1 ? 'offer' : 'offers'}
+46					</p>
+47				</div>
+48			</article>
+49		);
+50	}
+51
+```
+
+### [2026-12-11T12:48:37.505Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\components\FilterGroup.tsx
+```
+
+### [2026-12-11T12:48:37.539Z] tool
+
+**tool_result**
+
+```
+1	import { useState } from 'react';
+2	import type { FilterValue } from '../../../api/catalog';
+3	import { Chevron } from '../../../shared';
+4	import FilterBlock from './FilterBlock';
+5	
+6	const COLLAPSED = 8;
+7	
+8	interface Props {
+9		title: string;
+10		options: FilterValue[];
+11		selected: string[];
+12		onChange: (selected: string[]) => void;
+13	}
+14	
+15	export default function FilterGroup({ title, options, selected, onChange }: Props) {
+16		const [expanded, setExpanded] = useState(false);
+17		const shown = expanded
+18			? options
+19			: options.filter((option, index) => index < COLLAPSED || selected.includes(option.value));
+20		const more = options.length - shown.length;
+21	
+22		return (
+23			<FilterBlock title={title} selected={selected.length}>
+24				<ul>
+25					{shown.map(({ value, count }) => (
+26						<li key={value} className="mb-2">
+27							<label className="flex cursor-pointer items-center gap-3 py-0.5 text-sm font-semibold">
+28								<span className="relative size-4 shrink-0">
+29									<input
+30										type="checkbox"
+31										checked={selected.includes(value)}
+32										onChange={(event) =>
+33											onChange(
+34												event.target.checked ? [...selected, value] : selected.filter((item) => item !== value),
+35											)
+36										}
+37										className="peer size-4 cursor-pointer appearance-none rounded-sm border-2 border-fg/70 checked:border-accent checked:bg-accent"
+38									/>
+39									<span
+40										aria-hidden="true"
+41										className="pointer-events-none absolute top-[0.3125rem] left-[0.28125rem] h-[0.4375rem] w-[0.6875rem] -rotate-45 border-b-2 border-l-2 border-surface-deep opacity-0 peer-checked:opacity-100"
+42									/>
+43								</span>
+44								<span className="flex-1">{value}</span>
+45								<span className="text-fg/70">{count}</span>
+46							</label>
+47						</li>
+48					))}
+49				</ul>
+50				{options.length > COLLAPSED && (expanded || more > 0) && (
+51					<button
+52						type="button"
+53						aria-expanded={expanded}
+54						onClick={() => setExpanded(!expanded)}
+55						className="flex cursor-pointer items-center gap-1 pt-1 text-sm font-extrabold text-accent"
+56					>
+57						{expanded ? 'Show less' : `${more} more`}
+58						<span className="sr-only"> {title} options</span>
+59						<Chevron className={expanded ? '' : 'rotate-180'} />
+60					</button>
+61				)}
+62			</FilterBlock>
+63		);
+64	}
+65
+```
+
+### [2026-12-11T12:48:38.003Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\categories\CategoriesMenu.test.tsx
+```
+
+### [2026-12-11T12:48:38.043Z] tool
+
+**tool_result**
+
+```
+1	import { screen, waitFor, within } from '@testing-library/react';
+2	import userEvent from '@testing-library/user-event';
+3	import { beforeEach, expect, test } from 'vitest';
+4	import doc from '../../../../../docs/eneba-categories.md?raw';
+5	import { toSearchParams } from '../../api/catalog';
+6	import { mockApi } from '../../test/mockApi';
+7	import { renderRoute } from '../../test/render';
+8	import { parseStoreParams } from '../store';
+9	import { categories, type Category } from './menu';
+10	
+11	// jsdom has no modal dialogs.
+12	beforeEach(() => {
+13		HTMLDialogElement.prototype.showModal = function () {
+14			this.open = true;
+15		};
+16		HTMLDialogElement.prototype.close = function () {
+17			this.open = false;
+18			this.dispatchEvent(new Event('close'));
+19		};
+20	});
+21	
+22	const flatten = (items: Category[], depth = 0): (Category & { depth: number })[] =>
+23		items.flatMap((item) => [{ ...item, depth }, ...flatten(item.items ?? [], depth + 1)]);
+24	
+25	test('the menu has exactly the saved categories, in order', () => {
+26		const saved = [...doc.matchAll(/^( *)- (.+) \(`.*`\)\r?$/gm)].map((line) => `${line[1].length / 2} ${line[2]}`);
+27		expect(flatten(categories).map((item) => `${item.depth} ${item.name}`)).toEqual(saved);
+28	});
+29	
+30	test('the store page keeps every menu filter as written', () => {
+31		for (const { query } of flatten(categories)) {
+32			if (query === undefined) continue;
+33			const written = new URLSearchParams(query);
+34			const read = toSearchParams(parseStoreParams(written));
+35			expect([...read].sort()).toEqual([...written].sort());
+36		}
+37	});
+38	
+39	test('opens a submenu and applies its filter on the store page', async () => {
+40		mockApi();
+41		const { router } = renderRoute();
+42		const user = userEvent.setup();
+43	
+44		await user.click(screen.getByRole('button', { name: 'Categories' }));
+45		const menu = within(screen.getByRole('dialog', { name: 'Categories' }));
+46		expect(menu.getByRole('link', { name: 'All offers' })).toHaveAttribute('href', '/store');
+47	
+48		await user.click(menu.getByRole('button', { name: 'Games' }));
+49		expect(menu.getByRole('button', { name: 'Back' })).toHaveFocus();
+50		await user.click(menu.getByRole('button', { name: 'Platforms' }));
+51		await user.click(menu.getByRole('link', { name: 'Steam Games' }));
+52	
+53		expect(router.state.location.pathname).toBe('/store');
+54		expect(router.state.location.search).toBe('?product_type=Game&platform=Steam');
+55		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+56		await waitFor(() => expect(screen.getByRole('checkbox', { name: /Steam/ })).toBeChecked());
+57	});
+58	
+59	test('Back returns to the parent, and items without a filter are not links', async () => {
+60		mockApi();
+61		renderRoute();
+62		const user = userEvent.setup();
+63	
+64		await user.click(screen.getByRole('button', { name: 'Categories' }));
+65		await user.click(screen.getByRole('button', { name: 'eSIM' }));
+66		expect(screen.getByText('Airalo')).toHaveTextContent('Airalo (not available yet)');
+67		expect(screen.queryByRole('link', { name: /Airalo/ })).not.toBeInTheDocument();
+68	
+69		await user.click(screen.getByRole('button', { name: 'Back' }));
+70		expect(screen.getByRole('button', { name: 'eSIM' })).toHaveFocus();
+71	
+72		await user.click(screen.getByRole('button', { name: 'Close menu' }));
+73		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+74	});
+75
+```
+
+### [2026-12-11T12:48:39.401Z] assistant
+
+All import fixes landed correctly. Now I'll create the barrel `index.ts` files and the `shared/index.ts`, then update the external consumers (`Header.tsx`, `StorePage.tsx`, `api.test.ts`).
+
+### [2026-12-11T12:48:40.197Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\shared\index.ts
+content:
+export { default as Chevron } from './Chevron';
+
+```
+
+### [2026-12-11T12:48:40.954Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\categories\index.ts
+content:
+export { default as CategoriesMenu } from './CategoriesMenu';
+
+```
+
+### [2026-12-11T12:48:42.358Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\index.ts
+content:
+export { default as FilterSidebar } from './components/FilterSidebar';
+export { default as Pagination } from './components/Pagination';
+export { default as ProductGrid } from './components/ProductGrid';
+export { default as SortSelect } from './components/SortSelect';
+export { parseStoreParams, useStoreParams } from './hooks/useStoreParams';
+
+```
+
+### [2026-12-11T12:48:42.905Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+```
+
+### [2026-12-11T12:48:43.308Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\pages\StorePage.tsx
+```
+
+### [2026-12-11T12:48:43.353Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\frontend\src\shared\index.ts (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:48:43.423Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\frontend\src\features\categories\index.ts (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:48:43.502Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\frontend\src\features\store\index.ts (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:48:43.550Z] tool
+
+**tool_result**
+
+```
+1	import { Link } from 'react-router';
+2	import logo from '../../assets/eneba-logo.svg';
+3	import CategoriesMenu from '../../features/categories/CategoriesMenu';
+4	
+5	export default function Header() {
+6		return (
+7			<header className="border-b border-line">
+8				<div className="mx-auto flex h-(--header-height) max-w-page items-center px-4">
+9					<Link to="/">
+10						<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
+11					</Link>
+12				</div>
+13				<nav aria-label="Main" className="bg-black/25">
+14					<div className="mx-auto flex h-10 max-w-page items-center gap-6 px-4">
+15						<CategoriesMenu />
+16					</div>
+17				</nav>
+18			</header>
+19		);
+20	}
+21
+```
+
+### [2026-12-11T12:48:43.553Z] tool
+
+**tool_result**
+
+```
+1	import { useEffect } from 'react';
+2	import { useGetProductsQuery } from '../api/api';
+3	import FilterSidebar from '../features/store/FilterSidebar';
+4	import Pagination from '../features/store/Pagination';
+5	import ProductGrid from '../features/store/ProductGrid';
+6	import SortSelect from '../features/store/SortSelect';
+7	import { useStoreParams } from '../features/store/useStoreParams';
+8	
+9	export default function StorePage() {
+10		const { params, update, clearFilters } = useStoreParams();
+11		const { data, currentData, isFetching, isError, refetch } = useGetProductsQuery(params);
+12		const pageCount = data ? Math.ceil(data.total / data.page_size) : 0;
+13	
+14		// currentData, not data: data may still hold the previous request's result.
+15		const lastPage =
+16			currentData && currentData.items.length === 0 && currentData.total > 0
+17				? Math.ceil(currentData.total / currentData.page_size)
+18				: undefined;
+19	
+20		useEffect(() => {
+21			if (lastPage !== undefined && lastPage < params.page) update({ page: lastPage }, { replace: true, flushSync: false });
+22		});
+23	
+24		function changePage(page: number) {
+25			update({ page });
+26			window.scrollTo(0, 0);
+27		}
+28	
+29		return (
+30			<>
+31				<h1 className="mb-6 text-2xl font-bold lg:text-4xl">Store</h1>
+32				<div className="grid items-start gap-4 lg:grid-cols-[13.75rem_1fr]">
+33					<FilterSidebar />
+34					<div className="min-w-0">
+35						<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+36							<p aria-live="polite" className="text-sm font-semibold">
+37								{data && !isError && `${data.total} ${data.total === 1 ? 'product' : 'products'}`}
+38							</p>
+39							<SortSelect value={params.sort} onChange={(sort) => update({ sort })} />
+40						</div>
+41						<ProductGrid
+42							data={data}
+43							isFetching={isFetching}
+44							isError={isError}
+45							onRetry={refetch}
+46							onClear={clearFilters}
+47						/>
+48						{!isError && <Pagination page={params.page} pageCount={pageCount} onChange={changePage} />}
+49					</div>
+50				</div>
+51			</>
+52		);
+53	}
+54
+```
+
+### [2026-12-11T12:48:45.516Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+old_string: import CategoriesMenu from '../../features/categories/CategoriesMenu';
+new_string: import { CategoriesMenu } from '../../features/categories';
+```
+
+### [2026-12-11T12:48:47.420Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\pages\StorePage.tsx
+old_string:
+import FilterSidebar from '../features/store/FilterSidebar';
+import Pagination from '../features/store/Pagination';
+import ProductGrid from '../features/store/ProductGrid';
+import SortSelect from '../features/store/SortSelect';
+import { useStoreParams } from '../features/store/useStoreParams';
+new_string: import { FilterSidebar, Pagination, ProductGrid, SortSelect, useStoreParams } from '../features/store';
+```
+
+### [2026-12-11T12:48:48.412Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\api\api.test.ts
+old_string: import { parseStoreParams } from '../features/store/useStoreParams';
+new_string: import { parseStoreParams } from '../features/store';
+```
+
+### [2026-12-11T12:48:48.470Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:48:48.543Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\frontend\src\pages\StorePage.tsx has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:48:48.636Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\frontend\src\api\api.test.ts has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:48:49.655Z] assistant
+
+Now let's verify nothing else references the old flat paths, then run lint, typecheck, tests, and build.
+
+### [2026-12-11T12:48:51.707Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+grep -rn "features/store/[A-Z]\|features/categories/CategoriesMenu'\|store/Chevron" . --include="*.ts" --include="*.tsx" | grep -v "features/store/components\|features/store/hooks\|features/store/utils\|features/store/index"
+echo ---done---
+cd /c/Users/user/Desktop/eneba/app/frontend && npm run lint 2>&1 | tail -40
+description: Check for leftover old import paths, then run lint
+timeout: 120000
+```
+
+### [2026-12-11T12:48:55.049Z] tool
+
+**tool_result**
+
+```
+---done---
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+```
+
+### [2026-12-11T12:48:56.215Z] assistant
+
+Lint passes with no leftover references. Now typecheck, tests, and build.
+
+### [2026-12-11T12:48:57.123Z] assistant
+
+**tool_use: Bash**
+
+```
+command: npm run typecheck 2>&1 | tail -40
+description: Run TypeScript typecheck
+timeout: 120000
+```
+
+### [2026-12-11T12:49:00.696Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+src/features/categories/CategoriesMenu.tsx(3,10): error TS2305: Module '"../../shared"' has no exported member 'Chevron'.
+src/features/store/components/CountrySelect.tsx(2,10): error TS2305: Module '"../../../shared"' has no exported member 'Chevron'.
+src/features/store/components/FilterBlock.tsx(2,10): error TS2305: Module '"../../../shared"' has no exported member 'Chevron'.
+src/features/store/components/FilterGroup.tsx(3,10): error TS2305: Module '"../../../shared"' has no exported member 'Chevron'.
+```
+
+### [2026-12-11T12:49:03.130Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\shared\index.ts
+```
+
+### [2026-12-11T12:49:03.157Z] tool
+
+**tool_result**
+
+```
+1	export { default as Chevron } from './Chevron';
+2
+```
+
+### [2026-12-11T12:49:03.582Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\shared\Chevron.tsx
+```
+
+### [2026-12-11T12:49:03.613Z] tool
+
+**tool_result**
+
+```
+1	export default function Chevron({ className = '' }: { className?: string }) {
+2		return (
+3			<svg aria-hidden="true" viewBox="0 0 13 10" className={`h-2 w-[0.8125rem] shrink-0 ${className}`}>
+4				<path d="M2 7 6.5 2.5 11 7" fill="none" stroke="currentColor" strokeWidth="2" />
+5			</svg>
+6		);
+7	}
+8
+```
+
+### [2026-12-11T12:49:08.612Z] assistant
+
+**tool_use: Bash**
+
+```
+command: find . -maxdepth 1 -name "*.tsbuildinfo"; npx tsc --noEmit 2>&1 | tail -20
+description: Check for tsc build cache and rerun typecheck directly
+timeout: 120000
+```
+
+### [2026-12-11T12:49:19.259Z] tool
+
+**tool_result**
+
+```
+src/features/categories/CategoriesMenu.tsx(3,10): error TS2305: Module '"../../shared"' has no exported member 'Chevron'.
+src/features/store/components/CountrySelect.tsx(2,10): error TS2305: Module '"../../../shared"' has no exported member 'Chevron'.
+src/features/store/components/FilterBlock.tsx(2,10): error TS2305: Module '"../../../shared"' has no exported member 'Chevron'.
+src/features/store/components/FilterGroup.tsx(3,10): error TS2305: Module '"../../../shared"' has no exported member 'Chevron'.
+```
+
+### [2026-12-11T12:49:27.499Z] assistant
+
+Found it — there's already a top-level `src/shared.ts` file, and the relative import `'../../shared'` resolves to that file instead of my new `src/shared/` folder. Let's check it.
+
+### [2026-12-11T12:49:28.171Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\shared.ts
+```
+
+### [2026-12-11T12:49:28.205Z] tool
+
+**tool_result**
+
+```
+1	import constants from '@shared/constants.json';
+2	
+3	export type SharedConstants = typeof constants;
+4	
+5	export const { events, authCookieName } = constants;
+6
+```
+
+### [2026-12-11T12:49:29.208Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: from '\.\./shared'|from '\./shared'|from '\.\./\.\./shared'
+path: C:\Users\user\Desktop\eneba\app\frontend\src
+output_mode: content
+-n: true
+```
+
+### [2026-12-11T12:49:29.281Z] tool
+
+**tool_result**
+
+```
+src\features\categories\CategoriesMenu.tsx:3:import { Chevron } from '../../shared';
+```
+
+### [2026-12-11T12:49:41.421Z] assistant
+
+`src/shared.ts` is a pre-existing module (shared constants from `@shared/constants.json`) unrelated to my work — moving it is outside what I was asked, but leaving it also blocks the folder the instructions require. Let me check who uses it before deciding.
+
+### [2026-12-11T12:49:42.576Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: from '.*[^.]shared'|SharedConstants|authCookieName|from '\./shared'
+path: C:\Users\user\Desktop\eneba\app\frontend\src
+output_mode: content
+-n: true
+```
+
+### [2026-12-11T12:49:42.672Z] tool
+
+**tool_result**
+
+```
+src\features\categories\CategoriesMenu.tsx:3:import { Chevron } from '../../shared';
+src\features\store\components\CountrySelect.tsx:2:import { Chevron } from '../../../shared';
+src\features\store\components\FilterBlock.tsx:2:import { Chevron } from '../../../shared';
+src\features\store\components\FilterGroup.tsx:3:import { Chevron } from '../../../shared';
+src\shared.ts:3:export type SharedConstants = typeof constants;
+src\shared.ts:5:export const { events, authCookieName } = constants;
+```
+
+### [2026-12-11T12:49:47.980Z] assistant
+
+`src/shared.ts` isn't imported anywhere yet, so folding it into the new `shared/` folder is safe and has no other callers to update.
+
+### [2026-12-11T12:49:48.883Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend/src && mv shared.ts shared/constants.ts && rm -f shared.ts
+description: Move the existing shared.ts into the shared/ folder
+```
+
+### [2026-12-11T12:49:49.719Z] tool
+
+**tool_result**
+
+```
+(Bash completed with no output)
+```
+
+### [2026-12-11T12:49:51.901Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\app\frontend\src\shared\index.ts
+old_string: export { default as Chevron } from './Chevron';
+new_string:
+export { default as Chevron } from './Chevron';
+export { authCookieName, events, type SharedConstants } from './constants';
+```
+
+### [2026-12-11T12:49:52.935Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && npx tsc --noEmit 2>&1 | tail -30
+description: Rerun typecheck after resolving the shared.ts collision
+timeout: 120000
+```
+
+### [2026-12-11T12:49:53.174Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\app\frontend\src\shared\index.ts has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:49:57.071Z] tool
+
+**tool_result**
+
+```
+(Bash completed with no output)
+```
+
+### [2026-12-11T12:49:58.087Z] assistant
+
+Typecheck is clean now. Let's run lint, tests, and build to confirm everything else still holds.
+
+### [2026-12-11T12:49:59.594Z] assistant
+
+**tool_use: Bash**
+
+```
+command: npm run lint 2>&1 | tail -20 && echo "---typecheck---" && npm run typecheck 2>&1 | tail -20 && echo "---test---" && npm test 2>&1 | tail -20 && echo "---build---" && npm run build 2>&1 | tail -10
+description: Run lint, typecheck, tests, and build
+timeout: 300000
+```
+
+### [2026-12-11T12:50:14.601Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+---typecheck---
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+---test---
+
+> eia-app-frontend@0.0.0 test
+> vitest run
+
+
+ RUN  v5.1.2 C:/Users/user/Desktop/eneba/app/frontend
+
+
+ Test Files  10 passed (10)
+      Tests  50 passed (50)
+   Start at  14:50:07
+   Duration  6.15s (environment 63%, tests 17%, setup 9%, import 7%, transform 4%)
+
+---build---
+dist/assets/metropolis-latin-600-normal-D_dLm6Ff.woff2   26.56 kB
+dist/assets/metropolis-latin-400-normal-CQL1l97W.woff    26.87 kB
+dist/assets/metropolis-latin-800-normal-DMucbtmj.woff    29.78 kB
+dist/assets/metropolis-latin-600-normal-CCsJ_uBM.woff    29.82 kB
+dist/assets/metropolis-latin-700-normal-DkmpsX1S.woff    29.91 kB
+dist/assets/not-found-background-CiBnuzxL.png            35.85 kB
+dist/assets/index-33ZqC_uc.css                           21.54 kB │ gzip:   5.49 kB
+dist/assets/index-DpiLaX7w.js                           423.23 kB │ gzip: 135.03 kB
+
+[32m✓ built in 272ms[39m
+```
+
+### [2026-12-11T12:50:16.068Z] assistant
+
+Everything passes. Let me check the final tree and do one last sanity pass to confirm each feature's internal files don't import through their own barrel (which would risk circularity) and that no stray empty folders remain.
+
+### [2026-12-11T12:50:17.029Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend/src && find features shared -type f | sort && echo "---empty dirs---" && find features shared -type d -empty
+description: Show final tree and check for empty leftover directories
+```
+
+### [2026-12-11T12:50:17.700Z] tool
+
+**tool_result**
+
+```
+features/categories/CategoriesMenu.test.tsx
+features/categories/CategoriesMenu.tsx
+features/categories/index.ts
+features/categories/menu.ts
+features/store/components/CountrySelect.tsx
+features/store/components/FilterBlock.tsx
+features/store/components/FilterGroup.tsx
+features/store/components/FilterSidebar.test.tsx
+features/store/components/FilterSidebar.tsx
+features/store/components/Pagination.test.tsx
+features/store/components/Pagination.tsx
+features/store/components/PriceInput.tsx
+features/store/components/ProductCard.test.tsx
+features/store/components/ProductCard.tsx
+features/store/components/ProductGrid.test.tsx
+features/store/components/ProductGrid.tsx
+features/store/components/SortSelect.tsx
+features/store/hooks/useStoreParams.test.tsx
+features/store/hooks/useStoreParams.ts
+features/store/index.ts
+features/store/utils/formatPrice.ts
+shared/Chevron.tsx
+shared/constants.ts
+shared/index.ts
+---empty dirs---
+```
+
+### [2026-12-11T12:50:18.586Z] assistant
+
+Clean tree, no leftover empty directories. Now let me update the status file and log this task.
+
+### [2026-12-11T12:50:19.036Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\Desktop\eneba\status\frontend.md
+```
+
+### [2026-12-11T12:50:19.074Z] tool
+
+**tool_result**
+
+```
+1	# Frontend status
+2	
+3	Written by the frontend-developer. Add one row per task from `dev.docs/task-frontend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| F0.1 | done | Vite + React + strict TS app `eia-app-frontend`, Tailwind v4, ESLint, Vitest with RTL and jsdom, `.editorconfig`, dev proxy, `@shared` alias. | 2026-12-10 | lint, typecheck, 8 tests, build pass; `npm run dev` serves 200. Pinned react-router 7 (8 needs Node 22.22), jsdom 29 (31 needs 22.22) and TypeScript 6 (typescript-eslint does not support 7). Local Node is 22.18. |
+10	| F0.2 | done | `app/shared/styles/tokens.css` (Tailwind `@theme`) and `docs/design-notes.md`, from eneba.com home, store and product pages at 1440 and 390 px. | 2026-12-10 | No bot check. For DECISIONS.md: the Tailwind spacing step is 5 px, not 4 px, to match Eneba; Metropolis is named in the font stack but not downloaded. `fg-muted` on `surface` is only 3.7:1. |
+11	| F0.3 | done | Router, `Layout`, `Header`, `Footer`, home placeholder, 404, skip link, focus styles. | 2026-12-10 | Component tests pass. Checked in the browser at 1440 and 390 px. |
+12	| F0.4 | done | Store, RTK Query `getHealth`, `HealthStatus`, `src/shared.ts`. Code and tests are complete (ok, 503, network error, loading). | 2026-12-10 | Verified against the running backend: footer shows "API: ok". Question for team-lead: `.env.example` (B0.6) is not in the backend commit or on disk. Docker image not built; a root `.dockerignore` is still advisable. Tests shim `Request` because Node rejects relative URLs. |
+13	| Owner request | done | Replaced the placeholder name `eia-app-7c4d` with the Eneba name, logo, favicon and touch icon; footer says it is a demo and not the real Eneba. | 2026-12-10 | Overrides "no Eneba logos or images" (plan section 1, D22, F0 rules): team-lead to update those and the `openapi.yaml` title. |
+14	| Owner request | done | Added the Metropolis font (`@fontsource/metropolis`, weights 400, 600, 700, 800), bundled with the app. | 2026-12-10 | New dependency, public domain. Replaces the "do not download fonts" part of F0.2. |
+15	| Owner request | done | 404 page now matches Eneba's: same text, button, ghost artwork and background. | 2026-12-10 | Copies Eneba text and images, which the plan and D22 forbid: team-lead to update. |
+16	| F1.1 | done | `/store` route, header "Store" link (new category strip), home link, `useStoreParams`. | 2026-12-11 | lint, typecheck, 40 tests, build pass. A reversed price range in the URL is read the other way round. `App.tsx` passes `flushSync` to the router, or a clicked checkbox shows its old state for a moment. |
+17	| F1.2 | done | `getProducts`, `getFilters` and hand-written types in `src/api/catalog.ts`; URL and request share one serializer. | 2026-12-11 | Request URLs tested with a mocked `fetch`. |
+18	| F1.3 | done | `FilterSidebar` with price inputs, six groups (long ones show 8 then "Show all"), "Clear all", mobile "Filters" panel. | 2026-12-11 | Owner request 2026-12-11: restyled like Eneba (collapse arrows, count badges, custom checkboxes, "N more"), and country is a single-choice dropdown without counts (replaces its checkbox list in F1.3). Browsers without `appearance: base-select` show the native list. Checked at 390, 1024 and 1440 px: no horizontal scroll. Group order follows Eneba (country, type, OS, platform, genre, region). |
+19	| F1.4 | done | `ProductCard` (placeholder cover from the name) and `ProductGrid` with loading, error and empty states. | 2026-12-11 | Cards are not clickable (D43). |
+20	| F1.5 | done | `SortSelect`, `Pagination` (window of 5), product count, past-the-end redirect. | 2026-12-11 | Verified against the running backend (174 products): filtering, Back, sort, price, `page=99` goes to page 8. |
+21	| Owner request | done | "Categories" menu in the header (`features/categories/`): drawer with "All offers" and the categories and subcategories from `docs/eneba-categories.md`. Items with a matching existing filter link to `/store` with that filter; the rest are greyed out as "not available yet". No new filters were added. | 2026-12-11 | lint, typecheck, 50 tests, build pass. Checked in the browser at 1440 and 390 px: Enter, Escape, Back and backdrop click work, focus returns to the button, no horizontal scroll. Greyed text is `fg-muted` on `page`, 4.79:1. 84 items link to a filter, 131 do not, and 10 linked items return no products. Shortcuts for `DECISIONS.md`: the menu tree is hardcoded in `menu.ts` (navigation, not a homepage block); "Trending now" opens Games by popularity and "Cheap Steam games" opens Steam sorted by price; the test reads `docs/eneba-categories.md` by a path outside `app/frontend`. Not checked in Firefox or Safari. |
+22	
+23	Notes column: test results (lint, typecheck, tests, build), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+24
+```
+
+### [2026-12-11T12:50:23.871Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: C:\Users\user\Desktop\eneba\status\frontend.md
+old_string:
+Not checked in Firefox or Safari. |
+
+Notes column:
+new_string:
+Not checked in Firefox or Safari. |
+| Owner request | done | Reorganized `src/features/`: `categories/` stays flat with an `index.ts`; `store/` is split into `components/`, `hooks/`, `utils/` plus an `index.ts`. Outside code now imports each feature only through its `index.ts`. The cross-feature import of `Chevron` moved to a new `src/shared/`, which also now holds the pre-existing `src/shared.ts` (renamed `shared/constants.ts`) so the two don't collide under one name. | 2026-12-11 | lint, typecheck, 50 tests, build pass. No behaviour change; same browser checks as above still hold since the tree and routes are untouched. `src/shared.ts` had no importers yet, so folding it into `shared/` touched no other file. |
+
+Notes column:
+```
+
+### [2026-12-11T12:50:33.623Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba && cat >> ai-logs/frontend-developer.md <<'EOF'
+
+---
+
+## Task: Tidy up src/features -> frontend-developer
+
+Timestamp: 2026-12-11 (session time not recorded)
+
+### Task prompt (verbatim)
+
+I'd like to tidy up the src/features folder in our React app. It's gotten messy and it's hard to find things.
+
+Give each feature its own folder. Big ones ( for example store feature ) can be split into api, components, hooks, store and utils (only what's needed), and small ones can stay flat. Each feature should have an index.ts, and outside code should only import through it. Features shouldn't import from each other, so shared stuff goes in shared/. Tests and styles stay next to their components.
+
+### Response and actions (condensed)
+
+Note: this entry is a condensed record of the actions. The full transcript is in `ai-logs/raw/`.
+
+- Read the current `src/features/categories` and `src/features/store` trees and every import into and out of them (`Header.tsx`, `StorePage.tsx`, `api.test.ts`, the cross-feature `Chevron` import from categories into store).
+- Kept `categories/` flat (small feature) and added its `index.ts` exporting `CategoriesMenu`.
+- Split `store/` (big feature) into `components/` (UI), `hooks/` (`useStoreParams`), `utils/` (`formatPrice`), with no `api/` or `store/` subfolder since the feature owns no RTK Query endpoints or Redux slice of its own (those stay in `src/api/`, which was out of scope); added `store/index.ts` exporting `FilterSidebar`, `Pagination`, `ProductGrid`, `SortSelect`, `useStoreParams`, `parseStoreParams`.
+- Moved the only cross-feature dependency, the `Chevron` icon, into a new `src/shared/` and pointed all four of its callers at it, so categories no longer reaches into store.
+- Found a naming collision: `src/shared/` (a folder) and the pre-existing `src/shared.ts` (a file, unused app constants re-export) both resolve to the same relative specifier `'../../shared'`, and the file wins module resolution. Folded `src/shared.ts` into `shared/constants.ts` and re-exported it from `shared/index.ts`, since it had no importers yet and leaving the collision in place would have broken the new barrel silently.
+- Updated the three external consumers (`Header.tsx`, `StorePage.tsx`, `api/api.test.ts`) to import each feature only through its `index.ts`.
+- Internal feature files keep importing each other by relative path (not through the feature's own barrel), to avoid circular imports.
+- Ran lint (pass), typecheck (pass, after fixing the Chevron/shared.ts collision), 50 tests (pass), and build (pass). No behaviour or route changes; this is a pure file-layout change.
+- Updated `status/frontend.md` with an "Owner request" row.
+EOF
+echo ok
+description: Log the restructuring task
+```
+
+### [2026-12-11T12:50:33.915Z] tool
+
+**tool_result**
+
+```
+The file C:\Users\user\Desktop\eneba\status\frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-11T12:50:34.449Z] tool
+
+**tool_result**
+
+```
+ok
+```
+
+### [2026-12-11T12:50:45.432Z] assistant
+
+`src/features` is reorganized as asked. No behavior, routes, or styling changed — this was a pure file-layout move.
+
+**New layout**
+```
+src/
+  shared/              <- cross-feature code, so features never import each other
+    index.ts
+    Chevron.tsx
+    constants.ts       <- the pre-existing src/shared.ts, moved here (see below)
+  features/
+    categories/        <- small feature: stays flat
+      index.ts
+      CategoriesMenu.tsx
+      CategoriesMenu.test.tsx
+      menu.ts
+    store/              <- big feature: split by concern
+      index.ts
+      components/        (FilterSidebar, FilterGroup, FilterBlock, CountrySelect, PriceInput,
+                           ProductCard, ProductGrid, Pagination, SortSelect + their tests)
+      hooks/              (useStoreParams + its test)
+      utils/              (formatPrice)
+```
+
+**What each `index.ts` does**
+- `features/categories/index.ts` exports `CategoriesMenu`.
+- `features/store/index.ts` exports `FilterSidebar`, `Pagination`, `ProductGrid`, `SortSelect`, `useStoreParams`, `parseStoreParams` — everything other code actually needs. Internal-only pieces (`FilterGroup`, `FilterBlock`, `CountrySelect`, `PriceInput`, `formatPrice`) are not re-exported, since nothing outside the feature uses them.
+- `Header.tsx`, `StorePage.tsx` and `api/api.test.ts` now import each feature only through its `index.ts`, never a file path inside it.
+- I didn't give `store` an `api/` or `store/` (Redux) subfolder: it owns no RTK Query endpoints or slice of its own — those live in `src/api/`, which wasn't part of this request, so I left it alone rather than reshuffle the API layer.
+
+**The one cross-feature import, and a collision it uncovered**
+`CategoriesMenu` was reaching into `store/Chevron.tsx` directly — the exact thing you said to stop. I moved `Chevron` to the new `src/shared/`, which is what both features now import.
+
+That exposed a naming clash: there was already a file `src/shared.ts` (unused, re-exporting the cross-app `@shared/constants.json`). A relative import of `'../../shared'` resolves to a same-named **file** before it looks inside a same-named **folder**, so my new `shared/` barrel was silently shadowed. Since `src/shared.ts` had no importers yet, I folded it in as `shared/constants.ts` and re-exported it from `shared/index.ts`, so there's exactly one `shared/` now. I did touch a file outside what you named for this task, but leaving the collision would have made the new `shared/` folder broken for TypeScript, so I'm flagging it here rather than asking first.
+
+**Verification:** lint, typecheck, all 50 tests, and the build pass.
+
+I updated `status/frontend.md` and `ai-logs/frontend-developer.md`. No further action needed unless you want the `src/api/` layer split by feature too, which I left out of scope here.
+

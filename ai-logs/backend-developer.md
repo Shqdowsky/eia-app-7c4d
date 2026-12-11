@@ -605,3 +605,88 @@ I still haven't done your earlier request to append that conversation to `ai-log
 
 **Not done or checked:** I marked B0.6 `done` because the files are written. If you want it to say `in progress` until the Docker build is tested, I'll change the row.
 
+
+## Task: B1.1-B1.6 -> backend-developer (written by the agent, 2026-12-10T20:43Z)
+
+This session is a main session, so the `Stop` hook also writes it verbatim, with every tool input and result, to `ai-logs/raw/00-orchestrator.full.md`.
+
+### Prompt (verbatim)
+
+We finished work on phase 0 and moved to phase 1. Read your tasks in dev.docs and start develop them
+
+### Actions
+
+1. Loaded skills `superpowers:using-superpowers` and, before reporting, `superpowers:verification-before-completion`.
+2. Read `PROJECT_PLAN.md`, `dev.docs/task-backend.md`, `dev.docs/api.md`, `api/openapi.yaml`, `status/backend.md`, the existing backend code, `ai-logs/README.md`, `.claude/settings.json` and `scripts/log-hook.ps1`.
+3. Added six `in progress` rows to `status/backend.md`.
+4. Checked, without printing them, that `TEST_DATABASE_URL` is set, differs from `DATABASE_URL` and is a direct connection.
+5. Created `0002_catalog.sql`, `internal/catalog` (`model.go`, `query.go`, `repository.go`, `service.go`, `handler.go`, `seed.go`, `seed_data.go` and four test files) and `cmd/seed/main.go`.
+6. A Python script meant to edit existing files did not run (Python is not installed). The same run showed two test failures: `slugify` did not handle `ö`, and two test packages created `pg_trgm` at the same time.
+7. Fixed both, then edited `database_test.go`, `server.go`, `server_test.go`, `cmd/server/main.go`, `health.go` and `health_test.go`. Ran `gofmt -w` on `server_test.go`.
+8. Ran the tests (`-p 1`, then normal), then the seed command and the server against the `catalog_test` schema of the test database, and removed the temporary binaries and server log.
+9. Final run: `gofmt -l .` clean, `go vet ./...`, `go build ./...` and `go test -count=1 ./...` pass.
+10. Set the six status rows to `done`.
+
+### Response (verbatim)
+
+Phase 1 backend (B1.1 to B1.6) is built. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, including the database tests against your test database.
+
+**What was built, and why this way**
+- **Tables:** migration `0002_catalog.sql` adds `products`, `sellers` and `offers`.
+- **Catalog package:** `GET /api/products` and `GET /api/filters`, split into handler, service and repository. User input only reaches SQL as arguments, and sorting uses a fixed list.
+- **Seed command:** `cmd/seed` creates 144 products, 9 sellers and 569 offers, the same data every run.
+- **Wiring:** both routes are registered, and the `/healthz` database timeout is now 5 s for slow Neon wake-ups.
+
+I started the real server against seeded data in the test database, and both endpoints behaved as `dev.docs/api.md` describes.
+
+**What you need to do:** your dev database is not seeded yet. From `app/backend`, run `go run ./cmd/seed`. It also applies the new migration. For the live site, run it once with `DATABASE_URL` pointing at the production database.
+
+**For the team-lead**
+- `dev.docs/api.md` can mark both endpoints `built`.
+- The shortcuts for `DECISIONS.md` are in the Notes column of `status/backend.md`.
+- One behaviour the frontend should know: an empty `sort`, `page`, `page_size`, `price_min` or `price_max` is treated as not given, not as an error.
+
+**Not checked:** the migration's down section, and the Docker or Heroku deploy. On a brand-new test database the tests can fail once because two packages create `pg_trgm` at the same moment; `go test -p 1` avoids that.
+
+## Task: B1.7 (owner request) -> backend-developer (written by the agent, 2026-12-10T21:52Z)
+
+The `Stop` hook also writes this session verbatim, with every tool input and result, to `ai-logs/raw/00-orchestrator.full.md`.
+
+### Prompt (verbatim)
+
+for filters also add country, product type and operating system
+
+### Questions asked and answers (verbatim)
+
+- "What should the new country filter do? Products already have a region (Global, Europe, United States)." -> "Works in my country (Recommended)"
+- "Which product types should exist? The seed currently has only full games, so I would add generated entries for the other types." -> "Product type Game DLC  Software  Game points  eGift Cards  Gaming eCards  Subscription Direct Top-up"
+- "Which operating system values should the filter have? Console products (Xbox, PlayStation, Nintendo) have no Windows/Mac/Linux." -> "Windows, Mac, Linux"
+- "api/openapi.yaml and dev.docs/api.md must describe the new filters, but they belong to the team-lead. Should I update them?" -> "Yes, update both (Recommended)"
+
+### Actions
+
+1. Added row B1.7 to `status/backend.md`.
+2. Created `0003_filters.sql`, `internal/catalog/countries.go` and `countries_test.go`; edited `model.go`, `query.go`, `handler.go`, `service.go`, `repository.go`, `seed.go`, `seed_data.go` and the query, handler, seed and repository tests.
+3. Edited `dev.docs/api.md` and `api/openapi.yaml`.
+4. Ran the seed command and the server against the `catalog_test` schema of the test database, queried the new filters, and removed the temporary binaries and server log.
+5. Final run: `gofmt -l .` clean, `go vet ./...`, `go build ./...` and `go test -count=1 ./...` pass.
+
+### Response (verbatim)
+
+The country, product type and operating system filters work in both endpoints. `gofmt`, `go vet`, `go build ./...` and `go test -count=1 ./...` all pass, and I tried the new filters on a real server against the test database.
+
+**How they work**
+- **`country`:** shows products that activate there, worked out from the region, so no new column. Global works everywhere, Europe in European countries, United States in the US.
+- **`product_type`:** your 8 values. I added 30 non-game products to the seed so each type has some (174 products in total).
+- **`os`:** Windows, Mac, Linux. A product matches if it runs on any chosen one; console games and cards have none.
+- **Database:** a new migration `0003_filters.sql`, so a database already on `0002` upgrades cleanly.
+- **Contract:** `dev.docs/api.md` and `api/openapi.yaml` are updated.
+
+**What you need to do:** from `app/backend`, run `go run ./cmd/seed`. If you already seeded, use `go run ./cmd/seed -reset`, otherwise old rows have no operating systems and there are no non-game products.
+
+**Check these choices**
+- The country list is 39 countries that I picked; United Kingdom, Norway, Switzerland and Iceland count as Europe.
+- Non-game products have an empty `genre`, and software, eGift cards and top-ups also have an empty `platform`. The frontend should not draw empty badges.
+- Which games run on Mac or Linux is generated, not real.
+
+**Not done:** the Store sidebar does not show these filters yet. The team-lead needs to add frontend and tester tasks for them.

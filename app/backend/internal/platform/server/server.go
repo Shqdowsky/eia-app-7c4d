@@ -17,14 +17,21 @@ import (
 
 const shutdownTimeout = 10 * time.Second
 
-// NewRouter wires the routes. Domain packages will register their routes here in later phases.
+type Catalog interface {
+	ListProducts(w http.ResponseWriter, r *http.Request)
+	Filters(w http.ResponseWriter, r *http.Request)
+}
+
+// NewRouter wires the routes.
 // Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
-func NewRouter(logger *slog.Logger, db health.Pinger, frontend http.Handler) http.Handler {
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, frontend http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(httpx.Recover(logger))
 	r.Use(httpx.RequestLogger(logger))
 
 	r.Get("/healthz", health.Handler(db))
+	r.Get("/api/products", catalog.ListProducts)
+	r.Get("/api/filters", catalog.Filters)
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {

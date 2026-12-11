@@ -17,14 +17,24 @@ type fakePinger struct{ err error }
 
 func (f fakePinger) Ping(context.Context) error { return f.err }
 
+type fakeCatalog struct{}
+
+func (fakeCatalog) ListProducts(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("products"))
+}
+
+func (fakeCatalog) Filters(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("filters"))
+}
+
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 func TestRouter(t *testing.T) {
 	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("frontend"))
 	})
-	healthy := NewRouter(discard, fakePinger{}, frontend)
-	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, frontend)
+	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, frontend)
 
 	tests := []struct {
 		name       string
@@ -36,6 +46,9 @@ func TestRouter(t *testing.T) {
 	}{
 		{"healthy", healthy, http.MethodGet, "/healthz", 200, `{"status":"ok","db":"ok"}`},
 		{"database down", broken, http.MethodGet, "/healthz", 503, `{"status":"error","db":"error"}`},
+		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
+		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
+		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
 		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
 		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
 		{"wrong method", healthy, http.MethodPost, "/healthz", 405, `"code":"method_not_allowed"`},
@@ -61,7 +74,7 @@ func TestRouterPanicReturnsJSON500(t *testing.T) {
 	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("boom")
 	})
-	router := NewRouter(discard, fakePinger{}, frontend)
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, frontend)
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))

@@ -1,0 +1,102 @@
+package catalog
+
+import (
+	"reflect"
+	"slices"
+	"testing"
+)
+
+func TestGenerate(t *testing.T) {
+	sellers, products := generate()
+
+	if len(sellers) < 8 || len(sellers) > 10 {
+		t.Errorf("sellers = %d, want 8 to 10", len(sellers))
+	}
+	for _, s := range sellers {
+		if s.rating < 3.8 || s.rating > 5 {
+			t.Errorf("rating of %s = %v", s.name, s.rating)
+		}
+	}
+	if len(products) < 160 || len(products) > 190 {
+		t.Errorf("products = %d, want about 175", len(products))
+	}
+
+	slugs := map[string]bool{}
+	seen := map[string]int{}
+	total, unavailable := 0, 0
+	for _, p := range products {
+		if slugs[p.slug] {
+			t.Errorf("duplicate slug %s", p.slug)
+		}
+		slugs[p.slug] = true
+		seen[p.platform]++
+		seen[p.region]++
+		seen[p.genre]++
+		seen[p.productType]++
+		for _, system := range p.operatingSystems {
+			seen[system]++
+		}
+		if p.productType == typeGame && (p.platform == "" || p.genre == "") {
+			t.Errorf("game %s has no platform or genre", p.name)
+		}
+
+		if len(p.offers) < 3 || len(p.offers) > 5 {
+			t.Errorf("%s has %d offers", p.name, len(p.offers))
+		}
+		offerSellers := map[int]bool{}
+		available := false
+		for _, o := range p.offers {
+			offerSellers[o.seller] = true
+			total++
+			if o.active && o.stock > 0 {
+				available = true
+			} else {
+				unavailable++
+			}
+		}
+		if len(offerSellers) != len(p.offers) {
+			t.Errorf("%s has two offers from one seller", p.name)
+		}
+		if !available {
+			t.Errorf("%s has no available offer", p.name)
+		}
+	}
+
+	values := slices.Concat(seedRegions,
+		[]string{steam, xbox, playStation, nintendo, eaApp, epicGames},
+		[]string{action, adventure, rpg, shooter, strategy, simulation, sports, racing, puzzle, indie},
+		[]string{typeGame, typeDLC, typeSoftware, typeGamePoints, typeEGiftCard, typeGamingECard, typeSubscription, typeTopUp},
+		[]string{windows, mac, linux})
+	delete(seen, "") // products that are not games may have no platform or genre
+	for _, value := range values {
+		if seen[value] < 3 {
+			t.Errorf("%q is used by %d products, want several", value, seen[value])
+		}
+	}
+	if len(seen) != len(values) {
+		t.Errorf("unexpected platform, region or genre value: %v", seen)
+	}
+
+	if percent := unavailable * 100 / total; percent < 3 || percent > 7 {
+		t.Errorf("unavailable offers = %d%%, want about 5%%", percent)
+	}
+
+	againSellers, againProducts := generate()
+	if !reflect.DeepEqual(sellers, againSellers) || !reflect.DeepEqual(products, againProducts) {
+		t.Error("generate is not deterministic")
+	}
+}
+
+func TestSlugify(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"The Witcher 3: Wild Hunt Steam", "the-witcher-3-wild-hunt-steam"},
+		{"Pokémon Scarlet Nintendo", "pokemon-scarlet-nintendo"},
+		{"God of War Ragnarök PlayStation", "god-of-war-ragnarok-playstation"},
+		{"Baldur's Gate 3 EA App", "baldurs-gate-3-ea-app"},
+	}
+	for _, tt := range tests {
+		if got := slugify(tt.in); got != tt.want {
+			t.Errorf("slugify(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
