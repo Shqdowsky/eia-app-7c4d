@@ -1749,3 +1749,19 @@ Response (verbatim):
 Every banner now opens the Store with no filters. Lint, typecheck, all 121 tests and the build pass.
 
 The backend still sends a filtered link_url for each banner, and the frontend now ignores it. The cleaner fix is for the backend to send /store; I did not edit app/backend because it is outside my area.
+
+---
+
+Timestamp: 2026-12-12 17:44
+
+Label: F4.7, F4.8 -> frontend-developer
+
+Prompt (verbatim):
+
+"An addition was added to the initial plan, so check the new tasks and implement them"
+
+Actions: found the Phase 4 addition (F4.7, F4.8) in dev.docs/task-frontend.md; wrote the BannerStrip test first and saw it fail; changed BannerStrip.tsx to background-image divs; added the /banners proxy to vite.config.ts; ran lint, typecheck, vitest (122 pass) and build; started the dev server, checked the image proxy and both widths in the browser, then stopped it; updated status/frontend.md.
+
+Response (verbatim):
+
+Both new tasks are done: /banners is proxied to the backend (F4.7) and the banners are drawn as background images from the API URLs (F4.8). The test was written first; lint, typecheck, all 122 tests and the build pass, and both widths were checked in the browser. Banners still open the unfiltered Store, as you asked earlier, not the link_url the API sends.

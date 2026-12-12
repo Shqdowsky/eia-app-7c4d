@@ -85843,3 +85843,374 @@ B4.5–B4.8 are done: the Go server now serves the banner images, and returns fu
 
 I didn't run a Docker build or view the images in a browser.
 
+### [2026-12-12T15:42:21.351Z] user
+
+An addition was added to the initial plan, so check the new tasks and implement them
+
+### [2026-12-12T15:42:28.795Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git log --oneline | head -8; git status --short; grep -n "^## \|^### " dev.docs/task-frontend.md; git diff --stat HEAD -- PROJECT_PLAN.md dev.docs DECISIONS.md api; ls -t dev.docs docs docs/phase-notes status
+description: Find the newly added tasks in the plan and task file
+```
+
+### [2026-12-12T15:42:29.776Z] tool
+
+**tool_result**
+
+```
+bd4316d feat(backend): host banner images and return full URLs from the API fix(backend): return 404 for missing images instead of index.html docs: describe banner hosting and MEDIA_BASE_URL
+ab28301 ready frontend part for initial plan of phase 4
+f0c6501 ready backend part for phase 4
+1f2c1dd feature/phase-3-search successfully tested
+948f5a7 Feature/phase 3 search
+5f49ba5 successfully tested
+544ad5a frontend side for phase 3 done
+5999fca changed backend logic for search, now it is implimented directly in catalog and products endpoint
+16:## Phase 4: Homepage blocks
+35:### F4.1 Endpoints and types
+43:### F4.2 Banner strip
+52:### F4.3 Category slider
+57:### F4.4 Product blocks
+66:### F4.5 Genre squares
+71:### F4.6 Page composition and independence
+80:## Phase 4 addition: banner images hosted by the backend
+88:### F4.7 Dev proxy
+93:### F4.8 Banner background images
+dev.docs:
+api.md
+task-frontend.md
+task-backend.md
+task-tester.md
+
+docs:
+phase-notes
+eneba-categories.md
+design-notes.md
+
+status:
+backend.md
+frontend.md
+tester.md
+
+docs/phase-notes:
+phase-2-product-page.md
+phase-3-search.md
+phase-1-catalog-store.md
+phase-0-foundation.md
+```
+
+### [2026-12-12T15:42:32.757Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -n 80,200p dev.docs/task-frontend.md; grep -n -i -B2 -A8 "MEDIA_BASE_URL\|/images\|background" dev.docs/api.md | head -60; grep -n "D89\|D9[0-9]" DECISIONS.md; cd app/frontend; sed -n 1,30p vite.config.ts; ls public public/banners; ls ../backend ../backend/media ../backend/internal/platform/web 2>/dev/null; curl -s http://localhost:5173/api/home/banners; echo; grep -rn "banners/" src --include=*.ts* | head
+description: Read the Phase 4 addition tasks and current state
+```
+
+### [2026-12-12T15:42:36.451Z] tool
+
+**tool_result**
+
+```
+## Phase 4 addition: banner images hosted by the backend
+
+The backend now hosts the banner images and returns their URLs. It ships together with B4.5 to B4.8. The frontend needs no environment variable.
+
+Contract: `image_url` and `thumb_url` may be absolute (`http://localhost:5173/banners/banner-1.jpg`) or relative (`/banners/banner-1.jpg`). Use them as they are and never add a host.
+
+Do not move or delete `public/banners/`: the backend task B4.5 moves it.
+
+### F4.7 Dev proxy
+- What: add `'/banners': backend` to `server.proxy`, in the existing object form.
+- Where: `vite.config.ts`.
+- Done when: with both servers running, `http://localhost:5173/banners/banner-1.jpg` returns the image.
+
+### F4.8 Banner background images
+- What:
+  - In `BannerStrip`, replace the two `<img>` elements with two empty `<div>` elements, thumbnail first, each with `backgroundImage` set to `url("<the API URL>")`.
+  - Use `bg-cover bg-center` instead of `object-cover`. Keep the positioning, the cross-fade and the link's `aria-label`.
+  - This replaces the `alt` text rule in F4.2: a missing image leaves a blank tile, the strip keeps its height, and the link keeps its name from `aria-label`.
+- Where: `src/features/home/BannerStrip.tsx` and `BannerStrip.test.tsx`.
+- Done when: a test, written first, checks that each banner link's two children have the API's `thumb_url` and `image_url` as background images and that there is no `<img>`; the existing tests pass. Checked by hand at 1280 px and 390 px.
+178-
+179-- `image_url` is the full-size image (1500:400), shown when the banner is open. `thumb_url` is the small image (200:400), shown when it is closed. `title` is the images' accessible name. `link_url` is a site path and never changes.
+180:- `image_url` and `thumb_url` are `MEDIA_BASE_URL` followed by the stored path. If `MEDIA_BASE_URL` is unset or empty, they are relative (`/banners/banner-1.jpg`).
+181-- The images are served by the backend at `GET` and `HEAD /banners/*`, with `Cache-Control: public, max-age=3600`. A missing image is 404 `not_found`.
+182-- Used by: banner strip on the homepage
+183-- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.2, B4.5, B4.6, B4.7, B4.8, F4.7, F4.8, T4.1
+184-
+185-### GET /api/home/categories
+186-- Phase: 4
+187-- Status: planned
+188-- Auth: public
+96:| D89 | 4 | Banner images are embedded in the backend (`internal/platform/media`, served at `/banners/*`, cached for 1 hour) and no longer live in the frontend. The API puts `MEDIA_BASE_URL` in front of the stored paths; unset keeps them relative. A missing image returns 404, not `index.html` | One binary holds everything it serves, and the database and seed paths stay host-independent. A new image needs a rebuild. |
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+// Object form on purpose: the string shorthand rewrites the Host header, which would
+// break the backend's Origin check.
+const backend = { target: 'http://localhost:8080' };
+
+export default defineConfig({
+	plugins: [react(), tailwindcss()],
+	resolve: {
+		alias: { '@shared': fileURLToPath(new URL('../shared', import.meta.url)) },
+	},
+	server: {
+		proxy: {
+			'/api': backend,
+			'/healthz': backend,
+			'/ws': { ...backend, ws: true },
+		},
+		fs: { allow: ['.', '../shared'] },
+	},
+	build: { outDir: 'dist' },
+	test: {
+		environment: 'jsdom',
+		setupFiles: './src/test/setup.ts',
+	},
+});
+ls: cannot access 'public/banners': No such file or directory
+public:
+apple-touch-icon.png
+favicon.ico
+../backend:
+cmd
+go.mod
+go.sum
+internal
+
+../backend/internal/platform/web:
+web.go
+web_test.go
+
+src/test/mockApi.ts:113:		image_url: '/banners/banner-1.jpg',
+src/test/mockApi.ts:114:		thumb_url: '/banners/banner-1-thumb.jpg',
+```
+
+### [2026-12-12T15:42:51.109Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/frontend
+cat >> ../../status/frontend.md <<'EOF'
+| F4.7 | in progress | Dev proxy for `/banners`. | 2026-12-12 | |
+| F4.8 | in progress | Banners as background images. | 2026-12-12 | |
+EOF
+cat >> src/features/home/BannerStrip.test.tsx <<'EOF'
+
+test('each banner draws the API URLs, relative or absolute, as background images with no <img>', async () => {
+	const absolute = 'http://localhost:8080/banners/banner-2.jpg';
+	const thumb = 'http://localhost:8080/banners/banner-2-thumb.jpg';
+	mockHome({ banners: [banners[0], banner({ id: 2, title: 'Second deal', image_url: absolute, thumb_url: thumb })] });
+	const { container } = renderWithRouter(<BannerStrip />);
+	await screen.findByRole('link', { name: 'First deal' });
+
+	const backgrounds = (name: string) => [...link(name).children].map((child) => (child as HTMLElement).style.backgroundImage);
+	expect(backgrounds('First deal')).toEqual([`url("${banners[0].thumb_url}")`, `url("${banners[0].image_url}")`]);
+	expect(backgrounds('Second deal')).toEqual([`url("${thumb}")`, `url("${absolute}")`]);
+	expect(container.querySelector('img')).toBeNull();
+});
+EOF
+npx vitest run src/features/home/BannerStrip.test.tsx 2>&1 | grep -E "Tests  |✓|×|AssertionError|Expected|Received" | head -12
+# implement
+sed -i "s/const imageClass = 'absolute inset-0 size-full object-cover /const imageClass = 'absolute inset-0 bg-cover bg-center /" src/features/home/BannerStrip.tsx
+sed -i 's|<img src={banner.thumb_url} alt="" className=\(.*\) />$|<div className=\1 style={{ backgroundImage: `url("${banner.thumb_url}")` }} />|; s|<img src={banner.image_url} alt="" className=\(.*\) />$|<div className=\1 style={{ backgroundImage: `url("${banner.image_url}")` }} />|' src/features/home/BannerStrip.tsx
+sed -i "s|^\t\t\t'/api': backend,|&|; s|^\(\t*\)'/api': backend,|\1'/api': backend,\n\1'/banners': backend,|" vite.config.ts
+grep -n "imageClass\|<div\|<img" src/features/home/BannerStrip.tsx; grep -n "backend,$\|backend }" vite.config.ts
+npm run lint >/dev/null 2>&1; echo "lint $?"; npm run typecheck >/dev/null 2>&1; echo "tsc $?"; npx vitest run 2>&1 | grep -E "Test Files|Tests  |×"; npm run build >/dev/null 2>&1; echo "build $?"
+for u in api/home/banners banners/banner-1.jpg; do curl -s -m 5 -o /dev/null -w "$u: %{http_code} %{content_type}\n" http://localhost:5173/$u; done; curl -s -m 5 -w " <- 8080 %{http_code}\n" http://localhost:8080/api/home/banners | head -c 300; which go psql docker
+description: Write failing test, implement F4.7 and F4.8, run checks
+timeout: 180000
+```
+
+### [2026-12-12T15:43:25.169Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 1
+   × each banner draws the API URLs, relative or absolute, as background images with no <img> 50ms
+AssertionError: expected [ '', '' ] to deeply equal [ …(2) ]
+- Expected
++ Received
+      Tests  1 failed | 5 passed (6)
+6:const imageClass = 'absolute inset-0 bg-cover bg-center transition-opacity duration-250 motion-reduce:transition-none';
+46:										<div className={`${imageClass} ${isOpen ? 'lg:opacity-0' : ''}`} style={{ backgroundImage: `url("${banner.thumb_url}")` }} />
+47:										<div className={`${imageClass} opacity-0 ${isOpen ? 'lg:opacity-100' : ''}`} style={{ backgroundImage: `url("${banner.image_url}")` }} />
+17:			'/api': backend,
+18:			'/banners': backend,
+19:			'/healthz': backend,
+lint 0
+tsc 0
+ Test Files  23 passed (23)
+      Tests  122 passed (122)
+build 0
+api/home/banners: 000 
+banners/banner-1.jpg: 000 
+{"items":[{"id":1,"title":"Top Steam deals","image_url":"http://localhost:5173/banners/banner-1.jpg","thumb_url":"http://localhost:5173/banners/banner-1-thumb.jpg","link_url":"/store?platform=Steam\u0026sort=price_asc"},{"id":2,"title":"Best RPG games","image_url":"http://localhost:5173/banners/bannwhich: no psql in (/c/Users/user/bin:/mingw64/bin:/usr/local/bin:/usr/bin:/bin:/mingw64/bin:/usr/bin:/c/Users/user/bin:/c/Program Files (x86)/Common Files/Oracle/Java/javapath:/c/WINDOWS/system32:/c/WINDOWS:/c/WINDOWS/System32/Wbem:/c/WINDOWS/System32/WindowsPowerShell/v1.0:/c/WINDOWS/System32/OpenSSH:/c/Program Files/7-Zip:/c/Program Files/dotnet:/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common:/c/Program Files (x86)/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/DTS/Binn:/cmd:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Program Files/k6:/c/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR:/c/Program Files/Docker/Docker/resources/bin:/d/nodejs:/c/Program Files/Go/bin:/c/Users/user/AppData/Local/Programs/Python/Launcher:/c/Users/user/AppData/Local/Microsoft/WindowsApps:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin:/c/Users/user/AppData/Local/GitHubDesktop/bin:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Users/user/AppData/Local/Python/bin:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin/copilot-shim:/c/Users/user/AppData/Roaming/npm:/c/Users/user/.local/bin:/c/Program Files/heroku/bin:/c/Users/user/go/bin:/c/Users/user/AppData/Roaming/Code/User/globalStorage/github.copilot-chat/debugCommand:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin/copilot-shim:/usr/bin/vendor_perl:/usr/bin/core_perl)
+/c/Program Files/Go/bin/go
+/c/Program Files/Docker/Docker/resources/bin/docker
+```
+
+### [2026-12-12T15:43:28.796Z] assistant
+
+The test failed first on the old `<img>` markup and passes now, with 122 tests green. The backend is up on 8080, but the dev server has stopped, so I'll start it and check both tasks in the browser.
+
+### [2026-12-12T15:43:29.510Z] assistant
+
+**tool_use: Bash**
+
+```
+command: npm run dev -- --port 5173 --strictPort
+description: Start the Vite dev server
+run_in_background: true
+```
+
+### [2026-12-12T15:43:32.183Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/985248509879/scratchpad && curl -s --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null -w "banner: %{http_code} %{content_type}\n" http://localhost:5173/banners/banner-1.jpg
+cat > b.js <<'EOF'
+async page => {
+	const out = {};
+	for (const [w, h] of [[1280, 900], [390, 844]]) {
+		await page.setViewportSize({ width: w, height: h });
+		await page.goto('http://localhost:5173/');
+		await page.waitForTimeout(2500);
+		await page.screenshot({ path: `f48-${w}.png` });
+		out[w] = await page.evaluate(() => ({ imgs: document.querySelector('main ul').querySelectorAll('img').length, tiles: [...document.querySelector('main ul').children].map(li => Math.round(li.getBoundingClientRect().width)) }));
+	}
+	return out;
+}
+EOF
+playwright-cli open http://localhost:5173/ >/dev/null 2>&1; playwright-cli --raw run-code --filename=b.js; playwright-cli close >/dev/null 2>&1
+description: Check banner image proxy and screenshot both widths
+timeout: 120000
+```
+
+### [2026-12-12T15:43:32.280Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: bxad9opf5. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\73dfe49f-cce5-499b-b95e-796c2544449e\tasks\bxad9opf5.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+```
+
+### [2026-12-12T15:43:42.877Z] tool
+
+**tool_result**
+
+```
+banner: 200 image/jpeg
+{"390":{"imgs":0,"tiles":[98,98,98,98]},"1280":{"imgs":0,"tiles":[896,128,128,128]}}
+Shell cwd was reset to C:\Users\user\Desktop\eneba
+```
+
+### [2026-12-12T15:43:45.400Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\985248509879\scratchpad\f48-1280.png
+```
+
+### [2026-12-12T15:43:45.444Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-12T15:43:45.829Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\985248509879\scratchpad\f48-390.png
+```
+
+### [2026-12-12T15:43:45.853Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-12T15:43:46.027Z] assistant
+
+**tool_use: ToolSearch**
+
+```
+query: select:TaskStop
+```
+
+### [2026-12-12T15:43:46.036Z] tool
+
+**tool_result**
+
+```
+(empty)
+```
+
+### [2026-12-12T15:43:54.616Z] assistant
+
+Both widths look right. I'll stop the dev server I started and record the two tasks.
+
+### [2026-12-12T15:43:54.882Z] assistant
+
+**tool_use: TaskStop**
+
+```
+task_id: bxad9opf5
+```
+
+### [2026-12-12T15:43:54.902Z] tool
+
+**tool_result**
+
+```
+{"message":"Successfully stopped task: bxad9opf5 (npm run dev -- --port 5173 --strictPort)","task_id":"bxad9opf5","task_type":"local_bash","command":"npm run dev -- --port 5173 --strictPort"}
+```
+
+### [2026-12-12T15:43:59.776Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+sed -i 's@^| F4\.7 | in progress .*@| F4.7 | done | `vite.config.ts`: `/banners` proxied to the backend, in the existing object form. | 2026-12-12 | With both servers running, `http://localhost:5173/banners/banner-1.jpg` returns 200 `image/jpeg`. lint, typecheck, build pass. |@; s@^| F4\.8 | in progress .*@| F4.8 | done | `BannerStrip`: the two `<img>` are now empty `<div>`s (thumbnail first) with the API URL as a background image, `bg-cover bg-center`; positioning, cross-fade and `aria-label` kept. | 2026-12-12 | Test written first (failed on the old markup, passes now); **122 tests pass**, lint, typecheck, build pass. By hand at 1280 px (896/128 px) and 390 px (four 98 px tiles). Banners still link to `/store` (owner request 4), not `link_url`. |@' status/frontend.md && grep -c "^| F4\.[78] | done" status/frontend.md
+printf '\n---\n\nTimestamp: %s\n\nLabel: F4.7, F4.8 -> frontend-developer\n\nPrompt (verbatim):\n\n"An addition was added to the initial plan, so check the new tasks and implement them"\n\nActions: found the Phase 4 addition (F4.7, F4.8) in dev.docs/task-frontend.md; wrote the BannerStrip test first and saw it fail; changed BannerStrip.tsx to background-image divs; added the /banners proxy to vite.config.ts; ran lint, typecheck, vitest (122 pass) and build; started the dev server, checked the image proxy and both widths in the browser, then stopped it; updated status/frontend.md.\n\nResponse (verbatim):\n\nBoth new tasks are done: /banners is proxied to the backend (F4.7) and the banners are drawn as background images from the API URLs (F4.8). The test was written first; lint, typecheck, all 122 tests and the build pass, and both widths were checked in the browser. Banners still open the unfiltered Store, as you asked earlier, not the link_url the API sends.\n' "$(date '+%Y-%m-%d %H:%M')" >> ai-logs/frontend-developer.md
+description: Mark F4.7 and F4.8 done and append the log
+```
+
+### [2026-12-12T15:44:00.553Z] tool
+
+**tool_result**
+
+```
+2
+```
+
+### [2026-12-12T15:44:04.304Z] assistant
+
+I implemented both tasks from the addition, F4.7 and F4.8. Lint, typecheck, all 122 tests and the build pass, and the banners look right at desktop and mobile widths.
+
+- **F4.7:** the dev server now passes `/banners` to the backend, and a banner image loads through it.
+- **F4.8:** banners are now background images taken straight from the API's URLs, with no `<img>` elements. I wrote the test first and saw it fail before making the change. A missing image now leaves a blank tile, and the link keeps its name.
+
+The banners still open the unfiltered Store, as you asked earlier, rather than the `link_url` the API sends. I started the dev server for the browser check and stopped it afterwards. `status/frontend.md` and the log are updated.
+

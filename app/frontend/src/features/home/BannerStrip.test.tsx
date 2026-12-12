@@ -55,3 +55,16 @@ test('on narrow screens a tap follows the link instead of expanding', async () =
 
 	expect(link('Second deal')).not.toHaveAttribute('aria-current');
 });
+
+test('each banner draws the API URLs, relative or absolute, as background images with no <img>', async () => {
+	const absolute = 'http://localhost:8080/banners/banner-2.jpg';
+	const thumb = 'http://localhost:8080/banners/banner-2-thumb.jpg';
+	mockHome({ banners: [banners[0], banner({ id: 2, title: 'Second deal', image_url: absolute, thumb_url: thumb })] });
+	const { container } = renderWithRouter(<BannerStrip />);
+	await screen.findByRole('link', { name: 'First deal' });
+
+	const backgrounds = (name: string) => [...link(name).children].map((child) => (child as HTMLElement).style.backgroundImage);
+	expect(backgrounds('First deal')).toEqual([`url("${banners[0].thumb_url}")`, `url("${banners[0].image_url}")`]);
+	expect(backgrounds('Second deal')).toEqual([`url("${thumb}")`, `url("${absolute}")`]);
+	expect(container.querySelector('img')).toBeNull();
+});

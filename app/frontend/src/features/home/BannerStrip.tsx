@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useGetHomeBannersQuery } from '../../api/api';
 import HomeBlock from './HomeBlock';
 
-const imageClass = 'absolute inset-0 size-full object-cover transition-opacity duration-250 motion-reduce:transition-none';
+const imageClass = 'absolute inset-0 bg-cover bg-center transition-opacity duration-250 motion-reduce:transition-none';
 
 export default function BannerStrip() {
 	const query = useGetHomeBannersQuery();
@@ -43,8 +43,8 @@ export default function BannerStrip() {
 										}}
 										className="absolute inset-0 focus-visible:-outline-offset-4"
 									>
-										<img src={banner.thumb_url} alt="" className={`${imageClass} ${isOpen ? 'lg:opacity-0' : ''}`} />
-										<img src={banner.image_url} alt="" className={`${imageClass} opacity-0 ${isOpen ? 'lg:opacity-100' : ''}`} />
+										<div className={`${imageClass} ${isOpen ? 'lg:opacity-0' : ''}`} style={{ backgroundImage: `url("${banner.thumb_url}")` }} />
+										<div className={`${imageClass} opacity-0 ${isOpen ? 'lg:opacity-100' : ''}`} style={{ backgroundImage: `url("${banner.image_url}")` }} />
 									</Link>
 								</li>
 							);
