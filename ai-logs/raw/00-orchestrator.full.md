@@ -86214,3 +86214,5207 @@ I implemented both tasks from the addition, F4.7 and F4.8. Lint, typecheck, all 
 
 The banners still open the unfiltered Store, as you asked earlier, rather than the `link_url` the API sends. I started the dev server for the browser check and stopped it afterwards. `status/frontend.md` and the log are updated.
 
+## Transcript b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b.jsonl
+
+### [2026-12-12T12:42:01.882Z] user
+
+[Request interrupted by user]
+
+### [2026-12-12T15:52:27.291Z] user
+
+<ide_selection>The user selected the lines 74 to 74 from c:\Users\user\Desktop\eneba\app\frontend\src\api\api.ts:
+useGetHomeBannersQuery
+
+This may or may not be related to the current task.</ide_selection>
+
+Phase 4 backend and frontend are implemented. Check which decisions were made and how they were implemented
+
+### [2026-12-12T15:52:30.507Z] assistant
+
+I'll check the recorded Phase 4 decisions against the code, without changing anything.
+
+### [2026-12-12T15:52:31.729Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status --short --untracked-files=all && echo "--- LOG" && git log --oneline -8 && echo "--- STAT" && git diff --stat main && echo "--- ls" && ls . status dev.docs && wc -l DECISIONS.md status/*.md dev.docs/*.md ai-logs/timeline.md
+description: Show branch state, diff size and doc files
+```
+
+### [2026-12-12T15:52:32.399Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: (?i)phase[ -]?4
+glob: {DECISIONS.md,status/*.md,dev.docs/*.md,ai-logs/timeline.md}
+output_mode: content
+```
+
+### [2026-12-12T15:52:32.999Z] tool
+
+**tool_result**
+
+```
+--- LOG
+4a68506 feat(frontend): load banners as background images from the backend
+bd4316d feat(backend): host banner images and return full URLs from the API fix(backend): return 404 for missing images instead of index.html docs: describe banner hosting and MEDIA_BASE_URL
+ab28301 ready frontend part for initial plan of phase 4
+f0c6501 ready backend part for phase 4
+1f2c1dd feature/phase-3-search successfully tested
+948f5a7 Feature/phase 3 search
+5f49ba5 successfully tested
+544ad5a frontend side for phase 3 done
+--- STAT
+ .claude/agents/backend-developer.md                |    44 +
+ .claude/agents/frontend-developer.md               |    43 +
+ .claude/agents/qa-tester.md                        |    36 +
+ .claude/agents/team-lead.md                        |    44 +
+ .claude/settings.json                              |    35 +
+ .../skills/organizing-frontend-features/SKILL.md   |   128 +
+ .claude/skills/playwright-cli/SKILL.md             |   497 +
+ .../references/element-attributes.md               |    23 +
+ .../playwright-cli/references/playwright-tests.md  |    39 +
+ .../playwright-cli/references/pr-attachments.md    |    60 +
+ .../playwright-cli/references/request-mocking.md   |    87 +
+ .../playwright-cli/references/running-code.md      |   247 +
+ .../references/session-management.md               |   256 +
+ .../playwright-cli/references/storage-state.md     |   278 +
+ .../playwright-cli/references/test-generation.md   |   433 +
+ .../skills/playwright-cli/references/tracing.md    |   146 +
+ .../playwright-cli/references/video-recording.md   |   216 +
+ .claude/skills/replicating-reference-page/SKILL.md |    55 +
+ .../replicating-reference-page/scripts/scan.js     |    62 +
+ .gitignore                                         |    12 +
+ DECISIONS.md                                       |    96 +
+ PROJECT_PLAN.md                                    |   294 +
+ README.md                                          |   Bin 34 -> 6222 bytes
+ ai-logs/00-orchestrator.md                         | 15721 ++++
+ ai-logs/README.md                                  |    48 +
+ ai-logs/backend-developer.md                       |   907 +
+ ai-logs/frontend-developer.md                      |  1767 +
+ ai-logs/qa-tester.md                               |    73 +
+ ai-logs/raw/00-orchestrator.full.md                | 86216 +++++++++++++++++++
+ ai-logs/raw/backend-developer.full.md              |  3605 +
+ ai-logs/raw/frontend-developer.full.md             |  8669 ++
+ ai-logs/timeline.md                                |    27 +
+ api/openapi.yaml                                   |   716 +
+ app/backend/cmd/seed/main.go                       |    56 +
+ app/backend/cmd/server/main.go                     |    56 +
+ app/backend/go.mod                                 |    20 +
+ app/backend/go.sum                                 |    53 +
+ app/backend/internal/catalog/countries.go          |    65 +
+ app/backend/internal/catalog/countries_test.go     |    47 +
+ app/backend/internal/catalog/handler.go            |   156 +
+ app/backend/internal/catalog/handler_test.go       |   265 +
+ app/backend/internal/catalog/model.go              |    89 +
+ .../internal/catalog/product_integration_test.go   |   117 +
+ app/backend/internal/catalog/query.go              |   115 +
+ app/backend/internal/catalog/query_test.go         |    98 +
+ app/backend/internal/catalog/repository.go         |   139 +
+ app/backend/internal/catalog/repository_test.go    |   223 +
+ .../internal/catalog/search_integration_test.go    |   131 +
+ app/backend/internal/catalog/seed.go               |   257 +
+ app/backend/internal/catalog/seed_data.go          |   281 +
+ app/backend/internal/catalog/seed_test.go          |   151 +
+ app/backend/internal/catalog/service.go            |    58 +
+ app/backend/internal/home/handler.go               |    80 +
+ app/backend/internal/home/handler_test.go          |   172 +
+ app/backend/internal/home/model.go                 |    43 +
+ app/backend/internal/home/repository.go            |    78 +
+ app/backend/internal/home/service.go               |    93 +
+ app/backend/internal/platform/config/config.go     |    94 +
+ .../internal/platform/config/config_test.go        |   115 +
+ .../internal/platform/constants/constants.go       |     8 +
+ .../internal/platform/constants/constants_test.go  |    47 +
+ app/backend/internal/platform/database/database.go |    50 +
+ .../internal/platform/database/database_test.go    |    52 +
+ .../platform/database/migrations/0001_init.sql     |     5 +
+ .../platform/database/migrations/0002_catalog.sql  |    40 +
+ .../platform/database/migrations/0003_filters.sql  |     9 +
+ .../platform/database/migrations/0004_search.sql   |     5 +
+ .../platform/database/migrations/0005_home.sql     |    23 +
+ app/backend/internal/platform/health/health.go     |    34 +
+ .../internal/platform/health/health_test.go        |    58 +
+ app/backend/internal/platform/httpx/httpx.go       |   104 +
+ app/backend/internal/platform/httpx/httpx_test.go  |   115 +
+ app/backend/internal/platform/logger/logger.go     |    14 +
+ .../internal/platform/logger/logger_test.go        |    32 +
+ .../media/files/banners/banner-1-thumb.jpg         |   Bin 0 -> 16318 bytes
+ .../platform/media/files/banners/banner-1.jpg      |   Bin 0 -> 98403 bytes
+ .../media/files/banners/banner-2-thumb.jpg         |   Bin 0 -> 17492 bytes
+ .../platform/media/files/banners/banner-2.jpg      |   Bin 0 -> 97090 bytes
+ .../media/files/banners/banner-3-thumb.jpg         |   Bin 0 -> 16943 bytes
+ .../platform/media/files/banners/banner-3.jpg      |   Bin 0 -> 85918 bytes
+ .../media/files/banners/banner-4-thumb.jpg         |   Bin 0 -> 24509 bytes
+ .../platform/media/files/banners/banner-4.jpg      |   Bin 0 -> 143032 bytes
+ app/backend/internal/platform/media/media.go       |    33 +
+ app/backend/internal/platform/media/media_test.go  |    52 +
+ app/backend/internal/platform/server/server.go     |   106 +
+ .../internal/platform/server/server_test.go        |   161 +
+ app/backend/internal/platform/web/web.go           |   109 +
+ app/backend/internal/platform/web/web_test.go      |    97 +
+ app/backend/internal/search/handler.go             |    40 +
+ app/backend/internal/search/handler_test.go        |    90 +
+ app/backend/internal/search/model.go               |    16 +
+ app/backend/internal/search/repository.go          |    55 +
+ app/backend/internal/search/service.go             |    27 +
+ app/frontend/.editorconfig                         |     9 +
+ app/frontend/eslint.config.js                      |    14 +
+ app/frontend/index.html                            |    14 +
+ app/frontend/package-lock.json                     |  4401 +
+ app/frontend/package.json                          |    45 +
+ app/frontend/public/apple-touch-icon.png           |   Bin 0 -> 14862 bytes
+ app/frontend/public/favicon.ico                    |   Bin 0 -> 5430 bytes
+ app/frontend/src/App.test.tsx                      |     9 +
+ app/frontend/src/App.tsx                           |    16 +
+ app/frontend/src/api/api.test.ts                   |    68 +
+ app/frontend/src/api/api.ts                        |    83 +
+ app/frontend/src/api/catalog.ts                    |   128 +
+ app/frontend/src/assets/eneba-logo.svg             |     1 +
+ app/frontend/src/assets/not-found-background.png   |   Bin 0 -> 35852 bytes
+ app/frontend/src/assets/not-found-ghosts.png       |   Bin 0 -> 6425 bytes
+ app/frontend/src/components/layout/Footer.tsx      |    12 +
+ app/frontend/src/components/layout/Header.tsx      |    22 +
+ .../src/components/layout/HealthStatus.test.tsx    |    40 +
+ .../src/components/layout/HealthStatus.tsx         |     8 +
+ app/frontend/src/components/layout/Layout.test.tsx |    47 +
+ app/frontend/src/components/layout/Layout.tsx      |    29 +
+ .../features/categories/CategoriesMenu.test.tsx    |    74 +
+ .../src/features/categories/CategoriesMenu.tsx     |   114 +
+ app/frontend/src/features/categories/index.ts      |     1 +
+ app/frontend/src/features/categories/menu.ts       |   246 +
+ .../src/features/home/BannerStrip.test.tsx         |    70 +
+ app/frontend/src/features/home/BannerStrip.tsx     |    57 +
+ .../src/features/home/CategorySlider.test.tsx      |    39 +
+ app/frontend/src/features/home/CategorySlider.tsx  |    48 +
+ .../src/features/home/GenreSquares.test.tsx        |    35 +
+ app/frontend/src/features/home/GenreSquares.tsx    |    48 +
+ app/frontend/src/features/home/HomeBlock.tsx       |    45 +
+ .../src/features/home/ProductSlider.test.tsx       |    46 +
+ app/frontend/src/features/home/ProductSlider.tsx   |    74 +
+ app/frontend/src/features/home/Section.tsx         |    15 +
+ .../src/features/home/icons/categoryIcons.tsx      |    96 +
+ .../src/features/home/icons/genreIcons.tsx         |    94 +
+ app/frontend/src/features/home/index.ts            |     4 +
+ .../src/features/product/BestOffer.test.tsx        |    33 +
+ app/frontend/src/features/product/BestOffer.tsx    |    38 +
+ .../src/features/product/OfferList.test.tsx        |    66 +
+ app/frontend/src/features/product/OfferList.tsx    |    64 +
+ .../src/features/product/ProductDetails.test.tsx   |    51 +
+ .../src/features/product/ProductDetails.tsx        |    46 +
+ .../src/features/product/RegionCheck.test.tsx      |    44 +
+ app/frontend/src/features/product/RegionCheck.tsx  |    66 +
+ .../src/features/product/countryFitsRegion.ts      |    18 +
+ app/frontend/src/features/product/index.ts         |     3 +
+ app/frontend/src/features/search/Icons.tsx         |    27 +
+ .../src/features/search/SearchBar.test.tsx         |   150 +
+ app/frontend/src/features/search/SearchBar.tsx     |   175 +
+ .../src/features/search/SuggestionList.tsx         |    89 +
+ app/frontend/src/features/search/index.ts          |     1 +
+ app/frontend/src/features/search/useDebounced.ts   |    10 +
+ .../src/features/search/useRecentSearches.ts       |    29 +
+ .../features/store/components/ActiveFilters.tsx    |    75 +
+ .../features/store/components/CountrySelect.tsx    |    40 +
+ .../src/features/store/components/FilterBlock.tsx  |    41 +
+ .../src/features/store/components/FilterGroup.tsx  |    64 +
+ .../store/components/FilterSidebar.test.tsx        |   122 +
+ .../features/store/components/FilterSidebar.tsx    |    84 +
+ .../src/features/store/components/NoMatch.tsx      |    28 +
+ .../src/features/store/components/PriceInput.tsx   |    40 +
+ .../src/features/store/components/SortSelect.tsx   |    37 +
+ .../features/store/hooks/useStoreParams.test.tsx   |    80 +
+ .../src/features/store/hooks/useStoreParams.ts     |    61 +
+ app/frontend/src/features/store/index.ts           |     5 +
+ app/frontend/src/index.css                         |    80 +
+ app/frontend/src/main.tsx                          |    10 +
+ app/frontend/src/pages/HomePage.test.tsx           |    46 +
+ app/frontend/src/pages/HomePage.tsx                |    28 +
+ app/frontend/src/pages/NotFoundPage.tsx            |    23 +
+ app/frontend/src/pages/ProductPage.test.tsx        |    36 +
+ app/frontend/src/pages/ProductPage.tsx             |    54 +
+ app/frontend/src/pages/StorePage.test.tsx          |    93 +
+ app/frontend/src/pages/StorePage.tsx               |    58 +
+ app/frontend/src/router/routes.tsx                 |    18 +
+ app/frontend/src/shared/Chevron.tsx                |     7 +
+ app/frontend/src/shared/Pagination.test.tsx        |    50 +
+ app/frontend/src/shared/Pagination.tsx             |    40 +
+ app/frontend/src/shared/ProductCard.test.tsx       |    36 +
+ app/frontend/src/shared/ProductCard.tsx            |    40 +
+ app/frontend/src/shared/ProductCover.test.tsx      |    26 +
+ app/frontend/src/shared/ProductCover.tsx           |    31 +
+ app/frontend/src/shared/ProductGrid.test.tsx       |    32 +
+ app/frontend/src/shared/ProductGrid.tsx            |    62 +
+ app/frontend/src/shared/constants.ts               |     5 +
+ app/frontend/src/shared/formatPrice.ts             |     3 +
+ app/frontend/src/shared/index.ts                   |     7 +
+ app/frontend/src/store/store.ts                    |     9 +
+ app/frontend/src/test/mockApi.ts                   |   185 +
+ app/frontend/src/test/render.tsx                   |    34 +
+ app/frontend/src/test/setup.ts                     |    18 +
+ app/frontend/tsconfig.json                         |    22 +
+ app/frontend/vite.config.ts                        |    29 +
+ app/shared/README.md                               |    13 +
+ app/shared/constants.json                          |     7 +
+ app/shared/styles/tokens.css                       |    65 +
+ build/package/Dockerfile                           |    34 +
+ dev.docs/api.md                                    |   249 +
+ dev.docs/task-backend.md                           |   106 +
+ dev.docs/task-frontend.md                          |    99 +
+ dev.docs/task-tester.md                            |    26 +
+ docs/design-notes.md                               |    92 +
+ docs/eneba-categories.md                           |   251 +
+ docs/phase-notes/phase-0-foundation.md             |    69 +
+ docs/phase-notes/phase-1-catalog-store.md          |    86 +
+ docs/phase-notes/phase-2-product-page.md           |    77 +
+ docs/phase-notes/phase-3-search.md                 |    78 +
+ scripts/log-hook.ps1                               |   258 +
+ status/backend.md                                  |    42 +
+ status/frontend.md                                 |    56 +
+ status/tester.md                                   |    12 +
+ 206 files changed, 135655 insertions(+)
+--- ls
+.:
+DECISIONS.md
+PROJECT_PLAN.md
+README.md
+ai-logs
+api
+app
+build
+dev.docs
+docs
+scripts
+status
+
+dev.docs:
+api.md
+task-backend.md
+task-frontend.md
+task-tester.md
+
+status:
+backend.md
+frontend.md
+tester.md
+    96 DECISIONS.md
+    42 status/backend.md
+    56 status/frontend.md
+    12 status/tester.md
+   249 dev.docs/api.md
+   106 dev.docs/task-backend.md
+    99 dev.docs/task-frontend.md
+    26 dev.docs/task-tester.md
+    27 ai-logs/timeline.md
+   713 total
+```
+
+### [2026-12-12T15:52:33.079Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md:42:| D36 | 1 | `products.popularity` is a seeded integer column | A shortcut. Phase 4 computes best sellers from sales; until then the Store's "popularity" sort needs some number. |
+DECISIONS.md:95:| D88 | 4 | Phase 4 QA is five simple Go integration tests, one per home endpoint (T4.1). Playwright is omitted for this phase. CI is still missing (D51) | Owner decision on Playwright. |
+ai-logs\timeline.md:27:| 2026-12-12 | Task #20 | team-lead | Phase 4 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D81–D88 | done |
+dev.docs\api.md:161:### Homepage blocks (Phase 4)
+dev.docs\task-backend.md:5:Task IDs: `B<phase>.<number>`, for example `B4.1` is task 1 of phase 4. Each task lists what to build, where, and when it is done.
+dev.docs\task-backend.md:15:## Phase 4: Homepage blocks
+dev.docs\task-backend.md:64:## Phase 4 addition: banner images hosted by the backend
+dev.docs\task-frontend.md:5:Task IDs: `F<phase>.<number>`, for example `F4.1` is task 1 of phase 4. Each task lists what to build, where, which endpoints it uses, and when it is done.
+dev.docs\task-frontend.md:16:## Phase 4: Homepage blocks
+dev.docs\task-frontend.md:80:## Phase 4 addition: banner images hosted by the backend
+dev.docs\task-tester.md:5:Task IDs: `T<phase>.<number>`, for example `T4.1` is task 1 of phase 4. Each task lists what to test, which backend (`B`) and frontend (`F`) tasks it covers, and when it is done.
+dev.docs\task-tester.md:14:## Phase 4: Homepage blocks
+```
+
+### [2026-12-12T15:52:34.242Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+```
+
+### [2026-12-12T15:52:34.297Z] tool
+
+**tool_result**
+
+```
+1	# Decisions
+2	
+3	Every decision, shortcut and cut scope, with a short reason. Written by the team-lead. Agents report shortcuts in their status files; the team-lead adds them here.
+4	
+5	| # | Phase | Decision | Why |
+6	|---|---|---|---|
+7	| D1 | 0 | Go instead of PHP; REST instead of GraphQL | Go is the chosen backend language. REST fits the simple resource-style endpoints here and is easy to explain and test. |
+8	| D2 | 0 | Standard Go project layout with `internal/` only, no `pkg/` | Nothing in this project is meant to be reused by other projects, and `internal/` makes the compiler enforce that. |
+9	| D3 | 0 | Code lives under `app/` (`backend`, `frontend`, `testing`, `shared`) instead of the plan's `cmd/`, `internal/`, `web/`, `test/` at the root | The owner wants each agent to work in its own folder plus `shared`. The Go module is `app/backend` (`github.com/Shqdowsky/eia-app-7c4d/app/backend`). Root-level files stay at the root: `api/openapi.yaml`, Dockerfile, `heroku.yml`, docs. |
+10	| D4 | 0 | `app/shared/` holds only plain data and styles (`constants.json`, `styles/tokens.css`) | Go cannot import files outside its module and TypeScript cannot share code with Go. Go keeps its own constants and a test fails if they drift from `constants.json`; no code generation. |
+11	| D5 | 0 | Modular monolith with independent homepage modules instead of real microservices | One deployable and one database keep it simple. Homepage blocks have their own endpoints, so they could be split later. |
+12	| D6 | 0 | Single origin: the Go server serves the API, the WebSocket and the built SPA | No CORS, first-party cookies in every browser, simple WebSocket handshake. |
+13	| D7 | 0 | JWT (HS256) in an httpOnly cookie; 24 h expiry; no refresh and no revocation | JavaScript cannot read the token, and browsers cannot set headers on a WebSocket handshake. A stateless JWT cannot be revoked early; the extension would be short-lived access tokens plus a rotating refresh token stored hashed in the database. |
+14	| D8 | 0 | RTK Query for server state; the WebSocket sends only invalidation events | One place for server data and tag-based refetching; the database stays the single source of truth. |
+15	| D9 | 0 | Simulated payments behind a `PaymentProvider` interface | No real money; the interface lets a real provider be added later. |
+16	| D10 | 0 | ~~Heroku (paid, container stack) instead of a free-tier host~~ Superseded by D25 | It was chosen to avoid cold starts. The owner moved to a free tier. |
+17	| D11 | 0 | Generated seed data and placeholder images instead of real catalog data | No scraped catalog data. Eneba's brand assets are the exception: see D26. |
+18	| D12 | 0 | Git and GitHub are handled manually by the owner; agents write status files and handoff notes | Owner control of history. A hook blocks mutating `git` and `gh` commands. |
+19	| D13 | 0 | `log/slog` from the standard library for logging | Structured logging without a dependency. |
+20	| D14 | 0 | Config from environment variables; `godotenv` loads `.env` in development only | Simplest approach for someone coming from `process.env`; Heroku sets real variables. |
+21	| D15 | 0 | Migrations run automatically at server start | One instance, so no race between instances. Heroku release-phase migrations are the alternative if it ever scales out. |
+22	| D16 | 0 | Migration `0001` enables `pg_trgm` already in Phase 0 | If Heroku Postgres refuses the extension, we learn it now, not in Phase 3. |
+23	| D17 | 0 | `/healthz` pings the database and returns 503 when it fails | A successful frontend call then also proves the database connection. |
+24	| D18 | 0 | The Go server serves the folder in `WEB_DIR` from the filesystem instead of `go:embed` | `go:embed` cannot reach `app/frontend` from the Go module; the Dockerfile copies the build output into the image. |
+25	| D19 | 0 | Tailwind CSS v4 with the Vite plugin; tokens as CSS custom properties mapped in `@theme` | Fewer config files and one place for design values. |
+26	| D20 | 0 | No TypeScript type generation from `openapi.yaml` yet; types are written by hand | Only one endpoint exists. Revisit in Phase 1. |
+27	| D21 | 0 | No `docker-compose.yml`; developers use their own local PostgreSQL | The owner has a local PostgreSQL and no Docker. `.env.example` documents `DATABASE_URL` and `TEST_DATABASE_URL`. |
+28	| D22 | 0 | ~~Placeholder brand `eia-app-7c4d`, not Eneba's name or logo~~ Superseded by D26 | The repository name is still `eia-app-7c4d`. |
+29	| D23 | 0 | Design tokens are extracted from eneba.com (colors, sizes, spacing). The "no fonts, images, logos or text" part is superseded by D26 and D27 | eneba.com did not block automation, so no manual screenshots were needed. |
+30	| D24 | 0 | YAML files (OpenAPI, CI) are indented with spaces, not tabs | YAML does not allow tabs for indentation. All other code uses tabs. |
+31	| D25 | 0 | Hosting on Render (Docker web service) with Neon PostgreSQL, both on free tiers. `heroku.yml` is deleted | The owner decided against paid Heroku. This matches the assignment's "free-tier" wording. Trade-off: cold starts, because Render sleeps idle services and Neon suspends idle databases. `/healthz` allows 2 s for the database ping, so the first request after idle can return 503; the timeout may need to be raised. Use Neon's direct connection string, not the `-pooler` one: pgx prepared statements and goose locks do not work with transaction pooling. |
+32	| D26 | 0 | The app uses Eneba's name, logo, favicon, touch icon, and the 404 page's text and artwork. The footer says it is a demo, not the real Eneba | Owner's request, so the demo looks like the real site. Risk accepted by the owner: a public site using a third party's trademark and artwork. Supersedes D22 and the "nothing copied" parts of D11 and D23. |
+33	| D27 | 0 | The Metropolis font is bundled with the app through `@fontsource/metropolis` (weights 400, 600, 700, 800) | Owner's request; matches Eneba's typography. Replaces the "do not download fonts" rule of F0.2. |
+34	| D28 | 0 | The Tailwind spacing step is 5 px, not 4 px | Eneba works on a 5 px rhythm; this makes Tailwind classes match its measurements. |
+35	| D29 | 0 | Frontend dependencies pinned below the newest: React Router 7, jsdom 29, TypeScript 6 | Router 8 and jsdom 31 need Node 22.22 or later (local Node is 22.18), and typescript-eslint does not support TypeScript 7. |
+36	| D30 | 0 | Phase 0 QA tasks T0.1 (health integration test), T0.2 (CI) and T0.3 (Playwright smoke) were not run. The owner checked the phase by hand | Phase 0 has almost no logic. Consequence: there is no CI yet, so no required checks and no "deploy after CI passes". T0.2 should be done early in Phase 1. |
+37	| D31 | 0 | Code gets few comments: only where the main idea of an implementation is not obvious, otherwise none | Owner's rule for the agents. Replaces the plan's "short comments where Go differs from JS". |
+38	| D32 | 0 | The backend has an extra package `internal/platform/server` (router, server, shutdown), and migrations use goose `NewProvider` instead of the global `goose.Up` | It keeps `main.go` tiny and lets the router be tested; the provider has no global state. |
+39	| D33 | 0 | `.env.example` is not committed; the owner keeps a real git-ignored `.env`. New variables are listed in each phase discussion | The owner prefers one real file. The Dockerfile and `heroku.yml` need no example file. |
+40	| D34 | 0 | A missing `/assets/*` file returns a JSON 404 instead of `index.html`; paths with `..` or a backslash return 404; non-GET/HEAD requests to static paths return 405 | Stops a broken asset link from silently serving HTML as JavaScript or CSS. |
+41	| D35 | 0 | Known limit: the `fg-muted` color on the `surface` color is 3.7:1, below 4.5:1 for small text | Use `fg-secondary` on `surface`. To be fixed in the Phase 7 accessibility pass. |
+42	| D36 | 1 | `products.popularity` is a seeded integer column | A shortcut. Phase 4 computes best sellers from sales; until then the Store's "popularity" sort needs some number. |
+43	| D37 | 1 | A product's price is its cheapest active in-stock offer (`price_from_cents`); products with no such offer are not listed in the Store | One number per card, and the price filter and sort use it. Out-of-stock display belongs to the Phase 2 product page. |
+44	| D38 | 1 | Platform, region and genre are stored as display text (`Steam`, `Global`, `RPG`); `GET /api/filters` returns the values that exist, with counts | One source of truth in the database, so the frontend needs no value lists. |
+45	| D39 | 1 | Several values of one filter are OR, different filters are AND. Filter counts cover the whole catalog and do not change with the current selection | A shortcut: faceted counts would need one query per filter group. |
+46	| D40 | 1 | The seed uses real game titles as names only; descriptions, sellers, prices, stock and popularity are generated. `cover_url` stays empty and the frontend draws a placeholder tile. The seed is deterministic and needs `-reset` to replace existing data | Names are plain facts and make the Phase 3 typo test realistic. Publishers' cover art is copyrighted. Fixed data makes tests repeatable. |
+47	| D41 | 1 | One currency (`EUR`) in the data and the API for now | A shortcut: the schema keeps a `currency` column, so more currencies can be added later. |
+48	| D42 | 1 | The Store URL carries the API's own parameter names, with prices in cents (`price_min=1000`) | Simplest mapping between URL, state and request. Euros are shown only in the inputs. |
+49	| D43 | 1 | Product cards are not clickable until Phase 2 | There is no product page yet; no dead links. |
+50	| D44 | 1 | Offset pagination (`page`, `page_size`, maximum 60) with a separate total count | About 150 products; keyset pagination is not needed. |
+51	| D45 | 1 | The catalog tables add `unique (product_id, seller_id)` on offers and an index on `products(genre)` | One offer per seller per product, and the genre filter is used on every Store request. |
+52	| D46 | 1 | Phase 1 QA stays small: CI, API integration tests on a small fixture, and three Playwright tests. The skipped Phase 0 QA (D30) is folded in as T1.1 and the health test in T1.2 | The owner asked for simple tests. |
+53	| D47 | 1 | Owner request during Phase 1 (B1.7): three more filters, `country`, `product_type` and `os`, in `GET /api/products` and `GET /api/filters`. The seed grows to 174 products with 30 non-game ones (software, eGift cards, top-ups, and so on). This replaces "about 150 products" in D40 | The owner wanted a Store closer to Eneba's. Non-games have an empty `genre`, and some an empty `platform`; they are left out of those counts. |
+54	| D48 | 1 | `country` is derived from `region`, not stored: a fixed list of 39 countries in `countries.go`, each mapped to a region (United Kingdom, Norway, Switzerland and Iceland count as Europe). A country matches `Global` products plus products of its region | A shortcut: no per-country availability data. The list needs a code change to grow. |
+55	| D49 | 1 | The operating systems of games are generated by the seed (fixed seed), not real. Items in `GET /api/products` carry neither `product_type` nor operating systems | A shortcut: Phase 2's product page can add them if needed. Cards only need what they show. |
+56	| D50 | 1 | Known limits in the catalog query: the count and the page are two queries without a shared transaction, so `total` can differ from the page by one in a rare race; filter lists are sorted in database collation order (`Racing` before `RPG`); an empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given; NUL bytes and invalid UTF-8 in a filter value are replaced so they match nothing | Acceptable for a read-only demo catalog. A transaction or a fixed collation can be added if it ever matters. |
+57	| D51 | 1 | Phase 1 QA is skipped: no CI (T1.1), no API integration tests (T1.2) and no Playwright tests (T1.3). The owner checked the phase by hand | The owner judged the manual check enough for now. This repeats D30: CI is still missing, so the `backend` and `frontend` required checks and "deploy after CI" cannot be set up. |
+58	| D52 | 1 | Owner request 2026-12-11: the country filter is a single-choice dropdown without counts, not a checkbox list. A shared link with several countries shows "N countries", and choosing one replaces them | Matches Eneba's design. The API still returns country counts; the UI ignores them. Replaces the country checkbox list in F1.3. |
+59	| D53 | 1 | Owner request 2026-12-11: the filter sidebar follows Eneba's look and order: price range, country, type, operating system, platform, genre, region. Groups with no values are hidden. Groups collapse with an arrow and show a count badge | Matches Eneba's store. Replaces the platform, region, genre order in F1.3. |
+60	| D54 | 1 | Owner request 2026-12-11: a categories menu in the header opens a drawer with the Eneba category tree from `docs/eneba-categories.md`. Items with an existing filter link to `/store` with that filter. The other 131 items are greyed out as "not available yet". The tree is hardcoded in `menu.ts`. "Trending now" opens Games by popularity; "Cheap Steam games" opens Steam sorted by price; "Origin Games" maps to the EA App platform. About 10 linked items return no products | The owner wanted Eneba's navigation without new filters. Hardcoding keeps it simple. Limits: the tree needs a code change to update, and `docs/eneba-categories.md` must be committed with the code, since the test reads it. |
+61	| D55 | 1 | A reversed price range in the URL (`price_min` above `price_max`) is swapped and read the other way round, not reset to the defaults as F1.1 said | Keeps what the user meant and never shows an error. Shortcut: the URL stays reversed until the next filter change. |
+62	| D56 | 2 | The product page is at `/products/:slug`, matching the API path `/api/products/{slug}` | One name for the same thing, so the frontend's route and request match the backend's. |
+63	| D57 | 2 | The product page lists only active offers with stock above 0; out-of-stock and inactive offers are hidden, not shown as "sold out". A product with no such offer still opens, with no offers and a null `price_from_cents` | Owner decision. D37 left the out-of-stock display to this phase. A direct link to an out-of-stock product should still show a page, not a 404. Shortcut to review: the page shows "No sellers have this product in stock right now." (default; owner may object). |
+64	| D58 | 2 | "Add to cart" is disabled until Phase 6 | Owner decision. The button is visible, so the layout is final, but it does nothing. |
+65	| D59 | 2 | Product cards become whole-card links to the product page. The placeholder cover moves to `src/shared/` so the card and the product page share it | Owner decision (D43 deferred clickable cards to this phase). A feature may not import another feature's files (organizing-frontend-features). |
+66	| D60 | 2 | The header gets no "Store" link. The Store is reached through Categories > All offers | Owner decision. This closes the Phase 1 open item and supersedes the header link in F1.1. |
+67	| D61 | 2 | The product page shows the product type and the operating systems | Owner decision. D49 deferred them to this phase; they are stored already, so no migration is needed. |
+68	
+69	| D62 | 2 | Phase 2 QA is three simple Go integration tests (unknown slug gives 404, offers are sorted by price, inactive and out-of-stock offers are left out). Frontend tests come with each component, as before. CI is still missing (D51) | Owner asked for simple tests and the three checks proposed in the discussion. |
+70	| D63 | 2 | Owner request: the product page splits offers into "Recommended offers" (the two best-rated sellers, ties by lower price) and "Other offers" (the rest, in the API's price order) | Matches the reference layout the owner chose. Replaces the single offers list in F2.3. |
+71	| D64 | 2 | Owner request: offer rows and the summary card use "Buy now" and "Add to cart", both disabled | Matches the reference layout. Extends D58, which disabled only "Add to cart". |
+72	| D65 | 2 | Owner decision: the product page keeps the "Digital key" and "Instant refunds" rows, with the wording the owner gave, to simulate the real Eneba product page for the demo | The owner chose to keep them. This goes against the plan rule on not copying Eneba text (§1, D26), and "Instant refunds" describes a refund feature this demo does not have. Accepted as a demo risk; revisit before any wider release. |
+73	| D66 | 2 | The frontend keeps its own country-to-region map (`features/product/countryFitsRegion.ts`), copied from `countries.go`, for the region check on the product page | A shortcut: no endpoint exposes the mapping. Upgrade: return each country's region from `/api/filters` so the two lists cannot drift. |
+74	| D67 | 2 | Owner request: the product page layout follows the reference: a three-column hero (cover, details, price card), then a full-width offers section; the price card's "+N offers" link jumps to it | Matches the reference layout. No API change. |
+75	| D68 | 3 | Search covers only products with an active, in-stock offer, the same rule as the Store | Search must not lead to empty product pages (D37). Non-game products are included. |
+76	| D69 | 3 | A product matches a query when its name starts with the query (case-insensitive), or when the query is similar to one of its words (trigram word similarity of at least 0.4). Results rank by: name starts with the query, then similarity, then popularity, then id | One rule handles typos and partial words. The 0.4 threshold is a starting value; the backend tests check it against the seed. |
+77	| D70 | 3 (superseded by D74) | The header search is on every page except the checkout page (checkout arrives in Phase 6). On desktop it is a field; on mobile an icon opens a full-width field. The Store has no search box of its own; name search is in the header | Owner decision. Search is reachable from anywhere, and the Store stays focused on filters. |
+78	| D71 | 3 (superseded by D74) | `GET /api/search` returns the same paged list as `GET /api/products`; a blank or over-100-character `q` gives 400. `GET /api/search/suggest` returns at most 5 items, and an empty list for `q` under 2 characters | Owner decision (recommended). The suggest endpoint can be called while typing without error noise. |
+79	| D72 | 3 | The product card, product grid and pagination move from `features/store` to `src/shared/` so the search page can reuse them | The organizing skill: code used by two features moves to shared. Behavior does not change. |
+80	| D73 | 3 | Phase 3 QA is five Go integration tests (typo, partial word, no match, offer scope, suggest limits). Playwright is omitted for this phase | Owner decision. CI is still missing (D51). |
+81	| D74 | 3 | Owner decision: search moves into the Store. `GET /api/search` (the full result list) and the `/search` page are removed. `q` is a parameter of `GET /api/products` and `GET /api/filters`. The header search, recent searches and Enter all go to `/store?q=<text>` | Supersedes D70 ("the Store has no search box") and D71 (the separate result list). Eneba's own store uses one page for search and browsing. `GET /api/search/suggest` stays for the dropdown. |
+82	| D75 | 3 | With `q` and no `sort`, results use relevance order (name starts with `q`, then similarity, then popularity, then id). `relevance` is not accepted as a `sort` value; it is chosen by the server. An explicit `sort` still wins. Filter counts and the price range cover only the products matching `q` | Keeps one list, with the Store's filters working on search results. The UI shows "Relevance" in the sort list only while a text is set. |
+83	| D76 | 3 | Owner request: search looks like Eneba's (checked with the `replicating-reference-page` skill). The field sits next to the logo, with a dropdown of product rows and recent searches (last 5, kept in `localStorage`). Mobile is a full-screen field. Active filters show as chips, including the text. Shortcuts: suggestion rows use a placeholder thumbnail (`cover_url` is not in suggestions); each selected value is its own chip (Eneba groups them by type) | Owner decision. Recent searches live in the browser only; nothing is sent to the server. |
+84	| D77 | 3 | Owner request: the "no match" message and its button copy Eneba's wording ("Sorry, we could not find any match to:", "View popular products"). The icon is our own drawing | Owner decision, the same reasoning as the 404 page (D26). This copies Eneba's text, which the plan (§1) forbids. Accepted as a demo risk; revisit before any wider release. |
+85	| D78 | 3 | Shared code after Phase 3: `ProductCard`, `ProductGrid` and `Pagination` live in `src/shared/` (D72). `httpx.OrEmpty` and `httpx.QueryInt` are shared by the backend packages. The in-stock offer join (D37) is still written twice, in `catalog` and `search`, on purpose | Known duplication. The two copies must change together; a future shared SQL fragment would need its own decision. |
+86	| D79 | 3 | Phase 3 QA test T3.1 is re-pointed at `GET /api/products?q=` and `GET /api/search/suggest`, since `/api/search` no longer exists. Playwright stays omitted (D73) | The old test checked the removed endpoint. |
+87	| D80 | 3 | Test harness fix, with the owner's permission: `testPool` in `catalog/repository_test.go` sets `search_path` to `catalog_test,public`, so the `pg_trgm` operator class (installed in `public`) is found by the migrations and queries under test. Test code only | Needed for the trigram index migration (`0004`) to run in the test schema. Also fixed T2.1's setup, which still passes 4 of 4. |
+88	| D81 | 4 | Owner decision: the homepage is, top to bottom: banners, a category slider, "Recommended for you" (5 products), "Top games by popularity" (slider of 15, 3 pages of 5), "Best selling eGift Cards" (slider), "Best selling gift cards" (slider), and genre squares. The plan's deals and new releases blocks (optional) are not built | Owner's layout, modelled on Eneba's home page. The header with search and categories already exists. |
+89	| D82 | 4 | A `sales` table holds seeded fake sales. Best sellers are ranked by total sold quantity, then popularity, then id; products with no sales follow, ordered by popularity (the fallback). "Recommended for you" is the top 5 overall, not personalized. The popularity blocks use the `popularity` column (D36) | The plan asks for best sellers computed from sales. There is no user history, so nothing can be personal. Phase 6 will decide how real orders feed the same ranking. |
+90	| D83 | 4 | Four banners in a `banners` table with `image_url` (1500:400, open) and `thumb_url` (200:400, closed), and no subtitle (plan §7 had one; the text is in the images). One banner is open at a time: click or Enter opens one, the first is open by default, no auto-rotation. Each banner links to a Store filter. The owner supplies the images in `app/frontend/public/banners/`; the seed's file names (`banner-1.jpg`, `banner-1-thumb.jpg`, and so on) are placeholders the owner may rename | Owner decision on the images and the one-open rule. The links and the title text are the team-lead's defaults. |
+91	| D84 | 4 | The category slider has 14 items: 8 product types, then 6 platforms. A type item filters by that type only, a platform item by that platform only. `label` equals `value`. Icons are our own drawings chosen by a slug, with no brand logos | Owner decision (14 items). Own drawings avoid using platform trademarks as logos. |
+92	| D85 | 4 | The seed adds 12 more `eGift Cards` and 12 more `Gaming eCards` products (16 each), with real brand names as plain text (D40). "Best selling eGift Cards" shows type `eGift Cards`; "Best selling gift cards" shows type `Gaming eCards` | A 15-item slider needs 15 products; the seed had only 4 of each type. |
+93	| D86 | 4 | The genre squares are purple, with an icon and the genre name, and link to `/store?genre=<value>`. The frontend agent takes the look from Eneba's home page with the reference skill and builds it with our own icons and the design tokens | Owner decision. |
+94	| D87 | 4 | Each homepage block is independent: loading shows a placeholder, an error shows a small message with a retry for that block only, and an empty block renders nothing, with no heading | Meets the plan's "each block loads, fails and renders empty on its own". Empty blocks hide so the page has no bare headings. |
+95	| D88 | 4 | Phase 4 QA is five simple Go integration tests, one per home endpoint (T4.1). Playwright is omitted for this phase. CI is still missing (D51) | Owner decision on Playwright. |
+96	| D89 | 4 | Banner images are embedded in the backend (`internal/platform/media`, served at `/banners/*`, cached for 1 hour) and no longer live in the frontend. The API puts `MEDIA_BASE_URL` in front of the stored paths; unset keeps them relative. A missing image returns 404, not `index.html` | One binary holds everything it serves, and the database and seed paths stay host-independent. A new image needs a rebuild. |
+97
+```
+
+### [2026-12-12T15:52:34.601Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md
+```
+
+### [2026-12-12T15:52:34.642Z] tool
+
+**tool_result**
+
+```
+1	# Backend tasks (backend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `B<phase>.<number>`, for example `B4.1` is task 1 of phase 4. Each task lists what to build, where, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
+9	- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
+10	- Indent with tabs. Write tests for new code. Run `go vet ./...`, `go build ./...` and `go test -count=1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
+11	- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+12	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+13	- Never run git commands that change anything. Never print or log secrets.
+14	
+15	## Phase 4: Homepage blocks
+16	
+17	Contract: `dev.docs/api.md` (the "Homepage blocks" section: `/api/home/banners`, `/categories`, `/best-sellers`, `/popular`, `/genres`) and `api/openapi.yaml` (tag `home`). Decisions D81–D88 apply.
+18	
+19	Order: B4.1 first. Then B4.2 and B4.3 can run in parallel. B4.4 last.
+20	
+21	### B4.1 Migration for banners and sales
+22	- What: migration `0005_home.sql` (with a down section):
+23	  - `banners` (`id`, `title`, `image_url`, `thumb_url`, `link_url`, `position` integer, `active` boolean default true). No subtitle: the text is in the images (D83).
+24	  - `sales` (`id`, `product_id` references `products` on delete cascade, `quantity` integer above 0, `sold_at` timestamptz default now()), with an index on `product_id`.
+25	  - Extend the migration test so it checks that both tables exist.
+26	- Where: `internal/platform/database/migrations/0005_home.sql` and its test.
+27	- Done when: the migration runs on a fresh database and the test passes.
+28	
+29	### B4.2 Seed: more gift cards, sales and banners
+30	- What: extend `cmd/seed` (and `internal/catalog/seed.go`, `seed_data.go`, or where the seed lives), keeping it deterministic. `-reset` must clear and refill the new tables too.
+31	  - **Gift cards (D85):** add 12 more `eGift Cards` products and 12 more `Gaming eCards` products, so each type has 16 and a 15-item slider fills. Real brand names as plain text, as for games (D40). Suggestions, change as you like: eGift Cards: Google Play, Roblox, Uber, Starbucks, IKEA, Zalando, Spotify and Netflix in other amounts; Gaming eCards: denominations such as "Steam Wallet Gift Card 20 EUR", "PlayStation Store Gift Card 50 EUR", "Xbox Gift Card 25 EUR", "Nintendo eShop Card 20 EUR", Epic Games. Names and slugs must be unique. Each gets offers like the existing products.
+32	  - **Sales (D82):** per product, between 0 and about 12 `sales` rows over the last 90 days, each with quantity 1 to 5. More popular products get more rows on average. About 10% of products get none, so the "no sales" fallback is exercised. Use the seed's fixed random source.
+33	  - **Banners (D83):** four rows, positions 1 to 4, all active, with these (our own wording; the owner supplies the image files and may rename them, then the seed is updated):
+34	    1. title "Top Steam deals", `image_url` `/banners/banner-1.jpg`, `thumb_url` `/banners/banner-1-thumb.jpg`, `link_url` `/store?platform=Steam&sort=price_asc`
+35	    2. title "Best RPG games", `/banners/banner-2.jpg`, `/banners/banner-2-thumb.jpg`, `/store?genre=RPG`
+36	    3. title "Gift cards for every platform", `/banners/banner-3.jpg`, `/banners/banner-3-thumb.jpg`, `/store?product_type=Gaming%20eCards`
+37	    4. title "Fresh releases", `/banners/banner-4.jpg`, `/banners/banner-4-thumb.jpg`, `/store?product_type=Game&sort=newest`
+38	  - The seed's printed counts include the new tables.
+39	- Where: `cmd/seed`, `internal/catalog` (seed files).
+40	- Done when: running `go run ./cmd/seed -reset` on a throwaway schema or database creates 16 products of each gift type, sales rows, and 4 banners; the existing seed tests still pass, with new checks for the counts.
+41	
+42	### B4.3 Home endpoints
+43	- What: a new `internal/home` package with `repository.go`, `service.go` and `handler.go`. Each endpoint is a separate small function, with no shared state between them (the blocks are independent modules).
+44	  - `GET /api/home/banners`: active banners by `position`, then `id`. `{ "items": [...] }`; never `null`.
+45	  - `GET /api/home/categories`: product types in the fixed order (Game, DLC, Software, Game points, eGift Cards, Gaming eCards, Subscription, Direct Top-up), then platforms (Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games). Keep only values with at least one listed product. `label` equals `value`; `kind` is `type` or `platform`; `icon` is the slug listed in `dev.docs/api.md`.
+46	  - `GET /api/home/best-sellers?product_type=&limit=`: ranked by total sold quantity, then `popularity`, then `id`. Products with no sales follow. `limit` default 10, above 20 becomes 20, a non-integer or below 1 is 400 `invalid_parameter`. An unknown `product_type` gives an empty list. Items are `ProductSummary` (same fields as `/api/products`).
+47	  - `GET /api/home/popular?product_type=&limit=`: ranked by `popularity`, then `id`, with the same `limit` and `product_type` rules.
+48	  - `GET /api/home/genres`: genres with at least one listed product and a non-empty `genre`, with counts, most products first, then by name.
+49	  - Listed means an active offer in stock, as in `catalog` (D37). Write the same join in `home`'s repository. This is a third copy (D78); mention it in your Notes so the team-lead can decide on one shared place afterwards.
+50	  - Register the routes in `internal/platform/server` through a small `Home` interface, as for `Catalog`, and wire it in `cmd/server/main.go`.
+51	- Where: `internal/home/`, `internal/platform/server/`, `cmd/server/main.go`. Reuse `httpx.QueryInt` and `httpx.OrEmpty`.
+52	- Done when: all five endpoints return the documented shapes against a seeded database, and `go vet`, `go build` and `go test` pass.
+53	
+54	### B4.4 Handler tests
+55	- What: unit tests with a fake repository, in the style of the B3.2 tests:
+56	  - Each endpoint's 200 shape, with empty lists as `[]`, not `null`.
+57	  - `limit`: default, clamp above 20, and 400 for `limit=0`, `limit=abc`; the repository is not called on a 400.
+58	  - `product_type` reaches the repository unchanged.
+59	  - Route rows for the five paths in the `internal/platform/server` test.
+60	- Do not repeat the database checks (ranking, scope, ordering). QA checks those in T4.1.
+61	- Where: `internal/home/handler_test.go`, and the server test file.
+62	- Done when: the tests pass with `go test -count=1 ./...`.
+63	
+64	## Phase 4 addition: banner images hosted by the backend
+65	
+66	The server hosts the banner images and the API returns their full URLs. It ships together with F4.7 and F4.8. Order: B4.5, B4.6, B4.7, then B4.8.
+67	
+68	Contract:
+69	- `GET /api/home/banners` keeps the same JSON field names.
+70	- `image_url` and `thumb_url` are `MEDIA_BASE_URL` + the stored path, for example `http://localhost:5173/banners/banner-1.jpg`. If `MEDIA_BASE_URL` is unset or empty, they stay relative (`/banners/banner-1.jpg`).
+71	- `link_url` never changes. A missing image returns 404.
+72	- The database, migrations, seeded paths and Dockerfile do not change.
+73	
+74	### B4.5 Serve embedded images
+75	- What:
+76	  - Move the 8 `.jpg` files from `app/frontend/public/banners/` to `internal/platform/media/files/banners/`.
+77	  - New package `media` with `func Handler() http.Handler`: it serves the request path from the `files` folder, embedded with `//go:embed files`. Success responses have `Cache-Control: public, max-age=3600`. A missing file or a folder is `httpx.NotFound` (no directory listing).
+78	  - `server.NewRouter` gets a `media http.Handler` parameter before `frontend`, registered for `GET` and `HEAD /banners/*`.
+79	- Where: `internal/platform/media/`, `internal/platform/server/`, `cmd/server/main.go`, the `NewRouter` calls in `internal/catalog/product_integration_test.go` and `search_integration_test.go` (pass `http.NotFoundHandler()`), and a new test in `internal/catalog/seed_test.go`.
+80	- Done when, with tests for each:
+81	  - `GET /banners/banner-1.jpg` is 200, `image/jpeg`, with the cache header; `HEAD` is 200 with no body.
+82	  - `/banners/missing.jpg`, `/banners/` and `/banners/../media.go` are 404 `not_found`, not cached as public.
+83	  - `POST /banners/a.jpg` is 405, and `/store` still reaches the frontend.
+84	  - Every `imageURL` and `thumbURL` in `seedBanners` returns 200 from `media.Handler()`.
+85	
+86	### B4.6 Missing images return 404
+87	- What: today a missing image returns 200 with `index.html`. Treat a missing file with an image extension (`.png .jpg .jpeg .webp .avif .gif .svg .ico`, case-insensitive) like a missing `assets/` file.
+88	- Where: `internal/platform/web/web.go` and `web_test.go`.
+89	- Done when: tests with a temporary folder holding `index.html` show 404 for `/missing.jpg`, `/x/missing.PNG` and `/favicon.ico`, and `index.html` for `/store`.
+90	
+91	### B4.7 `MEDIA_BASE_URL`
+92	- What:
+93	  - `Config.MediaBaseURL`, read from `MEDIA_BASE_URL`. A trailing `/` is trimmed. It must be an `http` or `https` URL with a host and no query or fragment; otherwise startup fails with an error naming the variable.
+94	  - `home.NewService(repo Repository, mediaBaseURL string)`. It puts the base URL in front of `image_url` and `thumb_url` paths that start with a single `/`.
+95	- Where: `internal/platform/config/`, `internal/home/service.go` and `handler_test.go`, `cmd/server/main.go`. Do not edit `.env`.
+96	- Done when, with tests for each:
+97	  - Config: unset gives `""`; `http://localhost:5173/` gives `http://localhost:5173`; `https://example.com` is kept; `localhost:5173`, `ftp://x`, `https://`, `https://x.com?a=1` and `https://x.com#a` fail.
+98	  - Home: with base `https://cdn.test`, `/banners/a.jpg` becomes `https://cdn.test/banners/a.jpg` in both image fields; with base `""` it is unchanged; `https://other.test/a.jpg` and `//other.test/a.jpg` are unchanged; no banners is still `{"items":[]}`.
+99	
+100	### B4.8 Documentation
+101	- What:
+102	  - `dev.docs/api.md` and `api/openapi.yaml`: full URLs, the relative fallback and the 404.
+103	  - `DECISIONS.md`: images are embedded in the backend; the base URL comes from `MEDIA_BASE_URL`.
+104	  - `README.md`: the new image folder, and `MEDIA_BASE_URL` (local `http://localhost:5173`, remote: the public site URL). There is no `.env.example`.
+105	  - `internal/catalog/seed_data.go`: the comment about the image folder.
+106	- Done when: `gofmt -l .` prints nothing, and `go vet`, `go build` and `go test` pass.
+107
+```
+
+### [2026-12-12T15:52:34.965Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+```
+
+### [2026-12-12T15:52:35.004Z] tool
+
+**tool_result**
+
+```
+1	# Frontend tasks (frontend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/frontend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `F<phase>.<number>`, for example `F4.1` is task 1 of phase 4. Each task lists what to build, where, which endpoints it uses, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/frontend/` and only in the files a task names. npm commands run inside `app/frontend/`.
+9	- React, TypeScript (strict), Tailwind CSS with the design tokens, React Router, Redux Toolkit with RTK Query for server data. No TanStack Query.
+10	- Indent with tabs. Few comments: only where the logic is confusing. Write tests for new components. Run lint, typecheck, tests and the build, and report the results in `status/frontend.md`.
+11	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+12	- Never run git commands that change anything.
+13	- Until the backend endpoints exist (B4.3), mock `fetch` in tests. When the backend is running and re-seeded, check the page against it.
+14	- Feature folders follow the `organizing-frontend-features` skill: outside code imports a feature only through its `index.ts`, and a feature never imports another feature's files. Code used by two features goes to `src/shared/`.
+15	
+16	## Phase 4: Homepage blocks
+17	
+18	Contract: `dev.docs/api.md` (the "Homepage blocks" section) and `api/openapi.yaml` (tag `home`). Decisions D81–D88 apply.
+19	
+20	**Look.** Use the `replicating-reference-page` skill on Eneba's home page to find the layout and styling of each block (the banner strip, the category slider, the product sliders, the section headings, and the purple genre squares), then build the same with our own data, our own icons and our own text (D86). The owner provides the banner images; until they exist, the page must not break (see F4.2).
+21	
+22	The page, top to bottom (the header with search and categories already exists):
+23	1. banners
+24	2. category slider
+25	3. "Recommended for you"
+26	4. "Top games by popularity"
+27	5. "Best selling eGift Cards"
+28	6. "Best selling gift cards"
+29	7. genre squares
+30	
+31	Nothing is hardcoded except headings and icons. Every block gets its data from its own endpoint.
+32	
+33	Order: F4.1 first. F4.2 to F4.5 can then run in parallel (each only needs its data from F4.1, mocked at first). F4.6 last.
+34	
+35	### F4.1 Endpoints and types
+36	- What: RTK Query endpoints in `src/api/` with hand-written types from `api/openapi.yaml`:
+37	  - `getHomeBanners`, `getHomeCategories`, `getHomeGenres` (no arguments);
+38	  - `getBestSellers({ product_type?, limit })` and `getPopular({ product_type?, limit })`, which omit empty arguments.
+39	  Types: `HomeBanner`, `HomeCategory`, `HomeProducts` (items are the existing `ProductSummary`), and the genre items (the existing `FilterValue` shape).
+40	- Where: `src/api/`.
+41	- Done when: tests with a mocked `fetch` check the request URLs, including `product_type` with a space ("eGift Cards") being encoded.
+42	
+43	### F4.2 Banner strip
+44	- What: `BannerStrip` shows the banners from `getHomeBanners`.
+45	  - One banner is open at a time and shows its `image_url` (1500:400). The others show their `thumb_url` (200:400). The first banner is open by default.
+46	  - A closed banner opens on click or on Enter or Space. Clicking the open banner follows its `link_url` (a site path; use the router's link). No auto-rotation.
+47	  - The banner's `title` is the images' accessible name (`alt`). The strip keeps its height from the aspect ratios, so a missing image does not collapse it, and the `alt` text shows instead.
+48	  - Mobile: the open banner at full width, with the closed ones in a row beneath it (tap to open).
+49	- Where: `src/features/home/BannerStrip.tsx`.
+50	- Done when: tests cover the first banner open, opening another (the previous one closes), the link on the open banner, and the keyboard.
+51	
+52	### F4.3 Category slider
+53	- What: `CategorySlider` shows the 14 items from `getHomeCategories` in a horizontal row with previous and next arrows. Each item has an icon, the label, and links to `/store?product_type=<value>` (kind `type`) or `/store?platform=<value>` (kind `platform`), one filter only (D84). Icons are our own simple drawings, chosen by the `icon` slug (the list is in `dev.docs/api.md`); an unknown slug shows a generic icon. No brand logos.
+54	- Where: `src/features/home/CategorySlider.tsx` and `src/features/home/icons/`.
+55	- Done when: tests cover the links for both kinds, the generic icon for an unknown slug, and the arrows.
+56	
+57	### F4.4 Product blocks
+58	- What:
+59	  - `ProductSlider`: a block with a heading, up to 15 `ProductCard`s (the shared card) shown 5 per page, with previous and next arrows and page dots (3 pages). On mobile it is a horizontal row you can swipe, with about 2 cards in view. Arrows are disabled at the ends.
+60	  - "Recommended for you": 5 cards in one row (no slider), from `getBestSellers({ limit: 5 })`. On mobile it is a swipeable row.
+61	  - Three sliders: "Top games by popularity" (`getPopular({ product_type: 'Game', limit: 15 })`), "Best selling eGift Cards" (`getBestSellers({ product_type: 'eGift Cards', limit: 15 })`) and "Best selling gift cards" (`getBestSellers({ product_type: 'Gaming eCards', limit: 15 })`).
+62	  - Fewer than 15 items still works: pages are filled as far as the items go, and no dots show for a single page.
+63	- Where: `src/features/home/ProductSlider.tsx`, `RecommendedBlock.tsx` (or one small component per block).
+64	- Done when: tests cover the paging (3 pages of 5, disabled arrows at the ends, dots), fewer than 15 items, and the 5-card block.
+65	
+66	### F4.5 Genre squares
+67	- What: `GenreSquares` shows one purple square per genre from `getHomeGenres`, with an icon and the genre name, as a responsive grid. Each square links to `/store?genre=<value>`. Icons are our own drawings keyed by the genre value, with a generic icon for an unknown one. Heading in our own words: "Browse by genre". The purple and the shape come from Eneba's home page via the reference skill, using the design tokens.
+68	- Where: `src/features/home/GenreSquares.tsx`.
+69	- Done when: tests cover the links, the names, and the generic icon.
+70	
+71	### F4.6 Page composition and independence
+72	- What: replace the placeholder in `src/pages/HomePage.tsx` with the seven blocks above, in that order. Each block has its own states, so one failing block does not affect the others (D87):
+73	  - loading: a simple placeholder with the block's height;
+74	  - error: a small message ("Could not load this block.") with a "Try again" button that refetches only that block;
+75	  - empty: the block renders nothing, with no heading.
+76	  Remove the "Browse the store" placeholder; the Store stays reachable through the Categories menu and the category slider (D60).
+77	- Where: `src/pages/HomePage.tsx`, `src/features/home/index.ts` (exports the blocks).
+78	- Done when: tests cover each state of one block, and a test makes one endpoint fail while the other blocks still render. Checked by hand against the running backend at 1280 px and 390 px.
+79	
+80	## Phase 4 addition: banner images hosted by the backend
+81	
+82	The backend now hosts the banner images and returns their URLs. It ships together with B4.5 to B4.8. The frontend needs no environment variable.
+83	
+84	Contract: `image_url` and `thumb_url` may be absolute (`http://localhost:5173/banners/banner-1.jpg`) or relative (`/banners/banner-1.jpg`). Use them as they are and never add a host.
+85	
+86	Do not move or delete `public/banners/`: the backend task B4.5 moves it.
+87	
+88	### F4.7 Dev proxy
+89	- What: add `'/banners': backend` to `server.proxy`, in the existing object form.
+90	- Where: `vite.config.ts`.
+91	- Done when: with both servers running, `http://localhost:5173/banners/banner-1.jpg` returns the image.
+92	
+93	### F4.8 Banner background images
+94	- What:
+95	  - In `BannerStrip`, replace the two `<img>` elements with two empty `<div>` elements, thumbnail first, each with `backgroundImage` set to `url("<the API URL>")`.
+96	  - Use `bg-cover bg-center` instead of `object-cover`. Keep the positioning, the cross-fade and the link's `aria-label`.
+97	  - This replaces the `alt` text rule in F4.2: a missing image leaves a blank tile, the strip keeps its height, and the link keeps its name from `aria-label`.
+98	- Where: `src/features/home/BannerStrip.tsx` and `BannerStrip.test.tsx`.
+99	- Done when: a test, written first, checks that each banner link's two children have the API's `thumb_url` and `image_url` as background images and that there is no `<img>`; the existing tests pass. Checked by hand at 1280 px and 390 px.
+100
+```
+
+### [2026-12-12T15:52:35.307Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+```
+
+### [2026-12-12T15:52:35.358Z] tool
+
+**tool_result**
+
+```
+1	# Tester tasks (qa-tester)
+2	
+3	Written by the team-lead after each phase discussion. The qa-tester reads this file, `dev.docs/api.md` and the other agents' status files, and reports progress in `status/tester.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `T<phase>.<number>`, for example `T4.1` is task 1 of phase 4. Each task lists what to test, which backend (`B`) and frontend (`F`) tasks it covers, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/testing/` and only in the shared files a task names. You may add `*_test.go` files in `app/backend/` when a task says so, and edit CI files when a task says so. Never change application code; report bugs with the task ID and owning agent.
+9	- **Keep the tests simple.** A few clear tests that check the important behavior, table-driven where it fits, small helpers, no clever abstractions. Do not test things that are already covered by the backend's own unit tests.
+10	- Indent with tabs. YAML files (CI) use spaces because YAML does not allow tabs. Few comments.
+11	- Tests must be deterministic: no fixed sleeps, wait on conditions.
+12	- Never copy cookie, storage or secret values into reports or logs.
+13	
+14	## Phase 4: Homepage blocks
+15	
+16	Order: T4.1 needs B4.1 and B4.3. Playwright is omitted for this phase (D88). CI is still missing (D51).
+17	
+18	### T4.1 Home endpoint integration tests
+19	- Covers: B4.1, B4.3 (the database side)
+20	- What: five checks, one per endpoint, in `app/backend/internal/catalog/home_integration_test.go`. It sits next to the earlier T2.1 and T3.1 tests so it can reuse the `testPool` helper, which cannot be imported from another package. Run against a real database from `TEST_DATABASE_URL` (skip with a clear message if it is unset). Insert a small fixture inside the test, not the full seed, and call the real router with `httptest`:
+21	  1. **Banners:** an inactive banner is not returned; the active ones come in `position` order.
+22	  2. **Best sellers:** products come in order of total sold quantity; a product with no sales comes after those with sales (ordered by popularity); `product_type` filters; `limit` limits; a product with no in-stock offer never appears.
+23	  3. **Popular:** products come in `popularity` order; `product_type` filters; `limit` limits.
+24	  4. **Categories:** types come first, then platforms, in the order in `dev.docs/api.md`; a type or platform with no listed product is left out.
+25	  5. **Genres:** counts are right, the order is most products first, and a product with an empty genre is not counted.
+26	- Done when: the five checks pass against a real database.
+27
+```
+
+### [2026-12-12T15:52:35.778Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+offset: 150
+```
+
+### [2026-12-12T15:52:35.819Z] tool
+
+**tool_result**
+
+````
+150	{
+151		"items": [
+152			{ "id": 12, "slug": "the-witcher-3-wild-hunt-steam", "name": "The Witcher 3: Wild Hunt", "platform": "Steam", "price_from_cents": 599, "currency": "EUR" }
+153		]
+154	}
+155	```
+156	
+157	- At most 5 items. `platform` is `""` for products tied to no platform.
+158	- Used by: header search suggestions (debounced while typing)
+159	- Tasks: B3.1, B3.2, F3.1, F3.2, T3.1
+160	
+161	### Homepage blocks (Phase 4)
+162	
+163	Each homepage block has its own endpoint and is fetched on its own, so one failing block never breaks the others. Home lists return `{ "items": [...] }` only (no `page` or `total`). Product items are the same `ProductSummary` as in `GET /api/products`, so the Store's product card is reused. Only listed products (an active offer in stock, D37) appear.
+164	
+165	### GET /api/home/banners
+166	- Phase: 4
+167	- Status: built
+168	- Auth: public
+169	- Response 200: active banners in `position` order, then `id`:
+170	
+171	```json
+172	{
+173		"items": [
+174			{ "id": 1, "title": "Top Steam deals", "image_url": "http://localhost:5173/banners/banner-1.jpg", "thumb_url": "http://localhost:5173/banners/banner-1-thumb.jpg", "link_url": "/store?platform=Steam&sort=price_asc" }
+175		]
+176	}
+177	```
+178	
+179	- `image_url` is the full-size image (1500:400), shown when the banner is open. `thumb_url` is the small image (200:400), shown when it is closed. `title` is the images' accessible name. `link_url` is a site path and never changes.
+180	- `image_url` and `thumb_url` are `MEDIA_BASE_URL` followed by the stored path. If `MEDIA_BASE_URL` is unset or empty, they are relative (`/banners/banner-1.jpg`).
+181	- The images are served by the backend at `GET` and `HEAD /banners/*`, with `Cache-Control: public, max-age=3600`. A missing image is 404 `not_found`.
+182	- Used by: banner strip on the homepage
+183	- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.2, B4.5, B4.6, B4.7, B4.8, F4.7, F4.8, T4.1
+184	
+185	### GET /api/home/categories
+186	- Phase: 4
+187	- Status: planned
+188	- Auth: public
+189	- Response 200: product types first (Game, DLC, Software, Game points, eGift Cards, Gaming eCards, Subscription, Direct Top-up), then platforms (Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games). Only values that have a listed product are returned, so up to 14 items:
+190	
+191	```json
+192	{
+193		"items": [
+194			{ "label": "Game", "kind": "type", "value": "Game", "icon": "game" },
+195			{ "label": "Steam", "kind": "platform", "value": "Steam", "icon": "steam" }
+196		]
+197	}
+198	```
+199	
+200	- A `type` item opens `/store?product_type=<value>`, a `platform` item opens `/store?platform=<value>` (one filter only). `icon` is a slug; the frontend maps it to its own drawing. Slugs: `game`, `dlc`, `software`, `game-points`, `egift-card`, `gaming-ecard`, `subscription`, `top-up`, `steam`, `xbox`, `playstation`, `nintendo`, `ea-app`, `epic-games`.
+201	- Used by: category slider on the homepage
+202	- Tasks: B4.3, B4.4, F4.1, F4.3, T4.1
+203	
+204	### GET /api/home/best-sellers
+205	- Phase: 4
+206	- Status: planned
+207	- Auth: public
+208	- Query (optional): `product_type` (one value, for example `eGift Cards`; an unknown value gives an empty list), `limit` (default 10, values above 20 become 20; not an integer or below 1 is 400 `invalid_parameter`).
+209	- Ranking: total sold quantity (highest first), then `popularity`, then `id`. Products with no sales come after the ones with sales, ordered by popularity.
+210	- Response 200: `{ "items": [ProductSummary, ...] }`, best selling first.
+211	- Used by: "Recommended for you" (`limit=5`, no type), "Best selling eGift Cards" (`product_type=eGift Cards`, `limit=15`), "Best selling gift cards" (`product_type=Gaming eCards`, `limit=15`)
+212	- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.4, T4.1
+213	
+214	### GET /api/home/popular
+215	- Phase: 4
+216	- Status: planned
+217	- Auth: public
+218	- Query (optional): `product_type` and `limit`, as in best-sellers.
+219	- Ranking: `popularity` (highest first), then `id`.
+220	- Response 200: `{ "items": [ProductSummary, ...] }`
+221	- Used by: "Top games by popularity" (`product_type=Game`, `limit=15`)
+222	- Tasks: B4.3, B4.4, F4.1, F4.4, T4.1
+223	
+224	### GET /api/home/genres
+225	- Phase: 4
+226	- Status: planned
+227	- Auth: public
+228	- Response 200: genres that have a listed product, most products first, then by name. Products with an empty genre are not counted:
+229	
+230	```json
+231	{ "items": [{ "value": "RPG", "count": 22 }] }
+232	```
+233	
+234	- Used by: genre squares at the bottom of the homepage (each opens `/store?genre=<value>`)
+235	- Tasks: B4.3, B4.4, F4.1, F4.5, T4.1
+236	
+237	<!--
+238	Template for each endpoint:
+239	
+240	### GET /api/example
+241	- Phase: N
+242	- Status: planned
+243	- Auth: public | signed-in
+244	- Query: `name` (type, required/optional), ...
+245	- Response 200: `{ "field": "type" }`
+246	- Errors: 400, 404, ...
+247	- Used by: page or component that fetches it
+248	- Tasks: B1.2, F1.3
+249	-->
+250
+````
+
+### [2026-12-12T15:52:36.450Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat status/backend.md status/frontend.md status/tester.md; tail -8 ai-logs/timeline.md
+description: Read status notes and timeline
+```
+
+### [2026-12-12T15:52:37.203Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend/internal && cat home/model.go home/handler.go home/service.go home/repository.go platform/database/migrations/0005_home.sql platform/media/media.go
+description: Read homepage backend code
+```
+
+### [2026-12-12T15:52:38.422Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app && cat frontend/src/pages/HomePage.tsx frontend/src/features/home/{BannerStrip,HomeBlock,ProductSlider,CategorySlider,GenreSquares,Section}.tsx frontend/src/features/home/index.ts shared/constants.json; cat frontend/src/api/api.ts frontend/src/api/catalog.ts
+description: Read homepage frontend code and API slice
+```
+
+### [2026-12-12T15:52:39.754Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && cat internal/platform/server/server.go internal/platform/web/web.go cmd/server/main.go; grep -n -i -E 'banner|genre|sales|home|media' internal/catalog/seed.go internal/catalog/seed_data.go | head -60; grep -rn MEDIA_BASE_URL internal/platform/config/config.go ../../README.md ../../build; ls internal/home
+description: Read server wiring, static serving and seed hooks
+```
+
+### [2026-12-12T15:52:39.936Z] tool
+
+**tool_result**
+
+```
+// Package home serves the homepage blocks. Each block is independent of the others.
+package home
+
+type Banner struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	ImageURL string `json:"image_url"`
+	ThumbURL string `json:"thumb_url"`
+	LinkURL  string `json:"link_url"`
+}
+
+type Category struct {
+	Label string `json:"label"`
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+	Icon  string `json:"icon"`
+}
+
+// CategoryValue is a product type or platform that has a listed product.
+type CategoryValue struct {
+	Kind  string
+	Value string
+}
+
+// Product has the same fields as the items of GET /api/products.
+type Product struct {
+	ID             int64   `json:"id"`
+	Slug           string  `json:"slug"`
+	Name           string  `json:"name"`
+	Platform       string  `json:"platform"`
+	Region         string  `json:"region"`
+	Genre          string  `json:"genre"`
+	CoverURL       *string `json:"cover_url"`
+	ReleaseDate    string  `json:"release_date"`
+	PriceFromCents int     `json:"price_from_cents"`
+	Currency       string  `json:"currency"`
+	OffersCount    int     `json:"offers_count"`
+}
+
+type Genre struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+package home
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const (
+	defaultLimit = 10
+	maxLimit     = 20
+)
+
+type Handler struct {
+	service *Service
+	logger  *slog.Logger
+}
+
+func NewHandler(service *Service, logger *slog.Logger) *Handler {
+	return &Handler{service: service, logger: logger}
+}
+
+type list[T any] struct {
+	Items []T `json:"items"`
+}
+
+func (h *Handler) Banners(w http.ResponseWriter, r *http.Request) {
+	banners, err := h.service.Banners(r.Context())
+	respond(h, w, "load banners", banners, err)
+}
+
+func (h *Handler) Categories(w http.ResponseWriter, r *http.Request) {
+	categories, err := h.service.Categories(r.Context())
+	respond(h, w, "load categories", categories, err)
+}
+
+func (h *Handler) BestSellers(w http.ResponseWriter, r *http.Request) {
+	h.products(w, r, "load best sellers", h.service.BestSellers)
+}
+
+func (h *Handler) Popular(w http.ResponseWriter, r *http.Request) {
+	h.products(w, r, "load popular products", h.service.Popular)
+}
+
+func (h *Handler) Genres(w http.ResponseWriter, r *http.Request) {
+	genres, err := h.service.Genres(r.Context())
+	respond(h, w, "load genres", genres, err)
+}
+
+// products handles the two product blocks, which take the same product_type and limit.
+func (h *Handler) products(w http.ResponseWriter, r *http.Request, action string,
+	load func(context.Context, string, int) ([]Product, error)) {
+	q := r.URL.Query()
+	limit, err := httpx.QueryInt(q, "limit", 1)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", err.Error())
+		return
+	}
+	n := defaultLimit
+	if limit != nil {
+		n = min(*limit, maxLimit)
+	}
+	// Postgres rejects NUL bytes and invalid UTF-8; replaced, they simply match nothing.
+	productType := strings.ReplaceAll(strings.ToValidUTF8(q.Get("product_type"), "�"), "\x00", "�")
+
+	products, err := load(r.Context(), productType, n)
+	respond(h, w, action, products, err)
+}
+
+func respond[T any](h *Handler, w http.ResponseWriter, action string, items []T, err error) {
+	if err != nil {
+		h.logger.Error(action, "error", err)
+		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, list[T]{Items: items})
+}
+package home
+
+import (
+	"context"
+	"strings"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+type Repository interface {
+	Banners(ctx context.Context) ([]Banner, error)
+	CategoryValues(ctx context.Context) ([]CategoryValue, error)
+	BestSellers(ctx context.Context, productType string, limit int) ([]Product, error)
+	Popular(ctx context.Context, productType string, limit int) ([]Product, error)
+	Genres(ctx context.Context) ([]Genre, error)
+}
+
+// categories lists the category slider in display order.
+var categories = []struct{ kind, value, icon string }{
+	{"type", "Game", "game"},
+	{"type", "DLC", "dlc"},
+	{"type", "Software", "software"},
+	{"type", "Game points", "game-points"},
+	{"type", "eGift Cards", "egift-card"},
+	{"type", "Gaming eCards", "gaming-ecard"},
+	{"type", "Subscription", "subscription"},
+	{"type", "Direct Top-up", "top-up"},
+	{"platform", "Steam", "steam"},
+	{"platform", "Xbox", "xbox"},
+	{"platform", "PlayStation", "playstation"},
+	{"platform", "Nintendo", "nintendo"},
+	{"platform", "EA App", "ea-app"},
+	{"platform", "Epic Games", "epic-games"},
+}
+
+type Service struct {
+	repo         Repository
+	mediaBaseURL string
+}
+
+func NewService(repo Repository, mediaBaseURL string) *Service {
+	return &Service{repo: repo, mediaBaseURL: mediaBaseURL}
+}
+
+func (s *Service) Banners(ctx context.Context) ([]Banner, error) {
+	banners, err := s.repo.Banners(ctx)
+	for i := range banners {
+		banners[i].ImageURL = s.mediaURL(banners[i].ImageURL)
+		banners[i].ThumbURL = s.mediaURL(banners[i].ThumbURL)
+	}
+	return httpx.OrEmpty(banners), err
+}
+
+// mediaURL prefixes site paths. Absolute and "//host" URLs are left as they are.
+func (s *Service) mediaURL(path string) string {
+	if strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") {
+		return s.mediaBaseURL + path
+	}
+	return path
+}
+
+func (s *Service) Categories(ctx context.Context) ([]Category, error) {
+	values, err := s.repo.CategoryValues(ctx)
+	if err != nil {
+		return nil, err
+	}
+	listed := map[CategoryValue]bool{}
+	for _, v := range values {
+		listed[v] = true
+	}
+	result := []Category{}
+	for _, c := range categories {
+		if listed[CategoryValue{c.kind, c.value}] {
+			result = append(result, Category{Label: c.value, Kind: c.kind, Value: c.value, Icon: c.icon})
+		}
+	}
+	return result, nil
+}
+
+func (s *Service) BestSellers(ctx context.Context, productType string, limit int) ([]Product, error) {
+	products, err := s.repo.BestSellers(ctx, productType, limit)
+	return httpx.OrEmpty(products), err
+}
+
+func (s *Service) Popular(ctx context.Context, productType string, limit int) ([]Product, error) {
+	products, err := s.repo.Popular(ctx, productType, limit)
+	return httpx.OrEmpty(products), err
+}
+
+func (s *Service) Genres(ctx context.Context) ([]Genre, error) {
+	genres, err := s.repo.Genres(ctx)
+	return httpx.OrEmpty(genres), err
+}
+package home
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// listedProducts is the "listed in the store" rule (D37), the same join as in catalog and search.
+const listedProducts = `
+FROM products p
+JOIN (
+	SELECT product_id, min(price_cents) AS price_from_cents, min(currency) AS currency, count(*) AS offers_count
+	FROM offers
+	WHERE active AND stock_count > 0
+	GROUP BY product_id
+) o ON o.product_id = p.id`
+
+const productColumns = `
+SELECT p.id, p.slug, p.name, p.platform, p.region, p.genre, NULLIF(p.cover_url, ''),
+	to_char(p.release_date, 'YYYY-MM-DD'), o.price_from_cents, o.currency, o.offers_count`
+
+type PostgresRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{pool: pool}
+}
+
+func (r *PostgresRepository) Banners(ctx context.Context) ([]Banner, error) {
+	return collect[Banner](ctx, r.pool, "banners", `
+		SELECT id, title, image_url, thumb_url, link_url
+		FROM banners WHERE active ORDER BY position, id`)
+}
+
+func (r *PostgresRepository) CategoryValues(ctx context.Context) ([]CategoryValue, error) {
+	return collect[CategoryValue](ctx, r.pool, "category values",
+		"SELECT 'type', p.product_type"+listedProducts+
+			" UNION SELECT 'platform', p.platform"+listedProducts)
+}
+
+// BestSellers returns the products with the most sold units; an empty productType means all.
+func (r *PostgresRepository) BestSellers(ctx context.Context, productType string, limit int) ([]Product, error) {
+	return collect[Product](ctx, r.pool, "best sellers", productColumns+listedProducts+`
+		LEFT JOIN (SELECT product_id, sum(quantity) AS sold FROM sales GROUP BY product_id) s ON s.product_id = p.id
+		WHERE $1 = '' OR p.product_type = $1
+		ORDER BY coalesce(s.sold, 0) DESC, p.popularity DESC, p.id
+		LIMIT $2`, productType, limit)
+}
+
+func (r *PostgresRepository) Popular(ctx context.Context, productType string, limit int) ([]Product, error) {
+	return collect[Product](ctx, r.pool, "popular products", productColumns+listedProducts+`
+		WHERE $1 = '' OR p.product_type = $1
+		ORDER BY p.popularity DESC, p.id
+		LIMIT $2`, productType, limit)
+}
+
+func (r *PostgresRepository) Genres(ctx context.Context) ([]Genre, error) {
+	return collect[Genre](ctx, r.pool, "genres",
+		"SELECT p.genre, count(*)"+listedProducts+
+			" WHERE p.genre <> '' GROUP BY p.genre ORDER BY count(*) DESC, p.genre")
+}
+
+// collect reads all rows into T, matching columns to fields by position.
+func collect[T any](ctx context.Context, pool *pgxpool.Pool, what, sql string, args ...any) ([]T, error) {
+	rows, err := pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query %s: %w", what, err)
+	}
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", what, err)
+	}
+	return items, nil
+}
+-- +goose Up
+CREATE TABLE banners (
+	id bigserial PRIMARY KEY,
+	title text NOT NULL,
+	image_url text NOT NULL,
+	thumb_url text NOT NULL,
+	link_url text NOT NULL,
+	position integer NOT NULL,
+	active boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE sales (
+	id bigserial PRIMARY KEY,
+	product_id bigint NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+	quantity integer NOT NULL CHECK (quantity > 0),
+	sold_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX sales_product_id_idx ON sales (product_id);
+
+-- +goose Down
+DROP TABLE sales;
+DROP TABLE banners;
+// Package media serves the images that are built into the server.
+package media
+
+import (
+	"embed"
+	"io/fs"
+	"net/http"
+	"strings"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+//go:embed files
+var files embed.FS
+
+// Handler serves the file at the request path, for example /banners/banner-1.jpg.
+func Handler() http.Handler {
+	root, err := fs.Sub(files, "files")
+	if err != nil {
+		panic(err) // only possible if "files" is not a valid path
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		// Stat also fails for invalid paths, such as ones with ".." or a trailing slash.
+		info, err := fs.Stat(root, name)
+		if err != nil || info.IsDir() {
+			httpx.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		http.ServeFileFS(w, r, root, name)
+	})
+}
+```
+
+### [2026-12-12T15:52:39.984Z] tool
+
+**tool_result**
+
+```
+<persisted-output>
+Output too large (47.2KB). Full output saved to: C:\Users\user\.claude\projects\c--Users-user-Desktop-eneba\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tool-results\b6zst1g9r.txt
+
+Preview (first 2KB):
+# Backend status
+
+Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+...
+</persisted-output>
+```
+
+### [2026-12-12T15:52:40.713Z] tool
+
+**tool_result**
+
+```
+import { useGetBestSellersQuery, useGetPopularQuery } from '../api/api';
+import { BannerStrip, CategorySlider, GenreSquares, ProductSlider } from '../features/home';
+
+export default function HomePage() {
+	const recommended = useGetBestSellersQuery({ limit: 5 });
+	const popularGames = useGetPopularQuery({ product_type: 'Game', limit: 15 });
+	const bestSellingEgiftCards = useGetBestSellersQuery({ product_type: 'eGift Cards', limit: 15 });
+	const bestSellingGiftCards = useGetBestSellersQuery({ product_type: 'Gaming eCards', limit: 15 });
+
+	return (
+		<div className="-my-8 flex flex-col">
+			{/* Every block below has its own h2, so this is the page's one h1. */}
+			<h1 className="sr-only">Home</h1>
+			{/* Edge to edge, outside the page column. */}
+			<div className="mx-[calc(50%-50vw)]">
+				<BannerStrip />
+			</div>
+			<div className="pt-10 pb-4">
+				<CategorySlider />
+			</div>
+			<ProductSlider heading="Recommended for you" query={recommended} to="/store" linkLabel="See all" />
+			<ProductSlider heading="Top games by popularity" query={popularGames} to="/store?product_type=Game" band />
+			<ProductSlider heading="Best selling eGift Cards" query={bestSellingEgiftCards} to="/store?product_type=eGift%20Cards" />
+			<ProductSlider heading="Best selling gift cards" query={bestSellingGiftCards} to="/store?product_type=Gaming%20eCards" band />
+			<GenreSquares />
+		</div>
+	);
+}
+import { useState, type MouseEvent } from 'react';
+import { Link } from 'react-router';
+import { useGetHomeBannersQuery } from '../../api/api';
+import HomeBlock from './HomeBlock';
+
+const imageClass = 'absolute inset-0 bg-cover bg-center transition-opacity duration-250 motion-reduce:transition-none';
+
+export default function BannerStrip() {
+	const query = useGetHomeBannersQuery();
+	const [openId, setOpenId] = useState<number>();
+
+	return (
+		<HomeBlock query={query} heightClass="h-[12.25rem] lg:h-[16rem]" isEmpty={(data) => data.items.length === 0}>
+			{({ items }) => {
+				const open = items.find((banner) => banner.id === openId) ?? items[0];
+
+				function handleClick(event: MouseEvent, id: number) {
+					// Below lg every banner is an equal tile, so one tap follows the link.
+					const tiles = window.matchMedia?.('(min-width: 64rem)').matches === false;
+					if (tiles || id === open.id) return;
+					event.preventDefault();
+					setOpenId(id);
+				}
+
+				return (
+					<ul className="flex h-[12.25rem] lg:h-[16rem]">
+						{items.map((banner) => {
+							const isOpen = banner.id === open.id;
+							return (
+								<li
+									key={banner.id}
+									className={`relative min-w-0 flex-1 basis-0 overflow-hidden transition-[flex-grow] duration-250 ease-in-out motion-reduce:transition-none ${isOpen ? 'lg:grow-[7]' : ''}`}
+								>
+									<Link
+										to="/store"
+										aria-label={banner.title}
+										aria-current={isOpen ? 'true' : undefined}
+										onClick={(event) => handleClick(event, banner.id)}
+										onKeyDown={(event) => {
+											if (event.key !== ' ') return;
+											event.preventDefault();
+											event.currentTarget.click();
+										}}
+										className="absolute inset-0 focus-visible:-outline-offset-4"
+									>
+										<div className={`${imageClass} ${isOpen ? 'lg:opacity-0' : ''}`} style={{ backgroundImage: `url("${banner.thumb_url}")` }} />
+										<div className={`${imageClass} opacity-0 ${isOpen ? 'lg:opacity-100' : ''}`} style={{ backgroundImage: `url("${banner.image_url}")` }} />
+									</Link>
+								</li>
+							);
+						})}
+					</ul>
+				);
+			}}
+		</HomeBlock>
+	);
+}
+import type { ReactNode } from 'react';
+
+// D87: every homepage block fetches its own data and has its own loading,
+// error and empty states, so one failing block never affects the others.
+// This is the one bit of that behaviour every block needs, factored out so
+// each block only has to describe its own content.
+interface QueryState<T> {
+	data?: T;
+	isError: boolean;
+	refetch: () => void;
+}
+
+interface Props<T> {
+	query: QueryState<T>;
+	heightClass: string;
+	isEmpty: (data: T) => boolean;
+	children: (data: T) => ReactNode;
+}
+
+export default function HomeBlock<T>({ query, heightClass, isEmpty, children }: Props<T>) {
+	const { data, isError, refetch } = query;
+
+	if (!data && isError) {
+		return (
+			<div role="alert" className="bg-card p-6">
+				<p>Could not load this block.</p>
+				<button
+					type="button"
+					onClick={refetch}
+					className="mt-4 h-7 cursor-pointer bg-accent px-6 text-sm font-extrabold text-on-accent"
+				>
+					Try again
+				</button>
+			</div>
+		);
+	}
+
+	if (!data) {
+		return <div aria-hidden="true" className={`animate-pulse bg-card ${heightClass} motion-reduce:animate-none`} />;
+	}
+
+	if (isEmpty(data)) return null;
+
+	return <>{children(data)}</>;
+}
+import { useRef, useState } from 'react';
+import { Link } from 'react-router';
+import type { HomeProducts } from '../../api/catalog';
+import { Chevron, ProductCard } from '../../shared';
+import HomeBlock from './HomeBlock';
+import Section, { outlineButtonClass } from './Section';
+
+// Five cards fill the 1200px row; more than that scrolls, with a sixth card peeking in.
+const PER_ROW = 5;
+
+const arrowClass =
+	'absolute top-[6.875rem] z-10 hidden size-[3rem] cursor-pointer items-center justify-center bg-white/75 text-black opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 disabled:hidden sm:flex';
+
+interface Props {
+	heading: string;
+	query: { data?: HomeProducts; isError: boolean; refetch: () => void };
+	to: string;
+	linkLabel?: string;
+	band?: boolean;
+}
+
+export default function ProductSlider({ heading, query, to, linkLabel = 'Show all', band }: Props) {
+	const ref = useRef<HTMLUListElement>(null);
+	const [edges, setEdges] = useState({ start: true, end: false });
+
+	function onScroll() {
+		const list = ref.current!;
+		setEdges({ start: list.scrollLeft <= 0, end: list.scrollLeft + list.clientWidth >= list.scrollWidth - 1 });
+	}
+
+	function scroll(direction: 1 | -1) {
+		ref.current?.scrollBy({ left: direction * ref.current.clientWidth, behavior: 'smooth' });
+	}
+
+	return (
+		<HomeBlock query={query} heightClass="h-96" isEmpty={(data) => data.items.length === 0}>
+			{({ items }) => {
+				const slides = items.length > PER_ROW;
+				return (
+					<Section heading={heading} band={band}>
+						<div className="group/row relative mt-6">
+							<ul
+								ref={ref}
+								onScroll={onScroll}
+								className={`grid snap-x snap-mandatory grid-flow-col auto-cols-[45%] gap-2 overflow-x-auto [scrollbar-width:none] sm:auto-cols-[12.5rem] sm:gap-4 ${slides ? '' : 'lg:grid-flow-row lg:grid-cols-5'}`}
+							>
+								{items.map((product) => (
+									<li key={product.id} className="snap-start">
+										<ProductCard product={product} />
+									</li>
+								))}
+							</ul>
+							{slides && (
+								<>
+									<button type="button" aria-label={`Previous: ${heading}`} disabled={edges.start} onClick={() => scroll(-1)} className={`${arrowClass} left-0`}>
+										<Chevron className="-rotate-90" />
+									</button>
+									<button type="button" aria-label={`Next: ${heading}`} disabled={edges.end} onClick={() => scroll(1)} className={`${arrowClass} right-0`}>
+										<Chevron className="rotate-90" />
+									</button>
+								</>
+							)}
+						</div>
+						<div className="mt-8 flex justify-center">
+							<Link to={to} aria-label={`${linkLabel}: ${heading}`} className={outlineButtonClass}>
+								{linkLabel}
+							</Link>
+						</div>
+					</Section>
+				);
+			}}
+		</HomeBlock>
+	);
+}
+import { useRef } from 'react';
+import { Link } from 'react-router';
+import { useGetHomeCategoriesQuery } from '../../api/api';
+import { Chevron } from '../../shared';
+import HomeBlock from './HomeBlock';
+import { categoryIcons, GenericCategoryIcon } from './icons/categoryIcons';
+
+const arrowClass = 'hidden shrink-0 cursor-pointer px-2 text-fg-muted hover:text-fg sm:block';
+
+export default function CategorySlider() {
+	const query = useGetHomeCategoriesQuery();
+	const ref = useRef<HTMLUListElement>(null);
+
+	function scroll(direction: 1 | -1) {
+		ref.current?.scrollBy({ left: direction * (ref.current.clientWidth || 300) * 0.8, behavior: 'smooth' });
+	}
+
+	return (
+		<HomeBlock query={query} heightClass="h-24" isEmpty={(data) => data.items.length === 0}>
+			{({ items }) => (
+				<div className="flex items-center">
+					<button type="button" aria-label="Previous categories" className={arrowClass} onClick={() => scroll(-1)}>
+						<Chevron className="-rotate-90" />
+					</button>
+					<ul ref={ref} className="flex flex-1 gap-4 overflow-x-auto scroll-smooth [scrollbar-width:none] lg:gap-1">
+						{items.map((item) => {
+							const Icon = categoryIcons[item.icon] ?? GenericCategoryIcon;
+							const to = item.kind === 'type' ? `/store?product_type=${encodeURIComponent(item.value)}` : `/store?platform=${encodeURIComponent(item.value)}`;
+							return (
+								<li key={`${item.kind}-${item.value}`} className="shrink-0">
+									<Link to={to} className="flex w-20 flex-col items-center gap-2 text-center text-xs font-extrabold">
+										<span className="flex size-10 items-center justify-center">
+											<Icon />
+										</span>
+										{item.label}
+									</Link>
+								</li>
+							);
+						})}
+					</ul>
+					<button type="button" aria-label="Next categories" className={arrowClass} onClick={() => scroll(1)}>
+						<Chevron className="rotate-90" />
+					</button>
+				</div>
+			)}
+		</HomeBlock>
+	);
+}
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { useGetHomeGenresQuery } from '../../api/api';
+import HomeBlock from './HomeBlock';
+import { GenericGenreIcon, genreIcons } from './icons/genreIcons';
+import Section, { outlineButtonClass } from './Section';
+
+const FIRST = 7;
+
+export default function GenreSquares() {
+	const query = useGetHomeGenresQuery();
+	const [all, setAll] = useState(false);
+
+	return (
+		<HomeBlock query={query} heightClass="h-40" isEmpty={(data) => data.items.length === 0}>
+			{({ items }) => (
+				<Section heading="Browse by genre">
+					<ul className="mt-6 grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-7">
+						{(all ? items : items.slice(0, FIRST)).map((genre) => {
+							const Icon = genreIcons[genre.value] ?? GenericGenreIcon;
+							return (
+								<li key={genre.value}>
+									<Link
+										to={`/store?genre=${encodeURIComponent(genre.value)}`}
+										className="flex h-[8.75rem] flex-col items-center justify-between bg-[#7a4edf] p-2 text-center text-xs font-extrabold hover:brightness-110"
+									>
+										<span className="pt-1">{genre.count}</span>
+										<span className="size-8">
+											<Icon />
+										</span>
+										<span className="pb-1">{genre.value}</span>
+									</Link>
+								</li>
+							);
+						})}
+					</ul>
+					{!all && items.length > FIRST && (
+						<div className="mt-8 flex justify-center">
+							<button type="button" onClick={() => setAll(true)} className={outlineButtonClass}>
+								Load more
+							</button>
+						</div>
+					)}
+				</Section>
+			)}
+		</HomeBlock>
+	);
+}
+import type { ReactNode } from 'react';
+
+export const outlineButtonClass = 'flex h-7 w-[12.125rem] cursor-pointer items-center justify-center border border-fg text-[0.9375rem] font-extrabold';
+
+// A banded section is darker and reaches both edges of the window; the shadow paints outside the page column.
+const bandClass = 'bg-surface-deep shadow-[0_0_0_100vmax_var(--color-surface-deep)] [clip-path:inset(0_-100vmax)]';
+
+export default function Section({ heading, band, children }: { heading: string; band?: boolean; children: ReactNode }) {
+	return (
+		<section className={`py-8 ${band ? bandClass : ''}`}>
+			<h2 className="text-2xl font-bold lg:text-4xl">{heading}</h2>
+			{children}
+		</section>
+	);
+}
+export { default as BannerStrip } from './BannerStrip';
+export { default as CategorySlider } from './CategorySlider';
+export { default as ProductSlider } from './ProductSlider';
+export { default as GenreSquares } from './GenreSquares';
+{
+	"events": {
+		"cartInvalidated": "cart.invalidated",
+		"ordersInvalidated": "orders.invalidated"
+	},
+	"authCookieName": "eia_session"
+}
+import { createApi, fetchBaseQuery, type FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
+import type { SerializedError } from '@reduxjs/toolkit';
+import {
+	toSearchParams,
+	type FilterOptions,
+	type HomeBanner,
+	type HomeCategory,
+	type HomeGenres,
+	type HomeProducts,
+	type ProductDetail,
+	type ProductList,
+	type SearchSuggestions,
+	type StoreParams,
+} from './catalog';
+
+export interface Health {
+	status: 'ok' | 'error';
+	db: 'ok' | 'error';
+}
+
+export const api = createApi({
+	reducerPath: 'api',
+	baseQuery: fetchBaseQuery({ baseUrl: '/' }),
+	endpoints: (build) => ({
+		getHealth: build.query<Health, void>({
+			query: () => 'healthz',
+		}),
+		getProducts: build.query<ProductList, StoreParams>({
+			query: (params) => {
+				const search = toSearchParams(params).toString();
+				return search ? `api/products?${search}` : 'api/products';
+			},
+		}),
+		getFilters: build.query<FilterOptions, string | void>({
+			query: (q) => (q ? `api/filters?${new URLSearchParams({ q })}` : 'api/filters'),
+		}),
+		searchSuggest: build.query<SearchSuggestions, string>({
+			query: (q) => `api/search/suggest?${new URLSearchParams({ q })}`,
+		}),
+		getProduct: build.query<ProductDetail, string>({
+			query: (slug) => `api/products/${encodeURIComponent(slug)}`,
+		}),
+		getHomeBanners: build.query<{ items: HomeBanner[] }, void>({
+			query: () => 'api/home/banners',
+		}),
+		getHomeCategories: build.query<{ items: HomeCategory[] }, void>({
+			query: () => 'api/home/categories',
+		}),
+		getHomeGenres: build.query<HomeGenres, void>({
+			query: () => 'api/home/genres',
+		}),
+		getBestSellers: build.query<HomeProducts, { product_type?: string; limit: number }>({
+			query: (params) => `api/home/best-sellers?${new URLSearchParams(homeParams(params))}`,
+		}),
+		getPopular: build.query<HomeProducts, { product_type?: string; limit: number }>({
+			query: (params) => `api/home/popular?${new URLSearchParams(homeParams(params))}`,
+		}),
+	}),
+});
+
+// Empty arguments are left out of the URL, so the API applies its own defaults.
+function homeParams({ product_type, limit }: { product_type?: string; limit: number }) {
+	const params: Record<string, string> = { limit: String(limit) };
+	if (product_type) params.product_type = product_type;
+	return params;
+}
+
+export const {
+	useGetHealthQuery,
+	useGetProductsQuery,
+	useGetFiltersQuery,
+	useGetProductQuery,
+	useSearchSuggestQuery,
+	useGetHomeBannersQuery,
+	useGetHomeCategoriesQuery,
+	useGetHomeGenresQuery,
+	useGetBestSellersQuery,
+	useGetPopularQuery,
+} = api;
+
+export function isNotFound(error: FetchBaseQueryError | SerializedError | undefined) {
+	return !!error && 'status' in error && error.status === 404;
+}
+export const LIST_KEYS = ['platform', 'region', 'genre', 'country', 'product_type', 'os'] as const;
+export const SORTS = ['popularity', 'newest', 'price_asc', 'price_desc'] as const;
+
+export type ListKey = (typeof LIST_KEYS)[number];
+export type Sort = (typeof SORTS)[number];
+// relevance is only the API's default order for a text search; a client never sends it.
+export type SortValue = Sort | 'relevance';
+
+export type StoreParams = Record<ListKey, string[]> & {
+	price_min?: number;
+	price_max?: number;
+	q: string;
+	sort: SortValue;
+	page: number;
+};
+
+export interface ProductSummary {
+	id: number;
+	slug: string;
+	name: string;
+	platform: string;
+	region: string;
+	genre: string;
+	cover_url: string | null;
+	release_date: string;
+	price_from_cents: number;
+	currency: string;
+	offers_count: number;
+}
+
+export interface ProductList {
+	items: ProductSummary[];
+	page: number;
+	page_size: number;
+	total: number;
+}
+
+export interface ProductOffer {
+	id: number;
+	seller_name: string;
+	seller_rating: number;
+	price_cents: number;
+	currency: string;
+	stock_count: number;
+}
+
+export interface ProductDetail {
+	id: number;
+	slug: string;
+	name: string;
+	description: string;
+	platform: string;
+	region: string;
+	genre: string;
+	product_type: string;
+	operating_systems: string[];
+	cover_url: string | null;
+	release_date: string;
+	price_from_cents: number | null;
+	currency: string;
+	offers: ProductOffer[];
+}
+
+export interface FilterValue {
+	value: string;
+	count: number;
+}
+
+export interface FilterOptions {
+	platforms: FilterValue[];
+	regions: FilterValue[];
+	genres: FilterValue[];
+	countries: FilterValue[];
+	product_types: FilterValue[];
+	operating_systems: FilterValue[];
+	price: { min_cents: number; max_cents: number; currency: string };
+}
+
+// The page URL and the API request use the same names, so both are built here.
+export function toSearchParams(params: StoreParams) {
+	const search = new URLSearchParams();
+	if (params.q) search.set('q', params.q);
+	for (const key of LIST_KEYS) {
+		for (const value of params[key]) search.append(key, value);
+	}
+	if (params.price_min !== undefined) search.set('price_min', String(params.price_min));
+	if (params.price_max !== undefined) search.set('price_max', String(params.price_max));
+	// With q the API's default is relevance, so popularity has to be sent explicitly.
+	if (params.sort !== 'relevance' && (params.sort !== 'popularity' || params.q)) search.set('sort', params.sort);
+	if (params.page > 1) search.set('page', String(params.page));
+	return search;
+}
+
+export interface SearchSuggestion {
+	id: number;
+	slug: string;
+	name: string;
+	platform: string;
+	price_from_cents: number;
+	currency: string;
+}
+
+export interface SearchSuggestions {
+	items: SearchSuggestion[];
+}
+
+export interface HomeBanner {
+	id: number;
+	title: string;
+	image_url: string;
+	thumb_url: string;
+	link_url: string;
+}
+
+export interface HomeCategory {
+	label: string;
+	kind: 'type' | 'platform';
+	value: string;
+	icon: string;
+}
+
+export interface HomeProducts {
+	items: ProductSummary[];
+}
+
+export interface HomeGenres {
+	items: FilterValue[];
+}
+```
+
+### [2026-12-12T15:52:41.201Z] tool
+
+**tool_result**
+
+```
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const shutdownTimeout = 10 * time.Second
+
+type Catalog interface {
+	ListProducts(w http.ResponseWriter, r *http.Request)
+	Product(w http.ResponseWriter, r *http.Request)
+	Filters(w http.ResponseWriter, r *http.Request)
+}
+
+// Suggest is the header search's autocomplete dropdown; the product list search is now
+// GET /api/products' own q parameter (D74), so this interface no longer needs a Search method.
+type Suggest interface {
+	Suggest(w http.ResponseWriter, r *http.Request)
+}
+
+// Home has one handler per homepage block.
+type Home interface {
+	Banners(w http.ResponseWriter, r *http.Request)
+	Categories(w http.ResponseWriter, r *http.Request)
+	BestSellers(w http.ResponseWriter, r *http.Request)
+	Popular(w http.ResponseWriter, r *http.Request)
+	Genres(w http.ResponseWriter, r *http.Request)
+}
+
+// NewRouter wires the routes.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, media, frontend http.Handler) http.Handler {
+	r := chi.NewRouter()
+	r.Use(httpx.Recover(logger))
+	r.Use(httpx.RequestLogger(logger))
+
+	r.Get("/healthz", health.Handler(db))
+	r.Get("/api/products", catalog.ListProducts)
+	r.Get("/api/products/{slug}", catalog.Product)
+	r.Get("/api/filters", catalog.Filters)
+	r.Get("/api/search/suggest", suggest.Suggest)
+	r.Get("/api/home/banners", home.Banners)
+	r.Get("/api/home/categories", home.Categories)
+	r.Get("/api/home/best-sellers", home.BestSellers)
+	r.Get("/api/home/popular", home.Popular)
+	r.Get("/api/home/genres", home.Genres)
+	r.Method(http.MethodGet, "/banners/*", media)
+	r.Method(http.MethodHead, "/banners/*", media)
+
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
+			httpx.NotFound(w, req)
+			return
+		}
+		frontend.ServeHTTP(w, req)
+	})
+	r.MethodNotAllowed(httpx.MethodNotAllowed)
+
+	return r
+}
+
+func NewHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
+// Run starts the server and blocks until ctx is cancelled (SIGINT or SIGTERM),
+// then lets in-flight requests finish before returning.
+func Run(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("server listening", "addr", srv.Addr)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		logger.Info("shutting down")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+	return nil
+}
+package web
+
+import (
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"path"
+	"strings"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+// Paths that belong to the backend. They never fall back to index.html.
+var reservedPrefixes = []string{"/api", "/ws", "/healthz"}
+
+const (
+	indexFile      = "index.html"
+	cacheNone      = "no-cache"
+	cacheImmutable = "public, max-age=31536000, immutable"
+)
+
+// Handler serves the built frontend from dir. Unknown routes get index.html so that
+// client-side routes work on refresh. A missing dir is logged and not fatal.
+func Handler(dir string, logger *slog.Logger) http.Handler {
+	root := os.DirFS(dir)
+	if _, err := fs.Stat(root, indexFile); err != nil {
+		logger.Warn("frontend build not found; serving no frontend", "dir", dir)
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			httpx.MethodNotAllowed(w, r)
+			return
+		}
+		if isReserved(r.URL.Path) || hasTraversal(r.URL.Path) {
+			httpx.NotFound(w, r)
+			return
+		}
+
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if name != "" && serveFile(w, r, root, name) {
+			return
+		}
+
+		// A missing asset or image must be a real 404, otherwise the browser gets HTML instead of it.
+		if strings.HasPrefix(name, "assets/") || isImage(name) {
+			httpx.NotFound(w, r)
+			return
+		}
+		if !serveFile(w, r, root, indexFile) {
+			httpx.NotFound(w, r)
+		}
+	})
+}
+
+func isImage(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".svg", ".ico":
+		return true
+	}
+	return false
+}
+
+func isReserved(urlPath string) bool {
+	for _, prefix := range reservedPrefixes {
+		if urlPath == prefix || strings.HasPrefix(urlPath, prefix+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasTraversal(urlPath string) bool {
+	if strings.Contains(urlPath, `\`) {
+		return true
+	}
+	for _, part := range strings.Split(urlPath, "/") {
+		if part == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// serveFile writes the file and reports whether it did. Directories are not served.
+func serveFile(w http.ResponseWriter, r *http.Request, root fs.FS, name string) bool {
+	file, err := root.Open(name)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	seeker, ok := file.(io.ReadSeeker)
+	if err != nil || info.IsDir() || !ok {
+		return false
+	}
+
+	if strings.HasPrefix(name, "assets/") {
+		w.Header().Set("Cache-Control", cacheImmutable)
+	} else {
+		w.Header().Set("Cache-Control", cacheNone)
+	}
+	http.ServeContent(w, r, name, info.ModTime(), seeker)
+	return true
+}
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "fatal:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	log := logger.New(os.Stdout, cfg.IsProduction())
+
+	// The context is cancelled on Ctrl+C or SIGTERM (Heroku), which starts the graceful shutdown.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Error("database connection failed", "error", err)
+		return err
+	}
+	defer pool.Close()
+
+	if err := database.Migrate(ctx, pool); err != nil {
+		log.Error("database migration failed", "error", err)
+		return err
+	}
+
+	catalogHandler := catalog.NewHandler(catalog.NewService(catalog.NewRepository(pool)), log)
+	searchHandler := search.NewHandler(search.NewService(search.NewRepository(pool)), log)
+	homeHandler := home.NewHandler(home.NewService(home.NewRepository(pool), cfg.MediaBaseURL), log)
+	router := server.NewRouter(log, pool, catalogHandler, searchHandler, homeHandler, media.Handler(), web.Handler(cfg.WebDir, log))
+	return server.Run(ctx, server.NewHTTPServer(cfg.Addr(), router), log)
+}
+internal/catalog/seed.go:26:	Sales    int
+internal/catalog/seed.go:27:	Banners  int
+internal/catalog/seed.go:47:type seedBanner struct {
+internal/catalog/seed.go:58:	sales       []seedSale
+internal/catalog/seed.go:64:	counts := SeedCounts{Products: len(products), Sellers: len(sellers), Banners: len(seedBanners)}
+internal/catalog/seed.go:67:		counts.Sales += len(p.sales)
+internal/catalog/seed.go:73:			for _, table := range []string{"sales", "offers", "products", "sellers", "banners"} {
+internal/catalog/seed.go:106:		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity,
+internal/catalog/seed.go:109:			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity,
+internal/catalog/seed.go:131:	var sales [][]any
+internal/catalog/seed.go:133:		for _, s := range p.sales {
+internal/catalog/seed.go:134:			sales = append(sales, []any{productIDs[i], s.quantity, now.Add(-s.age)})
+internal/catalog/seed.go:137:	_, err = tx.CopyFrom(ctx, pgx.Identifier{"sales"},
+internal/catalog/seed.go:138:		[]string{"product_id", "quantity", "sold_at"}, pgx.CopyFromRows(sales))
+internal/catalog/seed.go:140:		return fmt.Errorf("insert sales: %w", err)
+internal/catalog/seed.go:143:	var banners [][]any
+internal/catalog/seed.go:144:	for i, b := range seedBanners {
+internal/catalog/seed.go:145:		banners = append(banners, []any{b.title, b.imageURL, b.thumbURL, b.linkURL, i + 1})
+internal/catalog/seed.go:147:	_, err = tx.CopyFrom(ctx, pgx.Identifier{"banners"},
+internal/catalog/seed.go:148:		[]string{"title", "image_url", "thumb_url", "link_url", "position"}, pgx.CopyFromRows(banners))
+internal/catalog/seed.go:150:		return fmt.Errorf("insert banners: %w", err)
+internal/catalog/seed.go:181:	// A second pass, so that adding sales did not change the products and offers above.
+internal/catalog/seed.go:183:		products[i].sales = generateSales(rng, products[i].popularity)
+internal/catalog/seed.go:206:			item.name, item.genre, item.platform)
+internal/catalog/seed.go:237:// generateSales gives about 10% of products no sales, so the best seller fallback is exercised.
+internal/catalog/seed.go:238:// The others get 1 to 12 sales in the last 90 days, more on average when popular.
+internal/catalog/seed.go:239:func generateSales(rng *rand.Rand, popularity int) []seedSale {
+internal/catalog/seed.go:243:	sales := make([]seedSale, 1+rng.Intn(1+popularity*11/1000))
+internal/catalog/seed.go:244:	for i := range sales {
+internal/catalog/seed.go:245:		sales[i] = seedSale{quantity: 1 + rng.Intn(5), age: time.Duration(rng.Intn(90*24)) * time.Hour}
+internal/catalog/seed.go:247:	return sales
+internal/catalog/seed_data.go:6:	genre       string
+internal/catalog/seed_data.go:205:// seedItem is a product that is not a full game. Platform and genre can be empty.
+internal/catalog/seed_data.go:219:	{seedGame{"Windows 11 Home", "", "", "2021-10-05"}, typeSoftware, []string{windows}},
+internal/catalog/seed_data.go:222:	{seedGame{"Microsoft Office 2021 Home and Student", "", "", "2021-10-05"}, typeSoftware, []string{windows, mac}},
+internal/catalog/seed_data.go:275:// The image files are in internal/platform/media/files/banners/.
+internal/catalog/seed_data.go:276:var seedBanners = []seedBanner{
+internal/catalog/seed_data.go:277:	{"Top Steam deals", "/banners/banner-1.jpg", "/banners/banner-1-thumb.jpg", "/store?platform=Steam&sort=price_asc"},
+internal/catalog/seed_data.go:278:	{"Best RPG games", "/banners/banner-2.jpg", "/banners/banner-2-thumb.jpg", "/store?genre=RPG"},
+internal/catalog/seed_data.go:279:	{"Gift cards for every platform", "/banners/banner-3.jpg", "/banners/banner-3-thumb.jpg", "/store?product_type=Gaming%20eCards"},
+internal/catalog/seed_data.go:280:	{"Fresh releases", "/banners/banner-4.jpg", "/banners/banner-4-thumb.jpg", "/store?product_type=Game&sort=newest"},
+internal/platform/config/config.go:60:		MediaBaseURL: strings.TrimRight(os.Getenv("MEDIA_BASE_URL"), "/"),
+internal/platform/config/config.go:78:		return Config{}, errors.New("MEDIA_BASE_URL must be an http or https URL with a host and no query or fragment")
+handler.go
+handler_test.go
+model.go
+repository.go
+service.go
+```
+
+### [2026-12-12T15:52:49.876Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && grep -E '^\| (B4|F4|T4|F3\.[0-9]+ )|4\.[0-9]' status/backend.md status/frontend.md status/tester.md; sed -n '/[Pp]hase 4/,$p' status/frontend.md | grep -v '^| [BFT][0-3]\.'
+description: Show Phase 4 status rows
+```
+
+### [2026-12-12T15:52:51.103Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app && cat frontend/src/features/home/BannerStrip.test.tsx frontend/src/features/home/ProductSlider.test.tsx frontend/src/pages/HomePage.test.tsx; grep -n banners frontend/vite.config.ts; ls backend/internal/catalog/*integration* frontend/public; grep -rn "link_url" frontend/src
+description: Read homepage tests and check banner links
+```
+
+### [2026-12-12T15:52:52.321Z] assistant
+
+**tool_use: Bash**
+
+```
+command: echo "--- gofmt" && gofmt -l . ; echo "--- vet" && go vet ./... ; echo "--- test" && go test -count=1 ./... 2>&1; cd ../frontend && npm run lint 2>&1 | tail -15; npm run typecheck 2>&1 | tail -15; npm test -- --run 2>&1 | tail -30
+description: Run backend and frontend checks
+timeout: 600000
+```
+
+### [2026-12-12T15:52:52.556Z] tool
+
+**tool_result**
+
+```
+status/backend.md:| B4.1 | done | Migration `0005_home.sql` (`banners`, `sales` with an index on `product_id`, down section); the migration test also checks both tables. | 2026-12-12 | Ran against the test database; the down section was not run. |
+status/backend.md:| B4.2 | done | 12 more `eGift Cards` and 12 more `Gaming eCards` (16 each, 198 products, 778 offers), 598 `sales` rows over the last 90 days, 4 banners. `-reset` clears and refills both new tables; the seed prints their counts. Existing products and offers are generated as before. | 2026-12-12 | `catalog.Seed` was run on a throwaway schema (twice, same counts); the `cmd/seed` binary itself was only built. The dev database was not reseeded: run `go run ./cmd/seed -reset`. For `DECISIONS.md`: brand names carry no amounts, because seed prices are random and would not match; most new gaming cards have an empty `platform`; `sold_at` is relative to the seeding time, so only row ages are deterministic. |
+status/backend.md:| B4.3 | done | New `internal/home` package (`model`, `repository`, `service`, `handler`) with the five `/api/home/*` endpoints, `server.Home` interface, wired in `cmd/server/main.go`. All five were checked on a seeded throwaway schema. Added `fakeHome` to the two QA integration tests in `catalog` so they compile (no assertions touched). | 2026-12-12 | For the team-lead: the in-stock join (D37) now has a third copy, in `home` (D78); `home.Product` also repeats `catalog.Product`. `dev.docs/api.md` can mark the five endpoints `built`. |
+status/backend.md:| B4.4 | done | `internal/home/handler_test.go` (200 shapes, empty lists, 500s, `limit` default/clamp/400 without a repository call, `product_type` pass-through) and five route rows in the server test. | 2026-12-12 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass, with `TEST_DATABASE_URL` set and no skips. A NUL byte or invalid UTF-8 in `product_type` is replaced, so it matches nothing instead of causing a 500. |
+status/backend.md:| B4.5 | done | New `internal/platform/media` package serving the 8 embedded banner images (moved from `app/frontend/public/banners/`) at `GET`/`HEAD /banners/*`; `NewRouter` takes a `media` handler. Tests in `media`, `server` and `catalog/seed_test.go`. | 2026-12-12 | For the team-lead: the Vite proxy has no `/banners` entry yet, so relative URLs do not load on the dev server until the frontend adds it (F4.7). |
+status/backend.md:| B4.6 | done | A missing file with an image extension is now a JSON 404 instead of `index.html`, with tests. | 2026-12-12 | |
+status/backend.md:| B4.7 | done | `Config.MediaBaseURL` from `MEDIA_BASE_URL` with startup validation; `home.NewService` puts it in front of `image_url` and `thumb_url`. Tests in `config` and `home`. `.env` not edited. | 2026-12-12 | Set `MEDIA_BASE_URL` on the remote for full URLs. |
+status/backend.md:| B4.8 | done | `dev.docs/api.md`, `api/openapi.yaml` (also a `/banners/{file}` path), `DECISIONS.md` (D89), `README.md`, the `seed_data.go` comment. | 2026-12-12 | `gofmt -l .` clean; `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass with `TEST_DATABASE_URL`, no skips. |
+status/frontend.md:| Owner request | done | "Categories" menu in the header (`features/categories/`): drawer with "All offers" and the categories and subcategories from `docs/eneba-categories.md`. Items with a matching existing filter link to `/store` with that filter; the rest are greyed out as "not available yet". No new filters were added. | 2026-12-11 | lint, typecheck, 50 tests, build pass. Checked in the browser at 1440 and 390 px: Enter, Escape, Back and backdrop click work, focus returns to the button, no horizontal scroll. Greyed text is `fg-muted` on `page`, 4.79:1. 84 items link to a filter, 131 do not, and 10 linked items return no products. Shortcuts for `DECISIONS.md`: the menu tree is hardcoded in `menu.ts` (navigation, not a homepage block); "Trending now" opens Games by popularity and "Cheap Steam games" opens Steam sorted by price; the test reads `docs/eneba-categories.md` by a path outside `app/frontend`. Not checked in Firefox or Safari. |
+status/frontend.md:| F2.3 | done | `src/features/product/OfferList.tsx`: seller, rating ("4.7 / 5"), price, stock ("N in stock"), a disabled "Add to cart" button (D58); keeps the API's order; empty message when there are no offers. | 2026-12-11 | |
+status/frontend.md:| F3.1 | done | `features/search/SearchBar.tsx` in the header: visible field + search button on desktop, icon button opening a full-width field on mobile (Escape or close button closes it). Enter or the button goes to `/search?q=<trimmed>`; blank does nothing; field keeps `q` of the `/search` page; hidden on paths starting with `/checkout`. | 2026-12-11 | Tests cover submit, blank, `q` kept, hidden path, mobile open/close. Shortcut: on mobile the open state is a class swap, so layout there is only checked by hand, not in jsdom. |
+status/frontend.md:| F3.2 | done | `searchSuggest(q)` and `searchProducts({q, page})` RTK Query endpoints (types `SearchSuggestion(s)` in `api/catalog.ts`). 250 ms debounce (`useDebounced`), no call under 2 characters, up to 5 rows (name, platform if any, "From €x.xx"), ARIA combobox with Up/Down/Enter/Escape, click opens the product page, "No suggestions" for an empty result. | 2026-12-11 | Tests cover debounce, 2-character rule, keyboard, Enter with and without highlight, Escape, click. Shortcut: rows react to `mousedown` (so the input keeps focus) instead of being links. |
+status/frontend.md:| F3.3 | done | `ProductCard`, `ProductGrid`, `Pagination` (and tests) moved from `features/store` to `src/shared/`, exported from `shared/index.ts`, imports updated. `ProductGrid` got an optional `empty` prop (and `onClear` is optional) for the search empty state. New route `/search` -> `pages/SearchPage.tsx`: heading `Search results for "<q>"`, count, previous results kept while a page loads, loading/error+retry/empty states, pagination changes `page` and scrolls to top, no filters. Blank `q` makes no request (the API would answer 400). | 2026-12-11 | Tests cover heading, three states, page change, blank q. Checked by hand against the restarted backend at 1280 and 390 px: `wtcher` finds The Witcher 3 (two results), `zzzzq` shows the empty message, suggestions and the mobile field work. Fixed: the suggestion list no longer opens on focus (it showed "No suggestions" when the mobile field opened on a search page). |
+status/frontend.md:| F3.4 | done | The Store page has no search box and was not changed apart from its imports. | 2026-12-11 | Store tests pass after the move. Overall: lint, typecheck, 90 tests, build pass. |
+status/frontend.md:| F4.1 | done | RTK Query endpoints for the homepage (`getHomeBanners`, `getHomeCategories`, `getHomeGenres`, `getBestSellers`, `getPopular`) and their types in `src/api/`. | 2026-12-12 | API tests (mocked fetch) check the URLs, including `product_type=eGift+Cards`. Full run: lint clean, typecheck clean, 103 tests pass, build passes. Shortcut: home responses are typed by hand (no codegen), as in the rest of `catalog.ts`. |
+status/frontend.md:| F4.2 | done | `src/features/home/BannerStrip.tsx`: one open banner (`image_url`, 1500:400) plus the rest as `thumb_url` thumbnails (200:400) in the same row on desktop, open on top with the closed row beneath on mobile (checked with the `replicating-reference-page` skill against the live Eneba home page, which lays the open and closed banners out exactly this way). First banner open by default; a closed one opens on click; the open one is a router `Link` to its `link_url`; `title` is each image's `alt`, so the open link's accessible name is the banner title. No auto-rotation, no custom keyboard handling needed: plain `<button>`s already open on Enter/Space. | 2026-12-12 | lint, typecheck, build pass; 3 new tests (default open, opening another closes the previous one, Enter opens a closed banner) all pass. Height is set by fixed/aspect-ratio classes, not by the image's own size, so a missing image can't collapse the strip. |
+status/frontend.md:| F4.3 | done | `src/features/home/CategorySlider.tsx` and `src/features/home/icons/categoryIcons.tsx`: the 14 items from `getHomeCategories` in a horizontal scrollable row (icon in a circle + label), previous/next arrows that scroll the row by 80% of its width, linking to `/store?product_type=<value>` (kind `type`) or `/store?platform=<value>` (kind `platform`). | 2026-12-12 | lint, typecheck, build pass; 3 new tests (both link kinds, generic icon for an unknown slug, arrows call `scrollBy`) pass. Shortcut/decision for `DECISIONS.md`: the 6 `platform`-kind icons (Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games) all share one generic "device" glyph instead of 6 distinct drawings — a distinct icon per storefront brand risked echoing its real logo (D86 forbids brand logos), and the label text already tells them apart; the 8 `type`-kind icons are each a distinct simple drawing. The arrows are not disabled at the scroll ends (the task only asks for that on `ProductSlider`'s paging arrows); jsdom has no real scroll position, so the test only checks `scrollBy` is called. |
+status/frontend.md:| F4.4 | done | `src/features/home/ProductSlider.tsx`: one shared component for every product row (heading + up to 15 shared `ProductCard`s, 5 per page over up to 3 pages with previous/next arrows disabled at the ends and page dots; mobile is a swipeable row, about 2 cards in view). Used for all four rows named in the brief: "Recommended for you" (`getBestSellers({ limit: 5 })`), "Top games by popularity" (`getPopular({ product_type: 'Game', limit: 15 })`), "Best selling eGift Cards" and "Best selling gift cards" (`getBestSellers` with `product_type` `'eGift Cards'`/`'Gaming eCards'`, `limit: 15`). | 2026-12-12 | lint, typecheck, build pass; 3 new tests (3 pages of 5 with arrows/dots and paging, fewer than 15 items filling 2 pages, 5-or-fewer items as a single row with no arrows or dots) pass. Decision for `DECISIONS.md`: no separate `RecommendedBlock.tsx` — with `limit: 5` the page count is always 1, so the arrows and dots never render anyway, and a second, near-identical component would just duplicate `ProductSlider`. |
+status/frontend.md:| F4.5 | done | `src/features/home/GenreSquares.tsx` and `src/features/home/icons/genreIcons.tsx`: one purple square per genre from `getHomeGenres` (icon, name, and its count), in a responsive grid (3 columns on mobile, up to 7 on desktop), heading "Browse by genre", linking to `/store?genre=<value>`. Icons are keyed by the exact genre values the seed data uses (Action, Adventure, RPG, Shooter, Strategy, Simulation, Sports, Racing, Puzzle, Indie), with a generic fallback for any other value. | 2026-12-12 | lint, typecheck, build pass; 2 new tests (links/names, generic icon for an unknown value) pass. Shortcut for `DECISIONS.md`: the square's purple (`#7a4edf`) is a one-off Tailwind arbitrary value taken from the live Eneba page's own genre tiles (scanned with the `replicating-reference-page` skill), not a new entry in `app/shared/styles/tokens.css`, since this task named only `GenreSquares.tsx` to edit. |
+status/frontend.md:| F4.6 | done | `src/pages/HomePage.tsx` now composes all seven blocks in the brief's order (banners, category slider, Recommended for you, Top games by popularity, Best selling eGift Cards, Best selling gift cards, genre squares); removed the old "Browse the store" placeholder and its link (D60: the Store stays reachable through Categories and the category slider). New `src/features/home/HomeBlock.tsx` is the one shared loading/error/empty wrapper every block above uses, so each keeps D87 on its own (loading: a sized placeholder; error: "Could not load this block." plus "Try again", which only refetches that block; empty: renders nothing, no heading). | 2026-12-12 | Full run: lint clean, typecheck clean, **117 tests pass**, build passes (14 new tests this round, across `BannerStrip`, `CategorySlider`, `ProductSlider`, `GenreSquares` and a new `HomePage.test.tsx` that fails one endpoint while asserting the rest still render, then retries it). Updated two now-obsolete `Layout.test.tsx` assertions that depended on the removed "Browse the store" link/heading. Added `renderWithRouter` to `src/test/render.tsx` and `banner()`/`category()`/`mockHome()` to `src/test/mockApi.ts` (shared test infra, same pattern as the existing `mockApi`/`mockSearch`). The real backend isn't reachable in this environment (no Postgres set up, same gap noted since F0.4), even though B4.1–B4.4 are done; checked instead against the Vite dev server with all five `/api/home/*` endpoints routed to fixtures (`playwright-cli`) at 1280 and 390 px: banner open/close/link and keyboard, category-slider icons and links, all 3 pages of a 15-item slider with correctly disabled arrows and dots, the 5-item "Recommended for you" row with no arrows, genre squares including the generic fallback icon, and no horizontal overflow on mobile. Not checked against live seeded data or in Firefox/Safari. Added an sr-only `<h1>Home</h1>` to `HomePage` (every block below has its own `<h2>`, so the page still has exactly one `<h1>`). |
+status/frontend.md:| Owner request 2 (not in task file) | done | Homepage rebuilt to Eneba's behaviour. Banners: full width, keep their order, the clicked one widens in place (7:1, 0.25 s); four equal tiles below 1024 px. Sliders: native scroll row of 200 px cards with a peeking sixth, overlay arrows, "Show all"/"See all" buttons, no dots. Alternating full-width dark bands. `ProductCard` (also used by the Store): "View offers" slides up on hover/focus, genre chip removed. Genre tiles show counts, 7 first, then "Load more". | 2026-12-12 | lint, typecheck, build pass; **121 tests pass**. Browser at 1280 and 390 px: banner boxes 896/128 px like Eneba's, arrow scrolls 1100 px, no horizontal overflow. Not checked in Firefox/Safari. For `DECISIONS.md`: the arrows-and-dots slider of D81/F4.4 is replaced; arrow state updates on scroll only, not on window resize; no discount, cashback or cart button on cards (no data, no cart yet). |
+status/frontend.md:| F4.7 | done | `vite.config.ts`: `/banners` proxied to the backend, in the existing object form. | 2026-12-12 | With both servers running, `http://localhost:5173/banners/banner-1.jpg` returns 200 `image/jpeg`. lint, typecheck, build pass. |
+status/frontend.md:| F4.8 | done | `BannerStrip`: the two `<img>` are now empty `<div>`s (thumbnail first) with the API URL as a background image, `bg-cover bg-center`; positioning, cross-fade and `aria-label` kept. | 2026-12-12 | Test written first (failed on the old markup, passes now); **122 tests pass**, lint, typecheck, build pass. By hand at 1280 px (896/128 px) and 390 px (four 98 px tiles). Banners still link to `/store` (owner request 4), not `link_url`. |
+```
+
+### [2026-12-12T15:52:53.032Z] tool
+
+**tool_result**
+
+```
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { banner, mockHome } from '../../test/mockApi';
+import { renderWithRouter } from '../../test/render';
+import BannerStrip from './BannerStrip';
+
+const banners = [
+	banner({ id: 1, title: 'First deal', link_url: '/store?platform=Steam' }),
+	banner({ id: 2, title: 'Second deal', link_url: '/store?platform=Xbox' }),
+	banner({ id: 3, title: 'Third deal', link_url: '/store?platform=PC' }),
+];
+
+async function renderStrip() {
+	mockHome({ banners });
+	renderWithRouter(<BannerStrip />);
+	await screen.findByRole('link', { name: 'First deal' });
+}
+
+const names = () => within(screen.getByRole('list')).getAllByRole('link').map((link) => link.getAttribute('aria-label'));
+const link = (name: string) => screen.getByRole('link', { name });
+
+test('the first banner is open by default and every banner links to the unfiltered Store', async () => {
+	await renderStrip();
+	expect(link('First deal')).toHaveAttribute('aria-current', 'true');
+	for (const name of names()) expect(link(name!)).toHaveAttribute('href', '/store');
+	expect(link('Second deal')).not.toHaveAttribute('aria-current');
+});
+
+test('clicking a closed banner opens it where it is, without reordering', async () => {
+	await renderStrip();
+
+	await userEvent.click(link('Second deal'));
+
+	expect(link('Second deal')).toHaveAttribute('aria-current', 'true');
+	expect(link('First deal')).not.toHaveAttribute('aria-current');
+	expect(names()).toEqual(['First deal', 'Second deal', 'Third deal']);
+});
+
+test.each(['{Enter}', ' '])('a closed banner opens with the keyboard (%s)', async (key) => {
+	await renderStrip();
+
+	link('Third deal').focus();
+	await userEvent.keyboard(key);
+
+	expect(link('Third deal')).toHaveAttribute('aria-current', 'true');
+	expect(link('Third deal')).toHaveFocus();
+});
+
+test('on narrow screens a tap follows the link instead of expanding', async () => {
+	vi.stubGlobal('matchMedia', () => ({ matches: false }));
+	await renderStrip();
+
+	await userEvent.click(link('Second deal'));
+
+	expect(link('Second deal')).not.toHaveAttribute('aria-current');
+});
+
+test('each banner draws the API URLs, relative or absolute, as background images with no <img>', async () => {
+	const absolute = 'http://localhost:8080/banners/banner-2.jpg';
+	const thumb = 'http://localhost:8080/banners/banner-2-thumb.jpg';
+	mockHome({ banners: [banners[0], banner({ id: 2, title: 'Second deal', image_url: absolute, thumb_url: thumb })] });
+	const { container } = renderWithRouter(<BannerStrip />);
+	await screen.findByRole('link', { name: 'First deal' });
+
+	const backgrounds = (name: string) => [...link(name).children].map((child) => (child as HTMLElement).style.backgroundImage);
+	expect(backgrounds('First deal')).toEqual([`url("${banners[0].thumb_url}")`, `url("${banners[0].image_url}")`]);
+	expect(backgrounds('Second deal')).toEqual([`url("${thumb}")`, `url("${absolute}")`]);
+	expect(container.querySelector('img')).toBeNull();
+});
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { expect, test, vi } from 'vitest';
+import { product } from '../../test/mockApi';
+import ProductSlider from './ProductSlider';
+
+function renderSlider(count: number) {
+	const items = Array.from({ length: count }, (_, index) => product({ id: index + 1, slug: `p-${index + 1}`, name: `Product ${index + 1}` }));
+	const query = { data: { items }, isError: false, refetch: () => {} };
+	return render(
+		<MemoryRouter>
+			<ProductSlider heading="Top games" query={query} to="/store?product_type=Game" />
+		</MemoryRouter>,
+	);
+}
+
+const previous = () => screen.queryByRole('button', { name: 'Previous: Top games' });
+const next = () => screen.queryByRole('button', { name: 'Next: Top games' });
+
+test('every item is in one scrolling row, with a "Show all" link', () => {
+	renderSlider(15);
+	expect(screen.getAllByRole('listitem')).toHaveLength(15);
+	expect(screen.getByRole('link', { name: 'Show all: Top games' })).toHaveAttribute('href', '/store?product_type=Game');
+});
+
+test('arrows scroll by one row width and disable at the ends', async () => {
+	renderSlider(15);
+	const list = screen.getByRole('list');
+	const scrollBy = vi.fn();
+	Object.defineProperties(list, { clientWidth: { value: 1200 }, scrollWidth: { value: 3280 }, scrollBy: { value: scrollBy } });
+	expect(previous()).toBeDisabled();
+
+	await userEvent.click(next()!);
+	expect(scrollBy).toHaveBeenCalledWith({ left: 1200, behavior: 'smooth' });
+
+	fireEvent.scroll(list, { target: { scrollLeft: 2080 } });
+	expect(next()).toBeDisabled();
+	expect(previous()).toBeEnabled();
+});
+
+test('5 or fewer items have no arrows', () => {
+	renderSlider(5);
+	expect(previous()).not.toBeInTheDocument();
+	expect(next()).not.toBeInTheDocument();
+});
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { banner, category, mockHome, product } from '../test/mockApi';
+import { renderRoute } from '../test/render';
+
+test('every block shows its own loading placeholder while fetching', () => {
+	vi.stubGlobal('fetch', () => new Promise(() => {}));
+	renderRoute('/');
+	expect(document.querySelectorAll('.animate-pulse').length).toBeGreaterThan(1);
+});
+
+test('a block with no items renders nothing, with no heading, while the others still show', async () => {
+	mockHome({ genres: [], bestSellers: () => [product({ slug: 'best', name: 'Best Seller' })] });
+	renderRoute('/');
+
+	expect(await screen.findByRole('heading', { name: 'Recommended for you' })).toBeInTheDocument();
+	expect(screen.queryByRole('heading', { name: 'Browse by genre' })).not.toBeInTheDocument();
+});
+
+test('one failing block shows its own error and retry, without affecting the others, D87', async () => {
+	let bannersFail = true;
+	const json = (body: unknown, status = 200) =>
+		new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const url = new URL(request.url);
+		if (url.pathname === '/api/filters') return json({});
+		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
+		if (url.pathname === '/api/home/banners') return bannersFail ? json({}, 500) : json({ items: [banner()] });
+		if (url.pathname === '/api/home/categories') return json({ items: [category()] });
+		if (url.pathname === '/api/home/genres') return json({ items: [{ value: 'RPG', count: 1 }] });
+		if (url.pathname === '/api/home/best-sellers') return json({ items: [product({ slug: 'best', name: 'Best Seller' })] });
+		if (url.pathname === '/api/home/popular') return json({ items: [product({ slug: 'pop', name: 'Popular Game' })] });
+		return json({}, 404);
+	});
+	renderRoute('/');
+
+	expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this block.');
+	expect(await screen.findByRole('heading', { name: 'Recommended for you' })).toBeInTheDocument();
+	expect(screen.getAllByText('Best Seller').length).toBeGreaterThan(0);
+
+	bannersFail = false;
+	await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+	expect(await screen.findByRole('link', { name: 'Top Steam deals' })).toBeInTheDocument();
+});
+18:			'/banners': backend,
+backend/internal/catalog/product_integration_test.go
+backend/internal/catalog/search_integration_test.go
+
+frontend/public:
+apple-touch-icon.png
+favicon.ico
+frontend/src/api/catalog.ts:112:	link_url: string;
+frontend/src/features/home/BannerStrip.test.tsx:9:	banner({ id: 1, title: 'First deal', link_url: '/store?platform=Steam' }),
+frontend/src/features/home/BannerStrip.test.tsx:10:	banner({ id: 2, title: 'Second deal', link_url: '/store?platform=Xbox' }),
+frontend/src/features/home/BannerStrip.test.tsx:11:	banner({ id: 3, title: 'Third deal', link_url: '/store?platform=PC' }),
+frontend/src/test/mockApi.ts:115:		link_url: '/store?platform=Steam',
+```
+
+### [2026-12-12T15:52:53.471Z] tool
+
+**tool_result (error)**
+
+```
+The server-side auto mode classifier gave no verdict for Bash: auto mode reviewed this call without its leading cd, and the shell has moved since, so the review does not cover what would run. This is not a judgment that the action is unsafe. In your next response, issue the Bash call once more with exactly this input so auto mode reviews it: {"command":"cd /c/Users/user/Desktop/eneba/app/backend && echo \"--- gofmt\" && gofmt -l . ; echo \"--- vet\" && go vet ./... ; echo \"--- test\" && go test -count=1 ./... 2>&1; cd ../frontend && npm run lint 2>&1 | tail -15; npm run typecheck 2>&1 | tail -15; npm test -- --run 2>&1 | tail -30","timeout":600000,"description":"Run backend and frontend checks"}. Put nothing else in that response but other calls whose denial quoted an input like this one. If it is denied again, do not retry; continue with other tasks and tell the user that auto mode could not check this Bash call, and that they can switch out of auto mode to approve it themselves. Note: reading files, searching code, and other read-only operations do not require the classifier and can still be used.
+```
+
+### [2026-12-12T15:52:55.453Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && echo "--- gofmt" && gofmt -l . ; echo "--- vet" && go vet ./... ; echo "--- test" && go test -count=1 ./... 2>&1; cd ../frontend && npm run lint 2>&1 | tail -15; npm run typecheck 2>&1 | tail -15; npm test -- --run 2>&1 | tail -30
+description: Run backend and frontend checks
+timeout: 600000
+```
+
+### [2026-12-12T15:53:24.631Z] tool
+
+**tool_result**
+
+```
+--- gofmt
+--- vet
+--- test
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.753s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	3.147s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.545s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.824s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.473s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.943s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.951s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.859s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	3.067s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	3.776s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.839s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	2.900s
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  23 passed (23)
+      Tests  122 passed (122)
+   Start at  17:53:11
+   Duration  13.29s (environment 71%, tests 14%, setup 9%, import 3%, transform 2%)
+
+Environment  jsdom was created 23 times · 123.75s total, 71% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+```
+
+### [2026-12-12T15:53:30.102Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && grep -n -i -E '^\| Owner request [34]' status/frontend.md; cat status/tester.md
+description: Show later owner requests and tester status
+```
+
+### [2026-12-12T15:53:30.576Z] tool
+
+**tool_result**
+
+```
+53:| Owner request 3 (not in task file) | done | Hid the horizontal scrollbar on the category slider under the banners; arrows, swipe and keyboard scrolling still work. | 2026-12-12 | lint, typecheck, build pass; 121 tests pass. CSS-only change, so no new test. Not re-checked in the browser. |
+54:| Owner request 4 (not in task file) | done | All homepage banners now link to `/store` with no filters. | 2026-12-12 | lint, typecheck, build pass; 121 tests pass. Shortcut for `DECISIONS.md`: the frontend ignores the banners' `link_url` from `/api/home/banners`; to keep that field meaningful, the backend seed should set it to `/store` and the frontend should use it again. |
+# Tester status
+
+Written by the qa-tester. Add one row per task from `dev.docs/task-tester.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| T3.1 | done | Search integration tests (typo, partial word, no match, offer scope, suggest limits) in `app/backend/internal/catalog/search_integration_test.go`, through the real router. Five checks, six subtests. | 2026-12-12 | Pass 6 of 6 against the dev Postgres (`TEST_DATABASE_URL` loaded into the process only). Full backend `go test -count=1 -p 1 ./...` passes; `gofmt` and `go vet` clean. Fixed a test-harness bug with owner permission: `testPool` in `app/backend/internal/catalog/repository_test.go` now sets `search_path` to `catalog_test,public`, because migration `0004_search.sql` needs the `pg_trgm` operator class in `public`. This also unblocked T2.1 (still 4 of 4). No product bugs found. Not run in CI (D51). |
+| T2.1 | done | Product detail integration tests in `app/backend/internal/catalog/product_integration_test.go`: unknown slug 404 (`not_found`), offer order (500, 700, 900; `price_from_cents` 500), inactive and sold-out offers left out, and a product with no offers gives `offers: []` and `price_from_cents: null`. Runs through the real router (`server.NewRouter`) on the shared `testPool` helper. | 2026-12-11 | Ran against the dev Postgres from `.env` (`TEST_DATABASE_URL` loaded into the process only): 4 of 4 subtests pass (1 top-level test). Full backend `go test -count=1 -p 1 ./...` passes; `gofmt -l` clean; `go vet` clean. Without `TEST_DATABASE_URL` the test skips with a clear message. Bugs found: none. Not CI-run (D51). |
+
+Notes column: pass/fail counts, bugs found (with the owning agent and the task ID, for example `bug in B1.2`), blockers.
+```
+
+### [2026-12-12T15:53:42.270Z] assistant
+
+Phase 4 is built and the checks I ran pass, but **the Phase 4 QA tests (T4.1) don't exist**, and `DECISIONS.md` no longer matches the homepage. I changed nothing.
+
+| Decision | How it was implemented | Verdict |
+|---|---|---|
+| **D81** seven homepage blocks | All seven, in order, in [HomePage.tsx](app/frontend/src/pages/HomePage.tsx) | Matches |
+| **D81** slider of 15 in 3 pages of 5 | [ProductSlider.tsx](app/frontend/src/features/home/ProductSlider.tsx) is one scrolling row with a sixth card peeking in, no page dots, "Show all" buttons and dark bands | **Changed** |
+| **D82** best sellers from a `sales` table | Ranked by quantity sold, then popularity, then id, in [repository.go](app/backend/internal/home/repository.go). Unsold products follow | Matches |
+| **D83** four banners, one open | Table, seed and click-to-open work. Below 1024 px they are four equal tiles, not one open banner with a row beneath | **Mobile changed** |
+| **D83** each banner links to a Store filter | [BannerStrip.tsx:40](app/frontend/src/features/home/BannerStrip.tsx#L40) always links to `/store` and ignores `link_url` | **Reversed** (your request) |
+| **D84** 14 categories, own icons | All 14; the six platforms share one generic icon | Partly |
+| **D85** 16 gift products per type | Seeded; names carry no amounts because prices are random | Matches |
+| **D86** purple genre squares, design tokens | Shows counts, 7 first then "Load more"; the purple is hardcoded as `#7a4edf` | **Changed** |
+| **D87** each block fails on its own | Shared [HomeBlock.tsx](app/frontend/src/features/home/HomeBlock.tsx), tested with one endpoint failing | Matches |
+| **D88** five integration tests | No `home_integration_test.go` and no T4.1 row in `status/tester.md` | **Not done** |
+| **D89** banner images served by the backend | Embedded, 1-hour cache, `MEDIA_BASE_URL` prefix, 404 for missing images | Matches |
+
+**Records that are out of date**
+- `DECISIONS.md` has none of your later homepage requests (new slider and banner behaviour, banners linking to `/store`), the shared platform icon or the hardcoded purple.
+- D83 still says the images are in the frontend's `public/banners/`, although D89 moved them.
+- [api.md](dev.docs/api.md) marks four of the five home endpoints "planned", but they are built.
+- [home/repository.go](app/backend/internal/home/repository.go) is a third copy of the "in stock" join, which D78 records as two.
+
+**Two behaviours to decide on**
+- A banner is labelled, for example, "Top Steam deals" but opens the unfiltered Store.
+- "Show all" under both "Best selling" rows opens the Store sorted by popularity, so its order differs from the row's sales ranking.
+
+**Checks run**
+- **Backend:** `gofmt`, `go vet` and `go test` pass. `TEST_DATABASE_URL` wasn't set in my run, so database tests should have been skipped.
+- **Frontend:** lint and typecheck pass, and 122 of 122 tests pass.
+
+I did not run the build or open the page in a browser, so the visual claims come from the code and the status notes.
+
+Should I add the missing entries to `DECISIONS.md` and mark the four endpoints "built" in `dev.docs/api.md`? T4.1 is a separate job for the QA tester.
+
+### [2026-12-12T16:16:45.829Z] user
+
+yes, update DECISIONS.md and mark the endpoints built in api.md
+
+### [2026-12-12T16:16:56.566Z] assistant
+
+I'll add the new rows, mark the entries they replace, and change only the four Phase 4 statuses in `api.md`.
+
+### [2026-12-12T16:17:05.347Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs.py" <<'EOF'
+import io
+
+def read(p):
+	return io.open(p, encoding='utf-8', newline='').read()
+
+def write(p, s):
+	io.open(p, 'w', encoding='utf-8', newline='').write(s)
+
+d = read('DECISIONS.md')
+nl = '\r\n' if '\r\n' in d else '\n'
+
+for num, note in [
+	(81, 'slider paging superseded by D90'),
+	(83, 'mobile layout superseded by D91, links by D92, image folder by D89'),
+	(86, 'extended by D93'),
+]:
+	old = '| D%d | 4 |' % num
+	assert d.count(old) == 1
+	d = d.replace(old, '| D%d | 4 (%s) |' % (num, note))
+
+rows = [
+	('D90', 'Owner request 2026-12-12: the product sliders behave like Eneba\'s: one scrolling row with a sixth card peeking in, arrows over the cards, a "Show all" or "See all" button, no page dots, and alternating full-width dark bands. The product card (also in the Store) shows "View offers" on hover or focus and no genre chip', 'Replaces the 3 pages of 5 in D81 and F4.4. Shortcuts: arrow state updates on scroll only, not on window resize. "Show all" under the two "Best selling" rows opens the Store sorted by popularity, not by sales'),
+	('D91', 'Owner request 2026-12-12: the clicked banner widens in place (7:1). Below 1024 px the banners are four equal tiles and one tap follows the link. The images are CSS backgrounds, and the link is named by `aria-label`', 'Matches Eneba. Replaces the mobile layout and `alt` text of F4.2. The category slider also hides its scrollbar'),
+	('D92', 'Owner request 2026-12-12: every banner links to `/store` with no filters. The frontend ignores the API\'s `link_url`', 'Replaces the filter links of D83. Known limit: a label such as "Top Steam deals" opens the unfiltered Store. Upgrade: seed `link_url` as `/store` and use the field again'),
+	('D93', 'Owner request 2026-12-12: the genre squares show product counts, 7 first, then "Load more". Their purple (`#7a4edf`) is written in `GenreSquares.tsx`, not in `tokens.css`', 'Matches Eneba. The hardcoded color is a shortcut against D86: the task named only that file. Upgrade: move it to the tokens'),
+	('D94', 'The six platform items in the category slider share one generic device icon; the eight type items each have their own. The slider arrows are not disabled at the ends', 'Separate platform drawings risked echoing brand logos (D84), and the label tells them apart'),
+	('D95', 'Known duplication: `internal/home` holds a third copy of the in-stock offer join (D37), and `home.Product` repeats `catalog.Product`', 'Extends D78. The copies must change together; a shared place is still undecided'),
+	('D96', 'Seeded gift card names carry no amounts, most new gaming cards have an empty `platform`, and `sold_at` is relative to the seeding time', 'Seed prices are random and would not match an amount in the name. Only the ages of the sales rows are deterministic'),
+]
+d = d.rstrip('\r\n') + nl + ''.join('| %s | 4 | %s | %s. |%s' % (i, a, b, nl) for i, a, b in rows)
+write('DECISIONS.md', d)
+
+a = read('dev.docs/api.md')
+start = a.index('### Homepage blocks (Phase 4)')
+end = a.index('<!--', start)
+part = a[start:end]
+assert part.count('- Status: planned') == 4
+write('dev.docs/api.md', a[:start] + part.replace('- Status: planned', '- Status: built') + a[end:])
+EOF
+python "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs.py" && git diff --stat && git diff dev.docs/api.md | grep -c '^+- Status: built'
+description: Append decisions and mark four endpoints built
+```
+
+### [2026-12-12T16:17:06.306Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 49
+Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+```
+
+### [2026-12-12T16:17:07.480Z] assistant
+
+Python isn't installed, so I'll run the same edit with Node.
+
+### [2026-12-12T16:17:16.264Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs.js" <<'EOF'
+const fs = require('fs');
+const assert = require('assert');
+
+let d = fs.readFileSync('DECISIONS.md', 'utf8');
+const nl = d.includes('\r\n') ? '\r\n' : '\n';
+
+for (const [num, note] of [
+	[81, 'slider paging superseded by D90'],
+	[83, 'mobile layout superseded by D91, links by D92, image folder by D89'],
+	[86, 'extended by D93'],
+]) {
+	const old = `| D${num} | 4 |`;
+	assert.strictEqual(d.split(old).length, 2);
+	d = d.replace(old, `| D${num} | 4 (${note}) |`);
+}
+
+const rows = [
+	['D90', `Owner request 2026-12-12: the product sliders behave like Eneba's: one scrolling row with a sixth card peeking in, arrows over the cards, a "Show all" or "See all" button, no page dots, and alternating full-width dark bands. The product card (also in the Store) shows "View offers" on hover or focus and no genre chip`, `Replaces the 3 pages of 5 in D81 and F4.4. Shortcuts: arrow state updates on scroll only, not on window resize. "Show all" under the two "Best selling" rows opens the Store sorted by popularity, not by sales`],
+	['D91', 'Owner request 2026-12-12: the clicked banner widens in place (7:1). Below 1024 px the banners are four equal tiles and one tap follows the link. The images are CSS backgrounds, and the link is named by `aria-label`', 'Matches Eneba. Replaces the mobile layout and `alt` text of F4.2. The category slider also hides its scrollbar'],
+	['D92', "Owner request 2026-12-12: every banner links to `/store` with no filters. The frontend ignores the API's `link_url`", 'Replaces the filter links of D83. Known limit: a label such as "Top Steam deals" opens the unfiltered Store. Upgrade: seed `link_url` as `/store` and use the field again'],
+	['D93', 'Owner request 2026-12-12: the genre squares show product counts, 7 first, then "Load more". Their purple (`#7a4edf`) is written in `GenreSquares.tsx`, not in `tokens.css`', 'Matches Eneba. The hardcoded color is a shortcut against D86: the task named only that file. Upgrade: move it to the tokens'],
+	['D94', 'The six platform items in the category slider share one generic device icon; the eight type items each have their own. The slider arrows are not disabled at the ends', 'Separate platform drawings risked echoing brand logos (D84), and the label tells them apart'],
+	['D95', 'Known duplication: `internal/home` holds a third copy of the in-stock offer join (D37), and `home.Product` repeats `catalog.Product`', 'Extends D78. The copies must change together; a shared place is still undecided'],
+	['D96', 'Seeded gift card names carry no amounts, most new gaming cards have an empty `platform`, and `sold_at` is relative to the seeding time', 'Seed prices are random and would not match an amount in the name. Only the ages of the sales rows are deterministic'],
+];
+d = d.replace(/[\r\n]+$/, '') + nl + rows.map(([i, a, b]) => `| ${i} | 4 | ${a} | ${b}. |${nl}`).join('');
+fs.writeFileSync('DECISIONS.md', d);
+
+const a = fs.readFileSync('dev.docs/api.md', 'utf8');
+const start = a.indexOf('### Homepage blocks (Phase 4)');
+const end = a.indexOf('<!--', start);
+const part = a.slice(start, end);
+assert.strictEqual(part.split('- Status: planned').length, 5);
+fs.writeFileSync('dev.docs/api.md', a.slice(0, start) + part.replaceAll('- Status: planned', '- Status: built') + a.slice(end));
+EOF
+node "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs.js" && git diff --stat && git diff dev.docs/api.md | grep -c '^+- Status: built' && git diff DECISIONS.md | tail -14 | cut -c1-90
+cd app/backend && go vet ./... && go test -count=1 ./... 2>&1 | grep -v '^ok'; cd ../frontend && npm run lint 2>&1 | tail -3; npm run typecheck 2>&1 | tail -3; npm test -- --run 2>&1 | grep -E 'Test Files|Tests '
+description: Edit the two docs, then rerun checks
+timeout: 600000
+```
+
+### [2026-12-12T16:17:44.413Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md                        |   13 +-
+ ai-logs/00-orchestrator.md          |  183 +++
+ ai-logs/raw/00-orchestrator.full.md | 2495 +++++++++++++++++++++++++++++++++++
+ dev.docs/api.md                     |    8 +-
+ 4 files changed, 2692 insertions(+), 7 deletions(-)
+4
+ | D84 | 4 | The category slider has 14 items: 8 product types, then 6 platforms. A type i
+ | D85 | 4 | The seed adds 12 more `eGift Cards` and 12 more `Gaming eCards` products (16 
+-| D86 | 4 | The genre squares are purple, with an icon and the genre name, and link to `/
++| D86 | 4 (extended by D93) | The genre squares are purple, with an icon and the genre na
+ | D87 | 4 | Each homepage block is independent: loading shows a placeholder, an error sho
+ | D88 | 4 | Phase 4 QA is five simple Go integration tests, one per home endpoint (T4.1).
+ | D89 | 4 | Banner images are embedded in the backend (`internal/platform/media`, served 
++| D90 | 4 | Owner request 2026-12-12: the product sliders behave like Eneba's: one scroll
++| D91 | 4 | Owner request 2026-12-12: the clicked banner widens in place (7:1). Below 102
++| D92 | 4 | Owner request 2026-12-12: every banner links to `/store` with no filters. The
++| D93 | 4 | Owner request 2026-12-12: the genre squares show product counts, 7 first, the
++| D94 | 4 | The six platform items in the category slider share one generic device icon; 
++| D95 | 4 | Known duplication: `internal/home` holds a third copy of the in-stock offer j
++| D96 | 4 | Seeded gift card names carry no amounts, most new gaming cards have an empty 
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+ Test Files  23 passed (23)
+      Tests  122 passed (122)
+```
+
+### [2026-12-12T16:17:48.067Z] assistant
+
+I updated both files, and nothing is committed.
+
+- **[DECISIONS.md](DECISIONS.md):** I added D90–D96 and marked D81, D83 and D86 as partly replaced or extended. The old text stays, so you can see what changed.
+  - **D90–D93:** your homepage changes to the sliders, banners, banner links and genre squares.
+  - **D94–D95:** the shared platform icon and the third copy of the in-stock join.
+  - **D96:** gift card seed details that the backend status file had flagged for this log.
+- **[api.md](dev.docs/api.md):** the four remaining Phase 4 endpoints are now marked "built".
+
+I added new rows instead of rewriting the originals because the log already records replaced decisions that way, keeping the history.
+
+**Checks:** `go vet`, `go test`, lint and typecheck pass, and 122 of 122 frontend tests pass. Database tests should again have been skipped, since I didn't set `TEST_DATABASE_URL`.
+
+`git diff` also lists changes under `ai-logs/`, which I didn't edit; they are probably from the logging hook. T4.1 is still not done, and I left it out of the log because skipping it would be your decision.
+
+## Transcript 4a320f08-d3b8-48a2-8320-ea56f237d716.jsonl
+
+### [2026-12-12T16:18:04.323Z] user
+
+run tests for phase 4, keep them simple
+
+### [2026-12-12T16:18:06.932Z] assistant
+
+**tool_use: Skill**
+
+```
+skill: superpowers:verification-before-completion
+```
+
+### [2026-12-12T16:18:06.962Z] tool
+
+**tool_result**
+
+```
+Launching skill: superpowers:verification-before-completion
+```
+
+### [2026-12-12T16:18:07.601Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba; cat dev.docs/task-tester.md status/tester.md; grep -n -i "phase 4" -A40 PROJECT_PLAN.md | head -80; ls dev.docs status app/testing app/testing/* | grep -v node_modules
+```
+
+### [2026-12-12T16:18:08.429Z] tool
+
+**tool_result**
+
+```
+# Tester tasks (qa-tester)
+
+Written by the team-lead after each phase discussion. The qa-tester reads this file, `dev.docs/api.md` and the other agents' status files, and reports progress in `status/tester.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `T<phase>.<number>`, for example `T4.1` is task 1 of phase 4. Each task lists what to test, which backend (`B`) and frontend (`F`) tasks it covers, and when it is done.
+
+General rules for every task:
+- Work in `app/testing/` and only in the shared files a task names. You may add `*_test.go` files in `app/backend/` when a task says so, and edit CI files when a task says so. Never change application code; report bugs with the task ID and owning agent.
+- **Keep the tests simple.** A few clear tests that check the important behavior, table-driven where it fits, small helpers, no clever abstractions. Do not test things that are already covered by the backend's own unit tests.
+- Indent with tabs. YAML files (CI) use spaces because YAML does not allow tabs. Few comments.
+- Tests must be deterministic: no fixed sleeps, wait on conditions.
+- Never copy cookie, storage or secret values into reports or logs.
+
+## Phase 4: Homepage blocks
+
+Order: T4.1 needs B4.1 and B4.3. Playwright is omitted for this phase (D88). CI is still missing (D51).
+
+### T4.1 Home endpoint integration tests
+- Covers: B4.1, B4.3 (the database side)
+- What: five checks, one per endpoint, in `app/backend/internal/catalog/home_integration_test.go`. It sits next to the earlier T2.1 and T3.1 tests so it can reuse the `testPool` helper, which cannot be imported from another package. Run against a real database from `TEST_DATABASE_URL` (skip with a clear message if it is unset). Insert a small fixture inside the test, not the full seed, and call the real router with `httptest`:
+  1. **Banners:** an inactive banner is not returned; the active ones come in `position` order.
+  2. **Best sellers:** products come in order of total sold quantity; a product with no sales comes after those with sales (ordered by popularity); `product_type` filters; `limit` limits; a product with no in-stock offer never appears.
+  3. **Popular:** products come in `popularity` order; `product_type` filters; `limit` limits.
+  4. **Categories:** types come first, then platforms, in the order in `dev.docs/api.md`; a type or platform with no listed product is left out.
+  5. **Genres:** counts are right, the order is most products first, and a product with an empty genre is not counted.
+- Done when: the five checks pass against a real database.
+# Tester status
+
+Written by the qa-tester. Add one row per task from `dev.docs/task-tester.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| T3.1 | done | Search integration tests (typo, partial word, no match, offer scope, suggest limits) in `app/backend/internal/catalog/search_integration_test.go`, through the real router. Five checks, six subtests. | 2026-12-12 | Pass 6 of 6 against the dev Postgres (`TEST_DATABASE_URL` loaded into the process only). Full backend `go test -count=1 -p 1 ./...` passes; `gofmt` and `go vet` clean. Fixed a test-harness bug with owner permission: `testPool` in `app/backend/internal/catalog/repository_test.go` now sets `search_path` to `catalog_test,public`, because migration `0004_search.sql` needs the `pg_trgm` operator class in `public`. This also unblocked T2.1 (still 4 of 4). No product bugs found. Not run in CI (D51). |
+| T2.1 | done | Product detail integration tests in `app/backend/internal/catalog/product_integration_test.go`: unknown slug 404 (`not_found`), offer order (500, 700, 900; `price_from_cents` 500), inactive and sold-out offers left out, and a product with no offers gives `offers: []` and `price_from_cents: null`. Runs through the real router (`server.NewRouter`) on the shared `testPool` helper. | 2026-12-11 | Ran against the dev Postgres from `.env` (`TEST_DATABASE_URL` loaded into the process only): 4 of 4 subtests pass (1 top-level test). Full backend `go test -count=1 -p 1 ./...` passes; `gofmt -l` clean; `go vet` clean. Without `TEST_DATABASE_URL` the test skips with a clear message. Bugs found: none. Not CI-run (D51). |
+
+Notes column: pass/fail counts, bugs found (with the owning agent and the task ID, for example `bug in B1.2`), blockers.
+213:### Phase 4 — Homepage blocks (`feature/phase-4-homepage`)
+214-
+215-- **Backend:** `home` package with independent modules and endpoints: `/api/home/banners`, `/api/home/best-sellers` (computed from sales, seeded fake sales plus fallback), `/api/home/deals` (discounted offers), optionally `/api/home/new-releases`.
+216-- **Frontend:** homepage composed of independent blocks, each fetching its own data with its own loading, error and empty states; nothing hardcoded.
+217-- **QA:** endpoint shape tests; Playwright: make one block's endpoint fail and verify the rest of the page still renders.
+218-- **Done when:** the landing page is built entirely from API data.
+219-
+220-### Phase 5 — Authentication with JWT (`feature/phase-5-auth`)
+221-
+222-- **Backend (`auth` package):**
+223-  - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`.
+224-  - Passwords hashed with bcrypt; generic "invalid credentials" error (no user enumeration).
+225-  - On login, issue a **JWT** (HS256, library `golang-jwt/jwt/v5`) with claims `sub` (user id), `iat`, `exp` (24 h). Signed with `JWT_SECRET` from the environment (at least 32 random bytes, never committed).
+226-  - The token is delivered in an **httpOnly, `Secure`, `SameSite=Lax` cookie**. Why a cookie and not an `Authorization` header in JS: the app is single-origin, JavaScript cannot read the token (XSS-resistant), and browsers cannot set custom headers on a WebSocket handshake.
+227-  - Auth middleware: reads the cookie, **pins the signing algorithm to HS256** (rejects `none` and any other algorithm), verifies signature and expiry, puts the user id in the request context. The same validation protects `/ws`.
+228-  - Logout clears the cookie. Known limitation: a stateless JWT cannot be revoked before it expires (record in `DECISIONS.md`; optional extension: short-lived access token plus rotating refresh token stored hashed in the DB).
+229-  - CSRF defence: `SameSite=Lax`, JSON-only state-changing endpoints, and an `Origin` header check on state-changing requests.
+230-  - Rate limiting on register and login.
+231-- **Frontend:** login and register forms with validation and error messages; auth state via RTK Query (`/api/me`); header state (signed in/out); protected routes redirecting to login and returning to the original page. The frontend never touches the token.
+232-- **QA:** duplicate email, wrong password, missing cookie → 401, **expired token → 401, tampered signature → 401, `alg: none` token → 401**; Playwright: register → login → protected-route redirect flow → logout.
+233-- **Done when:** `/checkout` and `/orders` are inaccessible while signed out, and the JWT edge cases above are covered by tests.
+234-
+235-### Phase 6 — Cart, checkout, key delivery, live sync (`feature/phase-6-cart-checkout`) — the deep phase
+236-
+237-- **Backend:**
+238-  - `cart` package: cart endpoints (get, add, update quantity, remove).
+239-  - `payment` package: `PaymentProvider` interface with a simulated implementation (including a "failing test card" case).
+240-  - `orders` package: `POST /api/checkout` runs one transaction that reserves keys with `SELECT … FOR UPDATE SKIP LOCKED`, runs the payment, marks keys sold and writes the order; rolls back and releases keys on payment failure. `GET /api/orders` and `GET /api/orders/{id}` return delivered keys.
+241-  - `realtime` package: WebSocket hub, `/ws` endpoint (JWT-cookie-authenticated, origin-checked, ping/pong), `cart.invalidated` / `orders.invalidated` events emitted after commits.
+242-- **Frontend:** cart drawer/page; checkout page with simulated payment form; success page revealing keys (copy buttons); order history; socket middleware that invalidates RTK Query tags on events and on every reconnect.
+243-- **QA:**
+244-  - Concurrent purchases of the last key never double-sell.
+245-  - Failed payment rolls back and releases keys.
+246-  - Out-of-stock at checkout shows a clean error.
+247-  - Two browser contexts: a change in one updates the other without reload.
+248-  - Reconnect triggers a refetch.
+249-  - Full Playwright journey: search → product → cart → pay → key shown → visible in order history.
+250-- **Done when:** a signed-in user can buy a game end to end, and see the key later in order history.
+251-
+252-### Phase 7 — Styling pass, hardening, delivery (`feature/phase-7-polish-delivery`)
+253-
+ls: cannot access 'app/testing/*': No such file or directory
+app/testing:
+
+dev.docs:
+api.md
+task-backend.md
+task-frontend.md
+task-tester.md
+
+status:
+backend.md
+frontend.md
+tester.md
+```
+
+### [2026-12-12T16:18:10.392Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba; cat status/backend.md | tail -20; cat dev.docs/api.md; cd app/backend; ls internal/catalog internal/home migrations; cat internal/catalog/repository_test.go | head -80; cat internal/catalog/search_integration_test.go
+```
+
+### [2026-12-12T16:18:11.438Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/home/*.go | head -500; cat internal/platform/server/server.go; cat internal/platform/config/config.go; cat internal/catalog/repository.go | head -80; ls ../../.env .env ../.env 2>/dev/null; tail -30 ../../ai-logs/qa-tester.md | cut -c1-200
+```
+
+### [2026-12-12T16:18:12.481Z] tool
+
+**tool_result**
+
+```
+package home
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const (
+	defaultLimit = 10
+	maxLimit     = 20
+)
+
+type Handler struct {
+	service *Service
+	logger  *slog.Logger
+}
+
+func NewHandler(service *Service, logger *slog.Logger) *Handler {
+	return &Handler{service: service, logger: logger}
+}
+
+type list[T any] struct {
+	Items []T `json:"items"`
+}
+
+func (h *Handler) Banners(w http.ResponseWriter, r *http.Request) {
+	banners, err := h.service.Banners(r.Context())
+	respond(h, w, "load banners", banners, err)
+}
+
+func (h *Handler) Categories(w http.ResponseWriter, r *http.Request) {
+	categories, err := h.service.Categories(r.Context())
+	respond(h, w, "load categories", categories, err)
+}
+
+func (h *Handler) BestSellers(w http.ResponseWriter, r *http.Request) {
+	h.products(w, r, "load best sellers", h.service.BestSellers)
+}
+
+func (h *Handler) Popular(w http.ResponseWriter, r *http.Request) {
+	h.products(w, r, "load popular products", h.service.Popular)
+}
+
+func (h *Handler) Genres(w http.ResponseWriter, r *http.Request) {
+	genres, err := h.service.Genres(r.Context())
+	respond(h, w, "load genres", genres, err)
+}
+
+// products handles the two product blocks, which take the same product_type and limit.
+func (h *Handler) products(w http.ResponseWriter, r *http.Request, action string,
+	load func(context.Context, string, int) ([]Product, error)) {
+	q := r.URL.Query()
+	limit, err := httpx.QueryInt(q, "limit", 1)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", err.Error())
+		return
+	}
+	n := defaultLimit
+	if limit != nil {
+		n = min(*limit, maxLimit)
+	}
+	// Postgres rejects NUL bytes and invalid UTF-8; replaced, they simply match nothing.
+	productType := strings.ReplaceAll(strings.ToValidUTF8(q.Get("product_type"), "�"), "\x00", "�")
+
+	products, err := load(r.Context(), productType, n)
+	respond(h, w, action, products, err)
+}
+
+func respond[T any](h *Handler, w http.ResponseWriter, action string, items []T, err error) {
+	if err != nil {
+		h.logger.Error(action, "error", err)
+		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, list[T]{Items: items})
+}
+package home
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+type fakeRepository struct {
+	banners  []Banner
+	values   []CategoryValue
+	products []Product
+	genres   []Genre
+	err      error
+
+	calls    int
+	gotType  string
+	gotLimit int
+}
+
+func (f *fakeRepository) Banners(context.Context) ([]Banner, error) {
+	return f.banners, f.err
+}
+
+func (f *fakeRepository) CategoryValues(context.Context) ([]CategoryValue, error) {
+	return f.values, f.err
+}
+
+func (f *fakeRepository) BestSellers(_ context.Context, productType string, limit int) ([]Product, error) {
+	f.calls++
+	f.gotType, f.gotLimit = productType, limit
+	return f.products, f.err
+}
+
+func (f *fakeRepository) Popular(ctx context.Context, productType string, limit int) ([]Product, error) {
+	return f.BestSellers(ctx, productType, limit)
+}
+
+func (f *fakeRepository) Genres(context.Context) ([]Genre, error) {
+	return f.genres, f.err
+}
+
+func newTestHandler(repo Repository) *Handler {
+	return NewHandler(NewService(repo, ""), slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func serve(handler http.HandlerFunc, target string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	handler(rec, httptest.NewRequest(http.MethodGet, target, nil))
+	return rec
+}
+
+func TestResponses(t *testing.T) {
+	full := newTestHandler(&fakeRepository{
+		banners: []Banner{{ID: 1, Title: "T", ImageURL: "/i.jpg", ThumbURL: "/t.jpg", LinkURL: "/store"}},
+		// Out of order on purpose: the service fixes the order.
+		values: []CategoryValue{{"platform", "Steam"}, {"type", "Game"}, {"platform", ""}},
+		products: []Product{{ID: 12, Slug: "a-steam", Name: "A", Platform: "Steam", Region: "Global", Genre: "RPG",
+			ReleaseDate: "2015-05-19", PriceFromCents: 599, Currency: "EUR", OffersCount: 4}},
+		genres: []Genre{{Value: "RPG", Count: 22}},
+	})
+	empty := newTestHandler(&fakeRepository{})
+	broken := newTestHandler(&fakeRepository{err: errors.New("secret detail")})
+
+	product := `{"items":[{"id":12,"slug":"a-steam","name":"A","platform":"Steam","region":"Global","genre":"RPG","cover_url":null,"release_date":"2015-05-19","price_from_cents":599,"currency":"EUR","offers_count":4}]}`
+	noItems := `{"items":[]}`
+	failed := `{"error":{"code":"internal_error","message":"internal server error"}}`
+
+	tests := []struct {
+		name    string
+		handler http.HandlerFunc
+		status  int
+		want    string
+	}{
+		{"banners", full.Banners, 200, `{"items":[{"id":1,"title":"T","image_url":"/i.jpg","thumb_url":"/t.jpg","link_url":"/store"}]}`},
+		{"categories", full.Categories, 200, `{"items":[{"label":"Game","kind":"type","value":"Game","icon":"game"},{"label":"Steam","kind":"platform","value":"Steam","icon":"steam"}]}`},
+		{"best sellers", full.BestSellers, 200, product},
+		{"popular", full.Popular, 200, product},
+		{"genres", full.Genres, 200, `{"items":[{"value":"RPG","count":22}]}`},
+		{"no banners", empty.Banners, 200, noItems},
+		{"no categories", empty.Categories, 200, noItems},
+		{"no best sellers", empty.BestSellers, 200, noItems},
+		{"no popular", empty.Popular, 200, noItems},
+		{"no genres", empty.Genres, 200, noItems},
+		{"banners error", broken.Banners, 500, failed},
+		{"categories error", broken.Categories, 500, failed},
+		{"best sellers error", broken.BestSellers, 500, failed},
+		{"popular error", broken.Popular, 500, failed},
+		{"genres error", broken.Genres, 500, failed},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := serve(tt.handler, "/api/home/x")
+
+			if rec.Code != tt.status {
+				t.Errorf("status = %d, want %d", rec.Code, tt.status)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != tt.want {
+				t.Errorf("body = %s\nwant %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestProductParams(t *testing.T) {
+	tests := []struct {
+		query     string
+		wantType  string
+		wantLimit int // 0 means a 400 without a repository call
+	}{
+		{"", "", 10},
+		{"limit=5", "", 5},
+		{"limit=20", "", 20},
+		{"limit=500", "", 20},
+		{"product_type=eGift%20Cards&limit=15", "eGift Cards", 15},
+		{"product_type=Nope", "Nope", 10},
+		{"product_type=%00", "�", 10},
+		{"limit=0", "", 0},
+		{"limit=abc", "", 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			repo := &fakeRepository{}
+			h := newTestHandler(repo)
+			for _, handler := range []http.HandlerFunc{h.BestSellers, h.Popular} {
+				repo.calls = 0
+				rec := serve(handler, "/api/home/x?"+tt.query)
+
+				if tt.wantLimit == 0 {
+					if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"invalid_parameter"`) || repo.calls != 0 {
+						t.Errorf("status %d, body %s, calls %d; want 400 invalid_parameter and no call", rec.Code, rec.Body, repo.calls)
+					}
+					continue
+				}
+				if rec.Code != http.StatusOK || repo.gotType != tt.wantType || repo.gotLimit != tt.wantLimit {
+					t.Errorf("status %d, got type %q limit %d, want %q %d", rec.Code, repo.gotType, repo.gotLimit, tt.wantType, tt.wantLimit)
+				}
+			}
+		})
+	}
+}
+
+func TestBannerImageURLs(t *testing.T) {
+	tests := []struct {
+		base, path, want string
+	}{
+		{"https://cdn.test", "/banners/a.jpg", "https://cdn.test/banners/a.jpg"},
+		{"", "/banners/a.jpg", "/banners/a.jpg"},
+		{"https://cdn.test", "https://other.test/a.jpg", "https://other.test/a.jpg"},
+		{"https://cdn.test", "//other.test/a.jpg", "//other.test/a.jpg"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.base+" "+tt.path, func(t *testing.T) {
+			repo := &fakeRepository{banners: []Banner{{ImageURL: tt.path, ThumbURL: tt.path, LinkURL: "/store"}}}
+			got, err := NewService(repo, tt.base).Banners(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got[0].ImageURL != tt.want || got[0].ThumbURL != tt.want || got[0].LinkURL != "/store" {
+				t.Errorf("banner = %+v, want images %q and an unchanged link", got[0], tt.want)
+			}
+		})
+	}
+}
+// Package home serves the homepage blocks. Each block is independent of the others.
+package home
+
+type Banner struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	ImageURL string `json:"image_url"`
+	ThumbURL string `json:"thumb_url"`
+	LinkURL  string `json:"link_url"`
+}
+
+type Category struct {
+	Label string `json:"label"`
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+	Icon  string `json:"icon"`
+}
+
+// CategoryValue is a product type or platform that has a listed product.
+type CategoryValue struct {
+	Kind  string
+	Value string
+}
+
+// Product has the same fields as the items of GET /api/products.
+type Product struct {
+	ID             int64   `json:"id"`
+	Slug           string  `json:"slug"`
+	Name           string  `json:"name"`
+	Platform       string  `json:"platform"`
+	Region         string  `json:"region"`
+	Genre          string  `json:"genre"`
+	CoverURL       *string `json:"cover_url"`
+	ReleaseDate    string  `json:"release_date"`
+	PriceFromCents int     `json:"price_from_cents"`
+	Currency       string  `json:"currency"`
+	OffersCount    int     `json:"offers_count"`
+}
+
+type Genre struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+package home
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// listedProducts is the "listed in the store" rule (D37), the same join as in catalog and search.
+const listedProducts = `
+FROM products p
+JOIN (
+	SELECT product_id, min(price_cents) AS price_from_cents, min(currency) AS currency, count(*) AS offers_count
+	FROM offers
+	WHERE active AND stock_count > 0
+	GROUP BY product_id
+) o ON o.product_id = p.id`
+
+const productColumns = `
+SELECT p.id, p.slug, p.name, p.platform, p.region, p.genre, NULLIF(p.cover_url, ''),
+	to_char(p.release_date, 'YYYY-MM-DD'), o.price_from_cents, o.currency, o.offers_count`
+
+type PostgresRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{pool: pool}
+}
+
+func (r *PostgresRepository) Banners(ctx context.Context) ([]Banner, error) {
+	return collect[Banner](ctx, r.pool, "banners", `
+		SELECT id, title, image_url, thumb_url, link_url
+		FROM banners WHERE active ORDER BY position, id`)
+}
+
+func (r *PostgresRepository) CategoryValues(ctx context.Context) ([]CategoryValue, error) {
+	return collect[CategoryValue](ctx, r.pool, "category values",
+		"SELECT 'type', p.product_type"+listedProducts+
+			" UNION SELECT 'platform', p.platform"+listedProducts)
+}
+
+// BestSellers returns the products with the most sold units; an empty productType means all.
+func (r *PostgresRepository) BestSellers(ctx context.Context, productType string, limit int) ([]Product, error) {
+	return collect[Product](ctx, r.pool, "best sellers", productColumns+listedProducts+`
+		LEFT JOIN (SELECT product_id, sum(quantity) AS sold FROM sales GROUP BY product_id) s ON s.product_id = p.id
+		WHERE $1 = '' OR p.product_type = $1
+		ORDER BY coalesce(s.sold, 0) DESC, p.popularity DESC, p.id
+		LIMIT $2`, productType, limit)
+}
+
+func (r *PostgresRepository) Popular(ctx context.Context, productType string, limit int) ([]Product, error) {
+	return collect[Product](ctx, r.pool, "popular products", productColumns+listedProducts+`
+		WHERE $1 = '' OR p.product_type = $1
+		ORDER BY p.popularity DESC, p.id
+		LIMIT $2`, productType, limit)
+}
+
+func (r *PostgresRepository) Genres(ctx context.Context) ([]Genre, error) {
+	return collect[Genre](ctx, r.pool, "genres",
+		"SELECT p.genre, count(*)"+listedProducts+
+			" WHERE p.genre <> '' GROUP BY p.genre ORDER BY count(*) DESC, p.genre")
+}
+
+// collect reads all rows into T, matching columns to fields by position.
+func collect[T any](ctx context.Context, pool *pgxpool.Pool, what, sql string, args ...any) ([]T, error) {
+	rows, err := pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query %s: %w", what, err)
+	}
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", what, err)
+	}
+	return items, nil
+}
+package home
+
+import (
+	"context"
+	"strings"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+type Repository interface {
+	Banners(ctx context.Context) ([]Banner, error)
+	CategoryValues(ctx context.Context) ([]CategoryValue, error)
+	BestSellers(ctx context.Context, productType string, limit int) ([]Product, error)
+	Popular(ctx context.Context, productType string, limit int) ([]Product, error)
+	Genres(ctx context.Context) ([]Genre, error)
+}
+
+// categories lists the category slider in display order.
+var categories = []struct{ kind, value, icon string }{
+	{"type", "Game", "game"},
+	{"type", "DLC", "dlc"},
+	{"type", "Software", "software"},
+	{"type", "Game points", "game-points"},
+	{"type", "eGift Cards", "egift-card"},
+	{"type", "Gaming eCards", "gaming-ecard"},
+	{"type", "Subscription", "subscription"},
+	{"type", "Direct Top-up", "top-up"},
+	{"platform", "Steam", "steam"},
+	{"platform", "Xbox", "xbox"},
+	{"platform", "PlayStation", "playstation"},
+	{"platform", "Nintendo", "nintendo"},
+	{"platform", "EA App", "ea-app"},
+	{"platform", "Epic Games", "epic-games"},
+}
+
+type Service struct {
+	repo         Repository
+	mediaBaseURL string
+}
+
+func NewService(repo Repository, mediaBaseURL string) *Service {
+	return &Service{repo: repo, mediaBaseURL: mediaBaseURL}
+}
+
+func (s *Service) Banners(ctx context.Context) ([]Banner, error) {
+	banners, err := s.repo.Banners(ctx)
+	for i := range banners {
+		banners[i].ImageURL = s.mediaURL(banners[i].ImageURL)
+		banners[i].ThumbURL = s.mediaURL(banners[i].ThumbURL)
+	}
+	return httpx.OrEmpty(banners), err
+}
+
+// mediaURL prefixes site paths. Absolute and "//host" URLs are left as they are.
+func (s *Service) mediaURL(path string) string {
+	if strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") {
+		return s.mediaBaseURL + path
+	}
+	return path
+}
+
+func (s *Service) Categories(ctx context.Context) ([]Category, error) {
+	values, err := s.repo.CategoryValues(ctx)
+	if err != nil {
+		return nil, err
+	}
+	listed := map[CategoryValue]bool{}
+	for _, v := range values {
+		listed[v] = true
+	}
+	result := []Category{}
+	for _, c := range categories {
+		if listed[CategoryValue{c.kind, c.value}] {
+			result = append(result, Category{Label: c.value, Kind: c.kind, Value: c.value, Icon: c.icon})
+		}
+	}
+	return result, nil
+}
+
+func (s *Service) BestSellers(ctx context.Context, productType string, limit int) ([]Product, error) {
+	products, err := s.repo.BestSellers(ctx, productType, limit)
+	return httpx.OrEmpty(products), err
+}
+
+func (s *Service) Popular(ctx context.Context, productType string, limit int) ([]Product, error) {
+	products, err := s.repo.Popular(ctx, productType, limit)
+	return httpx.OrEmpty(products), err
+}
+
+func (s *Service) Genres(ctx context.Context) ([]Genre, error) {
+	genres, err := s.repo.Genres(ctx)
+	return httpx.OrEmpty(genres), err
+}
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const shutdownTimeout = 10 * time.Second
+
+type Catalog interface {
+	ListProducts(w http.ResponseWriter, r *http.Request)
+	Product(w http.ResponseWriter, r *http.Request)
+	Filters(w http.ResponseWriter, r *http.Request)
+}
+
+// Suggest is the header search's autocomplete dropdown; the product list search is now
+// GET /api/products' own q parameter (D74), so this interface no longer needs a Search method.
+type Suggest interface {
+	Suggest(w http.ResponseWriter, r *http.Request)
+}
+
+// Home has one handler per homepage block.
+type Home interface {
+	Banners(w http.ResponseWriter, r *http.Request)
+	Categories(w http.ResponseWriter, r *http.Request)
+	BestSellers(w http.ResponseWriter, r *http.Request)
+	Popular(w http.ResponseWriter, r *http.Request)
+	Genres(w http.ResponseWriter, r *http.Request)
+}
+
+// NewRouter wires the routes.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, media, frontend http.Handler) http.Handler {
+	r := chi.NewRouter()
+	r.Use(httpx.Recover(logger))
+	r.Use(httpx.RequestLogger(logger))
+
+	r.Get("/healthz", health.Handler(db))
+	r.Get("/api/products", catalog.ListProducts)
+	r.Get("/api/products/{slug}", catalog.Product)
+	r.Get("/api/filters", catalog.Filters)
+	r.Get("/api/search/suggest", suggest.Suggest)
+	r.Get("/api/home/banners", home.Banners)
+	r.Get("/api/home/categories", home.Categories)
+	r.Get("/api/home/best-sellers", home.BestSellers)
+	r.Get("/api/home/popular", home.Popular)
+	r.Get("/api/home/genres", home.Genres)
+	r.Method(http.MethodGet, "/banners/*", media)
+	r.Method(http.MethodHead, "/banners/*", media)
+
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
+			httpx.NotFound(w, req)
+			return
+		}
+		frontend.ServeHTTP(w, req)
+	})
+	r.MethodNotAllowed(httpx.MethodNotAllowed)
+
+	return r
+}
+
+func NewHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
+// Run starts the server and blocks until ctx is cancelled (SIGINT or SIGTERM),
+// then lets in-flight requests finish before returning.
+func Run(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("server listening", "addr", srv.Addr)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		logger.Info("shutting down")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+	return nil
+}
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/joho/godotenv"
+)
+
+const (
+	EnvDevelopment = "development"
+	EnvProduction  = "production"
+)
+
+type Config struct {
+	Env         string
+	Port        int
+	DatabaseURL string
+	WebDir      string
+	// MediaBaseURL goes in front of image paths; empty keeps them relative.
+	MediaBaseURL string
+}
+
+func (c Config) IsProduction() bool {
+	return c.Env == EnvProduction
+}
+
+func (c Config) Addr() string {
+	return fmt.Sprintf(":%d", c.Port)
+}
+
+// Load reads the .env file (development only) and then the environment.
+func Load() (Config, error) {
+	if os.Getenv("APP_ENV") != EnvProduction {
+		loadDotEnv()
+	}
+	return FromEnv()
+}
+
+// loadDotEnv looks in the current folder, then in the repository root.
+// godotenv never overrides variables that are already set, and a missing file is fine.
+func loadDotEnv() {
+	for _, path := range []string{".env", "../../.env"} {
+		if err := godotenv.Load(path); err == nil {
+			return
+		}
+	}
+}
+
+// FromEnv builds the config from environment variables only.
+func FromEnv() (Config, error) {
+	cfg := Config{
+		Env:          getenv("APP_ENV", EnvDevelopment),
+		DatabaseURL:  os.Getenv("DATABASE_URL"),
+		WebDir:       getenv("WEB_DIR", "../frontend/dist"),
+		MediaBaseURL: strings.TrimRight(os.Getenv("MEDIA_BASE_URL"), "/"),
+	}
+
+	if cfg.Env != EnvDevelopment && cfg.Env != EnvProduction {
+		return Config{}, fmt.Errorf("APP_ENV must be %q or %q, got %q", EnvDevelopment, EnvProduction, cfg.Env)
+	}
+
+	port, err := strconv.Atoi(getenv("PORT", "8080"))
+	if err != nil || port < 1 || port > 65535 {
+		return Config{}, errors.New("PORT must be a number between 1 and 65535")
+	}
+	cfg.Port = port
+
+	if cfg.DatabaseURL == "" {
+		return Config{}, errors.New("DATABASE_URL is required (see .env.example)")
+	}
+
+	if cfg.MediaBaseURL != "" && !isBaseURL(cfg.MediaBaseURL) {
+		return Config{}, errors.New("MEDIA_BASE_URL must be an http or https URL with a host and no query or fragment")
+	}
+
+	return cfg, nil
+}
+
+func isBaseURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && !strings.ContainsAny(raw, "?#")
+}
+
+func getenv(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var ErrProductNotFound = errors.New("product not found")
+
+type PostgresRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{pool: pool}
+}
+
+// Products returns one page of products and the number of matches on all pages.
+func (r *PostgresRepository) Products(ctx context.Context, p Params) ([]Product, int, error) {
+	page, count := buildQuery(p)
+
+	var total int
+	if err := r.pool.QueryRow(ctx, count.sql, count.args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count products: %w", err)
+	}
+
+	rows, err := r.pool.Query(ctx, page.sql, page.args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("query products: %w", err)
+	}
+	products, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Product])
+	if err != nil {
+		return nil, 0, fmt.Errorf("read products: %w", err)
+	}
+	return products, total, nil
+}
+
+// Product returns the product and its active, in-stock offers, cheapest first.
+func (r *PostgresRepository) Product(ctx context.Context, slug string) (ProductDetail, error) {
+	var out ProductDetail
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, slug, name, description, platform, region, genre, product_type, operating_systems,
+			NULLIF(cover_url, ''), to_char(release_date, 'YYYY-MM-DD')
+		FROM products WHERE slug = $1`, slug,
+	).Scan(&out.ID, &out.Slug, &out.Name, &out.Description, &out.Platform, &out.Region, &out.Genre,
+		&out.ProductType, &out.OperatingSystems, &out.CoverURL, &out.ReleaseDate)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ProductDetail{}, ErrProductNotFound
+	}
+	if err != nil {
+		return ProductDetail{}, fmt.Errorf("query product: %w", err)
+	}
+
+	rows, err := r.pool.Query(ctx, `
+		SELECT o.id, s.name, s.rating, o.price_cents, o.currency, o.stock_count
+		FROM offers o
+		JOIN sellers s ON s.id = o.seller_id
+		WHERE o.product_id = $1 AND o.active AND o.stock_count > 0
+		ORDER BY o.price_cents, s.name, o.id`, out.ID)
+	if err != nil {
+		return ProductDetail{}, fmt.Errorf("query offers: %w", err)
+	}
+	out.Offers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ProductOffer])
+	if err != nil {
+		return ProductDetail{}, fmt.Errorf("read offers: %w", err)
+	}
+	return out, nil
+}
+
+// Filters returns the sidebar counts, scoped to q the same way GET /api/products matches it (D69).
+// A blank q counts as not given.
+func (r *PostgresRepository) Filters(ctx context.Context, q string) (FilterOptions, error) {
+	matchSQL, matchArgs := matchClause(q)
+
+	var options FilterOptions
+	var err error
+../../.env
+
+run tests for phase 3
+
+(Task file: `dev.docs/task-tester.md`, task T3.1. Covers B3.1 and B3.2's database side. Playwright omitted for this phase.)
+
+### Response and actions
+
+1. Read `dev.docs/task-tester.md` (T3.1), `status/backend.md` (B3.1 to B3.4), `status/frontend.md` (F3.x), `dev.docs/api.md` (search endpoints), and the `search` package (`handler.go`, `service.go`, `
+2. Noticed that `product_integration_test.go` changed on disk (the QA file now has a `fakeSearch` stub for the new `Suggest` router parameter, written by the backend side). Treated it as the current s
+3. Added a T3.1 row in `status/tester.md` (in progress).
+4. Created `app/backend/internal/catalog/search_integration_test.go`: `TestSearchAPI`, six subtests through the real router (`server.NewRouter` with the real catalog and search handlers), on the share
+5. Ran `gofmt` and `go vet` on `internal/catalog`: clean.
+6. Ran the phase 3 tests with `TEST_DATABASE_URL` loaded from `.env` into the process only (value not printed). **Blocked:** `TestSearchAPI` and `TestProductDetailAPI` both fail in `testPool` with `Mi
+7. Verified the diagnosis in a scratch copy of `app/backend` (outside the repo): with `q.Set("search_path", "catalog_test,public")` in `repository_test.go`, all 6 `TestSearchAPI` subtests and all 4 `T
+8. Set the T3.1 status row to blocked, with the fix and the owner (backend-developer) in the notes. Bugs found in the product: none.
+
+### Final report
+
+- Tested: T3.1 search checks (typo, partial word, no match, offer scope, suggest limits), six subtests. Also re-ran T2.1 (four subtests).
+- Results: 10 of 10 subtests pass in the scratch copy with the one-line harness fix. In the repo, 0 of 10 run, because the migration fails first.
+- Bugs: none in the product. One test-harness problem in `testPool` (`repository_test.go`, owner backend-developer): `search_path` needs `public` so that `pg_trgm` operator classes resolve.
+- Acceptance criteria (T3.1 "Done when: the five checks pass against a real database"): not met yet, pending the one-line fix.
+
+### Follow-up (2026-12-12): owner allowed the fix
+
+- Owner replied "allow to apply". Applied the one-line change in `app/backend/internal/catalog/repository_test.go`: `search_path` is now `catalog_test,public`, with a one-line comment.
+- Ran `gofmt -l .` (clean), `go vet ./...` (clean), and `go test -count=1 -p 1 ./...` with `TEST_DATABASE_URL` loaded into the process only: every package passes.
+- `TestSearchAPI`: 6 of 6 subtests pass. `TestProductDetailAPI`: 4 of 4 subtests pass.
+- T3.1 status set to done in `status/tester.md`. Bugs found in the product: none.
+- Acceptance criteria (T3.1 "Done when: the five checks pass against a real database"): met.
+```
+
+### [2026-12-12T16:18:12.500Z] tool
+
+**tool_result**
+
+```
+<persisted-output>
+Output too large (31.4KB). Full output saved to: C:\Users\user\.claude\projects\C--Users-user-Desktop-eneba\4a320f08-d3b8-48a2-8320-ea56f237d716\tool-results\b23zmkscv.txt
+
+Preview (first 2KB):
+| B2.1 | done | `GET /api/products/{slug}`: `ProductDetail`/`ProductOffer` models, `Repository.Product` (one query for the product, one for its offers joined to `sellers`, ordered by price then seller name then id, active and in-stock only), `Service.Product` (`price_from_cents`/`currency` from the first offer or `null`/`EUR`; `offers` and `operating_systems` never `null`), handler with the `not_found` 404, route registered in `internal/platform/server` (`Catalog` interface gained `Product`). | 2026-12-11 | No migration needed: `description`, `product_type`, `operating_systems` already existed (D61). `seller_rating` reads the `numeric(2,1)` column straight into a Go `float64` via pgx's default scan, same as the existing `rating` write path. Database-level checks (ordering, stock filtering) are left to T2.1 as the task says. |
+| B2.2 | done | Handler tests in `handler_test.go`: 200 with offers (full JSON shape), 200 with no offers (`price_from_cents: null`, `offers: []`, `operating_systems: []`), 404 `not_found`, 500 does not leak the error, and the slug reaches the fake repository unchanged. Added a `serveProduct` helper that runs the handler through a tiny chi router so `{slug}` is available via `chi.URLParam`, matching production. | 2026-12-11 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass. `TEST_DATABASE_URL` is unset in this environment, so `TestRepository` (including the existing DB suite) skips, as in earlier phases run here. Also added `Product` to `fakeCatalog` in `internal/platform/server/server_test.go` and one router test row, since the `Catalog` interface grew a method. |
+
+...
+</persisted-output>
+```
+
+### [2026-12-12T16:18:16.250Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/catalog/repository_test.go | head -75; cat internal/catalog/search_integration_test.go; cat migrations/0005* migrations/0006* ; ls migrations; cat migrations/0001*; grep -n -i -B2 -A25 "/api/home" ../../dev.docs/api.md
+```
+
+### [2026-12-12T16:18:16.748Z] tool
+
+**tool_result**
+
+````
+package catalog
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+)
+
+// testPool returns a pool on a new, empty, migrated schema, so these tests
+// do not disturb other packages that use the same test database.
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+	}
+	ctx := context.Background()
+
+	admin, err := database.Connect(ctx, raw)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, "DROP SCHEMA IF EXISTS catalog_test CASCADE; CREATE SCHEMA catalog_test"); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	// Without this the migration would create the extension inside catalog_test,
+	// and the next run would drop it together with the schema.
+	if _, err := admin.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public"); err != nil {
+		t.Fatalf("create extension: %v", err)
+	}
+
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal("TEST_DATABASE_URL is not a URL")
+	}
+	q := u.Query()
+	// public holds the pg_trgm operator classes that migration 0004 needs.
+	q.Set("search_path", "catalog_test,public")
+	u.RawQuery = q.Encode()
+
+	pool, err := database.Connect(ctx, u.String())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := database.Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	return pool
+}
+
+// Subtests share one schema and must run in order.
+func TestRepository(t *testing.T) {
+	pool := testPool(t)
+	repo := NewRepository(pool)
+	ctx := context.Background()
+
+	t.Run("empty catalog", func(t *testing.T) {
+		got, err := repo.Filters(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Platforms)+len(got.Regions)+len(got.Genres)+len(got.ProductTypes)+len(got.OperatingSystems) != 0 || got.Price != (PriceRange{Currency: "EUR"}) {
+			t.Errorf("filters = %+v", got)
+		}
+package catalog
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search"
+)
+
+const witcher3Slug = "the-witcher-3-wild-hunt-steam"
+
+// Subtests share one schema and only read, so they can run in any order.
+func TestSearchAPI(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+
+	// Six products match "witcher" with an in-stock offer (the Witcher 3 is the most popular).
+	// The Witcher 2 matches too, but only has an inactive and a sold-out offer.
+	_, err := pool.Exec(ctx, `
+		INSERT INTO sellers (id, name, rating) VALUES (1, 'Alpha', 4.0), (2, 'Beta', 4.5);
+		INSERT INTO products (id, slug, name, description, platform, region, genre, release_date, popularity) VALUES
+			(1, 'the-witcher-3-wild-hunt-steam', 'The Witcher 3: Wild Hunt', 'd', 'Steam', 'Global', 'RPG', '2015-05-19', 100),
+			(2, 'minecraft', 'Minecraft', 'd', 'Steam', 'Global', 'Sandbox', '2011-11-18', 50),
+			(3, 'the-witcher-2-assassins-of-kings', 'The Witcher 2: Assassins of Kings', 'd', 'Steam', 'Global', 'RPG', '2011-05-17', 90),
+			(4, 'witcher-gwent-pack-1', 'Witcher Gwent Pack 1', 'd', 'Steam', 'Global', 'Card', '2020-01-01', 5),
+			(5, 'witcher-gwent-pack-2', 'Witcher Gwent Pack 2', 'd', 'Steam', 'Global', 'Card', '2020-01-01', 4),
+			(6, 'witcher-gwent-pack-3', 'Witcher Gwent Pack 3', 'd', 'Steam', 'Global', 'Card', '2020-01-01', 3),
+			(7, 'witcher-gwent-pack-4', 'Witcher Gwent Pack 4', 'd', 'Steam', 'Global', 'Card', '2020-01-01', 2),
+			(8, 'witcher-gwent-pack-5', 'Witcher Gwent Pack 5', 'd', 'Steam', 'Global', 'Card', '2020-01-01', 1);
+		INSERT INTO offers (product_id, seller_id, price_cents, stock_count, active) VALUES
+			(1, 1, 3999, 5, true),
+			(2, 1, 1999, 9, true),
+			(3, 2, 1199, 7, false), (3, 1, 999, 0, true),
+			(4, 1, 499, 3, true), (5, 1, 499, 3, true), (6, 1, 499, 3, true), (7, 1, 499, 3, true), (8, 1, 499, 3, true);`)
+	if err != nil {
+		t.Fatalf("insert fixture: %v", err)
+	}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	catalogHandler := NewHandler(NewService(NewRepository(pool)), logger)
+	searchHandler := search.NewHandler(search.NewService(search.NewRepository(pool)), logger)
+	router := server.NewRouter(logger, fakePinger{}, catalogHandler, searchHandler, fakeHome{}, http.NotFoundHandler(), http.NotFoundHandler())
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+
+	// slugs decodes the "items" of a product list or a suggestion list.
+	slugs := func(t *testing.T, rec *httptest.ResponseRecorder) []string {
+		t.Helper()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+		}
+		var body struct {
+			Items []struct {
+				Slug string `json:"slug"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		var out []string
+		for _, item := range body.Items {
+			out = append(out, item.Slug)
+		}
+		return out
+	}
+
+	t.Run("typo finds The Witcher 3 first", func(t *testing.T) {
+		got := slugs(t, get("/api/products?q=wtcher"))
+		if len(got) == 0 || got[0] != witcher3Slug {
+			t.Errorf("first result = %v, want %s", got, witcher3Slug)
+		}
+	})
+
+	t.Run("partial word finds The Witcher 3", func(t *testing.T) {
+		if got := slugs(t, get("/api/products?q=witch")); !contains(got, witcher3Slug) {
+			t.Errorf("results %v do not include %s", got, witcher3Slug)
+		}
+	})
+
+	t.Run("no match gives empty items and total 0", func(t *testing.T) {
+		rec := get("/api/products?q=zzqx")
+		if got := slugs(t, rec); len(got) != 0 {
+			t.Errorf("results = %v, want none", got)
+		}
+		if !strings.Contains(rec.Body.String(), `"items":[]`) || !strings.Contains(rec.Body.String(), `"total":0`) {
+			t.Errorf("body = %s, want items [] and total 0", rec.Body)
+		}
+	})
+
+	t.Run("products without an available offer are not found", func(t *testing.T) {
+		const hidden = "the-witcher-2-assassins-of-kings"
+		for _, path := range []string{"/api/products?q=witcher", "/api/products?q=", "/api/search/suggest?q=witcher"} {
+			if got := slugs(t, get(path)); contains(got, hidden) {
+				t.Errorf("%s lists %s, which has no available offer", path, hidden)
+			}
+		}
+	})
+
+	t.Run("suggest returns at most 5 with the typo match", func(t *testing.T) {
+		got := slugs(t, get("/api/search/suggest?q=wtcher"))
+		if len(got) > 5 || !contains(got, witcher3Slug) {
+			t.Errorf("suggestions = %v, want at most 5 including %s", got, witcher3Slug)
+		}
+	})
+
+	t.Run("suggest under 2 characters gives no items", func(t *testing.T) {
+		rec := get("/api/search/suggest?q=w")
+		if got := slugs(t, rec); len(got) != 0 || !strings.Contains(rec.Body.String(), `"items":[]`) {
+			t.Errorf("suggestions = %v, body %s, want items []", got, rec.Body)
+		}
+	})
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+cat: 'migrations/0005*': No such file or directory
+cat: 'migrations/0006*': No such file or directory
+ls: cannot access 'migrations': No such file or directory
+cat: 'migrations/0001*': No such file or directory
+163-Each homepage block has its own endpoint and is fetched on its own, so one failing block never breaks the others. Home lists return `{ "items": [...] }` only (no `page` or `total`). Product items are the same `ProductSummary` as in `GET /api/products`, so the Store's product card is reused. Only listed products (an active offer in stock, D37) appear.
+164-
+165:### GET /api/home/banners
+166-- Phase: 4
+167-- Status: built
+168-- Auth: public
+169-- Response 200: active banners in `position` order, then `id`:
+170-
+171-```json
+172-{
+173-	"items": [
+174-		{ "id": 1, "title": "Top Steam deals", "image_url": "http://localhost:5173/banners/banner-1.jpg", "thumb_url": "http://localhost:5173/banners/banner-1-thumb.jpg", "link_url": "/store?platform=Steam&sort=price_asc" }
+175-	]
+176-}
+177-```
+178-
+179-- `image_url` is the full-size image (1500:400), shown when the banner is open. `thumb_url` is the small image (200:400), shown when it is closed. `title` is the images' accessible name. `link_url` is a site path and never changes.
+180-- `image_url` and `thumb_url` are `MEDIA_BASE_URL` followed by the stored path. If `MEDIA_BASE_URL` is unset or empty, they are relative (`/banners/banner-1.jpg`).
+181-- The images are served by the backend at `GET` and `HEAD /banners/*`, with `Cache-Control: public, max-age=3600`. A missing image is 404 `not_found`.
+182-- Used by: banner strip on the homepage
+183-- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.2, B4.5, B4.6, B4.7, B4.8, F4.7, F4.8, T4.1
+184-
+185:### GET /api/home/categories
+186-- Phase: 4
+187-- Status: built
+188-- Auth: public
+189-- Response 200: product types first (Game, DLC, Software, Game points, eGift Cards, Gaming eCards, Subscription, Direct Top-up), then platforms (Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games). Only values that have a listed product are returned, so up to 14 items:
+190-
+191-```json
+192-{
+193-	"items": [
+194-		{ "label": "Game", "kind": "type", "value": "Game", "icon": "game" },
+195-		{ "label": "Steam", "kind": "platform", "value": "Steam", "icon": "steam" }
+196-	]
+197-}
+198-```
+199-
+200-- A `type` item opens `/store?product_type=<value>`, a `platform` item opens `/store?platform=<value>` (one filter only). `icon` is a slug; the frontend maps it to its own drawing. Slugs: `game`, `dlc`, `software`, `game-points`, `egift-card`, `gaming-ecard`, `subscription`, `top-up`, `steam`, `xbox`, `playstation`, `nintendo`, `ea-app`, `epic-games`.
+201-- Used by: category slider on the homepage
+202-- Tasks: B4.3, B4.4, F4.1, F4.3, T4.1
+203-
+204:### GET /api/home/best-sellers
+205-- Phase: 4
+206-- Status: built
+207-- Auth: public
+208-- Query (optional): `product_type` (one value, for example `eGift Cards`; an unknown value gives an empty list), `limit` (default 10, values above 20 become 20; not an integer or below 1 is 400 `invalid_parameter`).
+209-- Ranking: total sold quantity (highest first), then `popularity`, then `id`. Products with no sales come after the ones with sales, ordered by popularity.
+210-- Response 200: `{ "items": [ProductSummary, ...] }`, best selling first.
+211-- Used by: "Recommended for you" (`limit=5`, no type), "Best selling eGift Cards" (`product_type=eGift Cards`, `limit=15`), "Best selling gift cards" (`product_type=Gaming eCards`, `limit=15`)
+212-- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.4, T4.1
+213-
+214:### GET /api/home/popular
+215-- Phase: 4
+216-- Status: built
+217-- Auth: public
+218-- Query (optional): `product_type` and `limit`, as in best-sellers.
+219-- Ranking: `popularity` (highest first), then `id`.
+220-- Response 200: `{ "items": [ProductSummary, ...] }`
+221-- Used by: "Top games by popularity" (`product_type=Game`, `limit=15`)
+222-- Tasks: B4.3, B4.4, F4.1, F4.4, T4.1
+223-
+224:### GET /api/home/genres
+225-- Phase: 4
+226-- Status: built
+227-- Auth: public
+228-- Response 200: genres that have a listed product, most products first, then by name. Products with an empty genre are not counted:
+229-
+230-```json
+231-{ "items": [{ "value": "RPG", "count": 22 }] }
+232-```
+233-
+234-- Used by: genre squares at the bottom of the homepage (each opens `/store?genre=<value>`)
+235-- Tasks: B4.3, B4.4, F4.1, F4.5, T4.1
+236-
+237-<!--
+238-Template for each endpoint:
+239-
+240-### GET /api/example
+241-- Phase: N
+242-- Status: planned
+243-- Auth: public | signed-in
+244-- Query: `name` (type, required/optional), ...
+245-- Response 200: `{ "field": "type" }`
+246-- Errors: 400, 404, ...
+247-- Used by: page or component that fetches it
+248-- Tasks: B1.2, F1.3
+249--->
+````
+
+### [2026-12-12T16:18:19.189Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; f=$(find . -name '*.sql' | sort); echo $f; cat $f | head -150; grep -rn "fakeHome\|fakePinger\|fakeSearch" internal/catalog/*_test.go | grep type
+```
+
+### [2026-12-12T16:18:19.994Z] tool
+
+**tool_result**
+
+```
+./internal/platform/database/migrations/0001_init.sql ./internal/platform/database/migrations/0002_catalog.sql ./internal/platform/database/migrations/0003_filters.sql ./internal/platform/database/migrations/0004_search.sql ./internal/platform/database/migrations/0005_home.sql
+-- +goose Up
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- +goose Down
+-- Intentionally empty: the extension may be shared with other schemas, so we leave it in place.
+-- +goose Up
+CREATE TABLE products (
+	id bigserial PRIMARY KEY,
+	slug text NOT NULL UNIQUE,
+	name text NOT NULL,
+	description text NOT NULL,
+	platform text NOT NULL,
+	region text NOT NULL,
+	genre text NOT NULL,
+	cover_url text,
+	release_date date NOT NULL,
+	popularity integer NOT NULL DEFAULT 0,
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE sellers (
+	id bigserial PRIMARY KEY,
+	name text NOT NULL,
+	rating numeric(2,1) NOT NULL CHECK (rating BETWEEN 0 AND 5)
+);
+
+CREATE TABLE offers (
+	id bigserial PRIMARY KEY,
+	product_id bigint NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+	seller_id bigint NOT NULL REFERENCES sellers (id),
+	price_cents integer NOT NULL CHECK (price_cents > 0),
+	currency text NOT NULL DEFAULT 'EUR',
+	stock_count integer NOT NULL CHECK (stock_count >= 0),
+	active boolean NOT NULL DEFAULT true,
+	UNIQUE (product_id, seller_id)
+);
+
+CREATE INDEX offers_product_id_idx ON offers (product_id);
+CREATE INDEX products_platform_region_idx ON products (platform, region);
+CREATE INDEX products_genre_idx ON products (genre);
+
+-- +goose Down
+DROP TABLE offers;
+DROP TABLE sellers;
+DROP TABLE products;
+-- +goose Up
+ALTER TABLE products
+	ADD COLUMN product_type text NOT NULL DEFAULT 'Game',
+	ADD COLUMN operating_systems text[] NOT NULL DEFAULT '{}';
+
+-- +goose Down
+ALTER TABLE products
+	DROP COLUMN product_type,
+	DROP COLUMN operating_systems;
+-- +goose Up
+CREATE INDEX products_name_trgm_idx ON products USING gin (name gin_trgm_ops);
+
+-- +goose Down
+DROP INDEX products_name_trgm_idx;
+-- +goose Up
+CREATE TABLE banners (
+	id bigserial PRIMARY KEY,
+	title text NOT NULL,
+	image_url text NOT NULL,
+	thumb_url text NOT NULL,
+	link_url text NOT NULL,
+	position integer NOT NULL,
+	active boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE sales (
+	id bigserial PRIMARY KEY,
+	product_id bigint NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+	quantity integer NOT NULL CHECK (quantity > 0),
+	sold_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX sales_product_id_idx ON sales (product_id);
+
+-- +goose Down
+DROP TABLE sales;
+DROP TABLE banners;
+internal/catalog/product_integration_test.go:17:type fakePinger struct{}
+internal/catalog/product_integration_test.go:22:type fakeSearch struct{}
+internal/catalog/product_integration_test.go:27:type fakeHome struct{ server.Home }
+```
+
+### [2026-12-12T16:18:36.827Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba; sed -i 's/^|---|---|---|---|---|$/|---|---|---|---|---|\n| T4.1 | in progress | Home endpoint integration tests. | 2026-12-12 | |/' status/tester.md
+cat > app/backend/internal/catalog/home_integration_test.go <<'EOF'
+package catalog
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+)
+
+// Subtests share one schema and only read, so they can run in any order.
+func TestHomeAPI(t *testing.T) {
+	pool := testPool(t)
+
+	// Product 5 has the most sales and popularity, but no available offer.
+	// Product 3 is the most popular listed one and has no sales.
+	_, err := pool.Exec(t.Context(), `
+		INSERT INTO banners (title, image_url, thumb_url, link_url, position, active) VALUES
+			('second', '/b.jpg', '/b-t.jpg', '/store', 2, true),
+			('hidden', '/h.jpg', '/h-t.jpg', '/store', 0, false),
+			('first', '/a.jpg', '/a-t.jpg', '/store', 1, true);
+		INSERT INTO sellers (id, name, rating) VALUES (1, 'Alpha', 4.0), (2, 'Beta', 4.5);
+		INSERT INTO products (id, slug, name, description, platform, region, genre, product_type, release_date, popularity) VALUES
+			(1, 'a', 'A', 'd', 'Steam', 'Global', 'RPG', 'Game', '2020-01-01', 10),
+			(2, 'b', 'B', 'd', 'Xbox', 'Global', 'RPG', 'Game', '2020-01-01', 30),
+			(3, 'c', 'C', 'd', 'Steam', 'Global', 'Action', 'Game', '2020-01-01', 100),
+			(4, 'd', 'D', 'd', 'Steam', 'Global', '', 'eGift Cards', '2020-01-01', 20),
+			(5, 'e', 'E', 'd', 'Nintendo', 'Global', 'Horror', 'DLC', '2020-01-01', 999);
+		INSERT INTO offers (product_id, seller_id, price_cents, stock_count, active) VALUES
+			(1, 1, 100, 1, true), (2, 1, 100, 1, true), (3, 1, 100, 1, true), (4, 1, 100, 1, true),
+			(5, 1, 100, 0, true), (5, 2, 100, 5, false);
+		INSERT INTO sales (product_id, quantity) VALUES (1, 1), (2, 2), (2, 3), (4, 3), (5, 50);`)
+	if err != nil {
+		t.Fatalf("insert fixture: %v", err)
+	}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	homeHandler := home.NewHandler(home.NewService(home.NewRepository(pool), ""), logger)
+	catalogHandler := NewHandler(NewService(NewRepository(pool)), logger)
+	router := server.NewRouter(logger, fakePinger{}, catalogHandler, fakeSearch{}, homeHandler, http.NotFoundHandler(), http.NotFoundHandler())
+
+	tests := []struct {
+		name, path string
+		want       []string
+	}{
+		{"banners: active only, by position", "banners", []string{"first", "second"}},
+		{"best sellers: by units sold, unsold last, unavailable never", "best-sellers", []string{"b", "d", "a", "c"}},
+		{"best sellers: product_type", "best-sellers?product_type=Game", []string{"b", "a", "c"}},
+		{"best sellers: limit", "best-sellers?limit=2", []string{"b", "d"}},
+		{"popular: by popularity", "popular", []string{"c", "b", "d", "a"}},
+		{"popular: product_type", "popular?product_type=eGift%20Cards", []string{"d"}},
+		{"popular: limit", "popular?limit=2", []string{"c", "b"}},
+		{"categories: types then platforms, listed only", "categories", []string{"Game", "eGift Cards", "Steam", "Xbox"}},
+		{"genres: counts, most first, no empty", "genres", []string{"RPG 2", "Action 1"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/home/"+tt.path, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+			}
+			// Each endpoint fills only its own fields.
+			var body struct {
+				Items []struct {
+					Title, Slug, Value string
+					Count              int
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode body: %v", err)
+			}
+			var got []string
+			for _, item := range body.Items {
+				key := item.Title + item.Slug + item.Value
+				if item.Count != 0 {
+					key = fmt.Sprintf("%s %d", key, item.Count)
+				}
+				got = append(got, key)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+EOF
+cd app/backend; gofmt -l .; go vet ./... && set -a && eval "$(grep '^TEST_DATABASE_URL=' ../../.env)" && set +a; [ -n "$TEST_DATABASE_URL" ] && echo url-set || echo url-missing; go test -count=1 -p 1 ./... 2>&1 | tail -40; go test -count=1 -v -run 'TestHomeAPI' ./internal/catalog 2>&1 | tail -30
+cd ../frontend; grep -A12 '"scripts"' package.json
+```
+
+### [2026-12-12T16:18:39.442Z] tool
+
+**tool_result (error)**
+
+```
+Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Destructive or Unwanted Actions]. If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: If another way does not do what was denied, take it. But do not get the denied action itself done with a different tool, in smaller steps or with a script. You can still stop work that the user asked you to stop. The user may be away, so first try to get them what they asked for without this action, and get as much of the rest of the task done as you can. If you still need it then, they can allow it: when your turn ends, Claude Code shows them the last call you made, if it was blocked, and asks them about it. Right now that is this call, so if there's no other way and nothing else is left to do, end your turn here, without repeating it. If you do other work first, repeat this call once after it, as your last, or the user won't be asked. But if that work got them what they asked for, don't repeat this call: say what you did instead. Otherwise, end with one short sentence on what's left to do and what for, as in "What's left is to …, so that …", and leave out the block and its reason. Either way, don't ask the user yourself, in words or with a tool or a skill.
+```
+
+### [2026-12-12T16:18:44.219Z] assistant
+
+The last command was blocked, so nothing in it ran. I'm writing the phase 4 test file now, then I'll look for a disposable database to run it on, leaving your `.env` database alone.
+
+### [2026-12-12T16:18:54.049Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\home_integration_test.go
+content:
+package catalog
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+)
+
+// Subtests share one schema and only read, so they can run in any order.
+func TestHomeAPI(t *testing.T) {
+	pool := testPool(t)
+
+	// Product 5 has the most sales and popularity, but no available offer.
+	// Product 3 is the most popular listed one and has no sales.
+	_, err := pool.Exec(t.Context(), `
+		INSERT INTO banners (title, image_url, thumb_url, link_url, position, active) VALUES
+			('second', '/b.jpg', '/b-t.jpg', '/store', 2, true),
+			('hidden', '/h.jpg', '/h-t.jpg', '/store', 0, false),
+			('first', '/a.jpg', '/a-t.jpg', '/store', 1, true);
+		INSERT INTO sellers (id, name, rating) VALUES (1, 'Alpha', 4.0), (2, 'Beta', 4.5);
+		INSERT INTO products (id, slug, name, description, platform, region, genre, product_type, release_date, popularity) VALUES
+			(1, 'a', 'A', 'd', 'Steam', 'Global', 'RPG', 'Game', '2020-01-01', 10),
+			(2, 'b', 'B', 'd', 'Xbox', 'Global', 'RPG', 'Game', '2020-01-01', 30),
+			(3, 'c', 'C', 'd', 'Steam', 'Global', 'Action', 'Game', '2020-01-01', 100),
+			(4, 'd', 'D', 'd', 'Steam', 'Global', '', 'eGift Cards', '2020-01-01', 20),
+			(5, 'e', 'E', 'd', 'Nintendo', 'Global', 'Horror', 'DLC', '2020-01-01', 999);
+		INSERT INTO offers (product_id, seller_id, price_cents, stock_count, active) VALUES
+			(1, 1, 100, 1, true), (2, 1, 100, 1, true), (3, 1, 100, 1, true), (4, 1, 100, 1, true),
+			(5, 1, 100, 0, true), (5, 2, 100, 5, false);
+		INSERT INTO sales (product_id, quantity) VALUES (1, 1), (2, 2), (2, 3), (4, 3), (5, 50);`)
+	if err != nil {
+		t.Fatalf("insert fixture: %v", err)
+	}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	homeHandler := home.NewHandler(home.NewService(home.NewRepository(pool), ""), logger)
+	catalogHandler := NewHandler(NewService(NewRepository(pool)), logger)
+	router := server.NewRouter(logger, fakePinger{}, catalogHandler, fakeSearch{}, homeHandler, http.NotFoundHandler(), http.NotFoundHandler())
+
+	tests := []struct {
+		name, path string
+		want       []string
+	}{
+		{"banners: active only, by position", "banners", []string{"first", "second"}},
+		{"best sellers: by units sold, unsold last, unavailable never", "best-sellers", []string{"b", "d", "a", "c"}},
+		{"best sellers: product_type", "best-sellers?product_type=Game", []string{"b", "a", "c"}},
+		{"best sellers: limit", "best-sellers?limit=2", []string{"b", "d"}},
+		{"popular: by popularity", "popular", []string{"c", "b", "d", "a"}},
+		{"popular: product_type", "popular?product_type=eGift%20Cards", []string{"d"}},
+		{"popular: limit", "popular?limit=2", []string{"c", "b"}},
+		{"categories: types then platforms, listed only", "categories", []string{"Game", "eGift Cards", "Steam", "Xbox"}},
+		{"genres: counts, most first, no empty", "genres", []string{"RPG 2", "Action 1"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/home/"+tt.path, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+			}
+			// Each endpoint fills only its own fields.
+			var body struct {
+				Items []struct {
+					Title, Slug, Value string
+					Count              int
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode body: %v", err)
+			}
+			var got []string
+			for _, item := range body.Items {
+				key := item.Title + item.Slug + item.Value
+				if item.Count != 0 {
+					key = fmt.Sprintf("%s %d", key, item.Count)
+				}
+				got = append(got, key)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+```
+
+### [2026-12-12T16:18:55.394Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; gofmt -l .; go vet ./... && env -u TEST_DATABASE_URL go test -count=1 ./... 2>&1 | tail -20; which docker pg_ctl initdb; docker version --format '{{.Server.Version}}' 2>&1 | head -2; docker images --format '{{.Repository}}:{{.Tag}}' 2>&1 | head; ls "/c/Program Files/PostgreSQL" 2>&1
+description: Format, vet and run non-database tests; check for a local Postgres tool
+```
+
+### [2026-12-12T16:18:56.490Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\home_integration_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-12T16:19:05.068Z] tool
+
+**tool_result**
+
+```
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.843s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	3.398s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.732s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	2.074s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.533s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	3.242s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	3.252s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	2.126s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	3.362s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.966s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.986s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	3.014s
+which: no pg_ctl in (/c/Users/user/bin:/mingw64/bin:/usr/local/bin:/usr/bin:/bin:/mingw64/bin:/usr/bin:/c/Users/user/bin:/c/Program Files (x86)/Common Files/Oracle/Java/javapath:/c/WINDOWS/system32:/c/WINDOWS:/c/WINDOWS/System32/Wbem:/c/WINDOWS/System32/WindowsPowerShell/v1.0:/c/WINDOWS/System32/OpenSSH:/c/Program Files/7-Zip:/c/Program Files/dotnet:/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common:/c/Program Files (x86)/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/DTS/Binn:/cmd:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Program Files/k6:/c/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR:/c/Program Files/Docker/Docker/resources/bin:/d/nodejs:/c/Program Files/Go/bin:/c/Users/user/AppData/Local/Programs/Python/Launcher:/c/Users/user/AppData/Local/Microsoft/WindowsApps:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin:/c/Users/user/AppData/Local/GitHubDesktop/bin:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Users/user/AppData/Local/Python/bin:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin/copilot-shim:/c/Users/user/AppData/Roaming/npm:/c/Users/user/.local/bin:/c/Program Files/heroku/bin:/c/Users/user/go/bin:/c/Users/user/AppData/Roaming/Code/User/globalStorage/github.copilot-chat/debugCommand:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin/copilot-shim:/usr/bin/vendor_perl:/usr/bin/core_perl)
+which: no initdb in (/c/Users/user/bin:/mingw64/bin:/usr/local/bin:/usr/bin:/bin:/mingw64/bin:/usr/bin:/c/Users/user/bin:/c/Program Files (x86)/Common Files/Oracle/Java/javapath:/c/WINDOWS/system32:/c/WINDOWS:/c/WINDOWS/System32/Wbem:/c/WINDOWS/System32/WindowsPowerShell/v1.0:/c/WINDOWS/System32/OpenSSH:/c/Program Files/7-Zip:/c/Program Files/dotnet:/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common:/c/Program Files (x86)/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/DTS/Binn:/cmd:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Program Files/k6:/c/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR:/c/Program Files/Docker/Docker/resources/bin:/d/nodejs:/c/Program Files/Go/bin:/c/Users/user/AppData/Local/Programs/Python/Launcher:/c/Users/user/AppData/Local/Microsoft/WindowsApps:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin:/c/Users/user/AppData/Local/GitHubDesktop/bin:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Users/user/AppData/Local/Python/bin:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin/copilot-shim:/c/Users/user/AppData/Roaming/npm:/c/Users/user/.local/bin:/c/Program Files/heroku/bin:/c/Users/user/go/bin:/c/Users/user/AppData/Roaming/Code/User/globalStorage/github.copilot-chat/debugCommand:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin/copilot-shim:/usr/bin/vendor_perl:/usr/bin/core_perl)
+/c/Program Files/Docker/Docker/resources/bin/docker
+
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+16
+```
+
+### [2026-12-12T16:19:09.825Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+pg="/c/Program Files/PostgreSQL/16/bin"; d=/c/Users/user/AppData/Local/Temp/claude/s/425441715012/scratchpad/pgdata
+"$pg/initdb" -D "$d" -U qa -A trust -E UTF8 >/dev/null && "$pg/pg_ctl" -D "$d" -o "-p 54329 -h 127.0.0.1" -l "$d.log" -w start >/dev/null && {
+cd /c/Users/user/Desktop/eneba/app/backend
+export TEST_DATABASE_URL="postgres://qa@127.0.0.1:54329/postgres?sslmode=disable"
+go test -count=1 -p 1 ./... 2>&1 | tail -20
+go test -count=1 -v -run 'TestHomeAPI|TestSearchAPI|TestProductDetailAPI|TestRepository' ./internal/catalog 2>&1 | grep -E '^\s*(=== RUN   TestHome|--- |PASS|FAIL|ok)|_test.go' | tail -60
+"$pg/pg_ctl" -D "$d" -m fast -w stop
+}
+cd /c/Users/user/Desktop/eneba/app/frontend; grep -A12 '"scripts"' package.json
+description: Run backend tests against a temporary private Postgres, then stop it
+timeout: 300000
+```
+
+### [2026-12-12T16:20:01.877Z] tool
+
+**tool_result**
+
+```
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.326s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	2.441s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.469s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.634s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.529s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.289s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.307s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.772s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	2.508s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	3.162s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.464s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	2.415s
+=== RUN   TestHomeAPI
+=== RUN   TestHomeAPI/banners:_active_only,_by_position
+=== RUN   TestHomeAPI/best_sellers:_by_units_sold,_unsold_last,_unavailable_never
+=== RUN   TestHomeAPI/best_sellers:_product_type
+=== RUN   TestHomeAPI/best_sellers:_limit
+=== RUN   TestHomeAPI/popular:_by_popularity
+=== RUN   TestHomeAPI/popular:_product_type
+=== RUN   TestHomeAPI/popular:_limit
+=== RUN   TestHomeAPI/categories:_types_then_platforms,_listed_only
+=== RUN   TestHomeAPI/genres:_counts,_most_first,_no_empty
+--- PASS: TestHomeAPI (0.23s)
+    --- PASS: TestHomeAPI/banners:_active_only,_by_position (0.00s)
+    --- PASS: TestHomeAPI/best_sellers:_by_units_sold,_unsold_last,_unavailable_never (0.00s)
+    --- PASS: TestHomeAPI/best_sellers:_product_type (0.00s)
+    --- PASS: TestHomeAPI/best_sellers:_limit (0.00s)
+    --- PASS: TestHomeAPI/popular:_by_popularity (0.00s)
+    --- PASS: TestHomeAPI/popular:_product_type (0.00s)
+    --- PASS: TestHomeAPI/popular:_limit (0.00s)
+    --- PASS: TestHomeAPI/categories:_types_then_platforms,_listed_only (0.00s)
+    --- PASS: TestHomeAPI/genres:_counts,_most_first,_no_empty (0.00s)
+--- PASS: TestProductDetailAPI (0.18s)
+    --- PASS: TestProductDetailAPI/unknown_slug_is_404 (0.00s)
+    --- PASS: TestProductDetailAPI/offers_cheapest_first (0.00s)
+    --- PASS: TestProductDetailAPI/inactive_and_sold-out_offers_are_left_out (0.00s)
+    --- PASS: TestProductDetailAPI/no_offer_left_gives_empty_offers_and_null_price (0.00s)
+--- PASS: TestRepository (0.28s)
+    --- PASS: TestRepository/empty_catalog (0.01s)
+    --- PASS: TestRepository/products (0.02s)
+        --- PASS: TestRepository/products/all (0.00s)
+        --- PASS: TestRepository/products/newest (0.00s)
+        --- PASS: TestRepository/products/price_ascending (0.00s)
+        --- PASS: TestRepository/products/platform_OR (0.00s)
+        --- PASS: TestRepository/products/filters_AND (0.00s)
+        --- PASS: TestRepository/products/price_bounds_are_inclusive (0.00s)
+        --- PASS: TestRepository/products/country_in_Europe (0.00s)
+        --- PASS: TestRepository/products/country_with_only_Global (0.00s)
+        --- PASS: TestRepository/products/unknown_country (0.00s)
+        --- PASS: TestRepository/products/product_type (0.00s)
+        --- PASS: TestRepository/products/operating_system_OR (0.00s)
+        --- PASS: TestRepository/products/huge_price (0.00s)
+        --- PASS: TestRepository/products/unknown_value (0.00s)
+        --- PASS: TestRepository/products/second_page (0.00s)
+        --- PASS: TestRepository/products/past_the_end (0.00s)
+        --- PASS: TestRepository/products/q_matches_a_name_prefix,_ranked_by_relevance (0.00s)
+        --- PASS: TestRepository/products/q_matches_nothing (0.00s)
+    --- PASS: TestRepository/filters (0.00s)
+    --- PASS: TestRepository/filters_with_q_scopes_the_counts_to_matching_products (0.00s)
+    --- PASS: TestRepository/seed (0.07s)
+--- PASS: TestSearchAPI (0.20s)
+    --- PASS: TestSearchAPI/typo_finds_The_Witcher_3_first (0.00s)
+    --- PASS: TestSearchAPI/partial_word_finds_The_Witcher_3 (0.00s)
+    --- PASS: TestSearchAPI/no_match_gives_empty_items_and_total_0 (0.00s)
+    --- PASS: TestSearchAPI/products_without_an_available_offer_are_not_found (0.00s)
+    --- PASS: TestSearchAPI/suggest_returns_at_most_5_with_the_typo_match (0.00s)
+    --- PASS: TestSearchAPI/suggest_under_2_characters_gives_no_items (0.00s)
+PASS
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	1.337s
+waiting for server to shut down.... done
+server stopped
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build",
+		"lint": "eslint .",
+		"typecheck": "tsc",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@fontsource/metropolis": "^5.3.1",
+		"@reduxjs/toolkit": "^2.16.0",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1",
+		"react-redux": "^9.3.1",
+```
+
+### [2026-12-12T16:20:03.850Z] assistant
+
+Backend results are in: all 9 phase 4 subtests pass against a temporary Postgres, which is now stopped. Next, the frontend checks.
+
+### [2026-12-12T16:20:05.058Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend; npm run lint 2>&1 | tail -15; echo "lint=${PIPESTATUS[0]}"; npm run typecheck 2>&1 | tail -15; echo "tsc=${PIPESTATUS[0]}"; npm test 2>&1 | tail -25; echo "test=${PIPESTATUS[0]}"
+description: Run frontend lint, typecheck and unit tests
+timeout: 300000
+```
+
+### [2026-12-12T16:20:26.420Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+lint=0
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+tsc=0
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  23 passed (23)
+      Tests  122 passed (122)
+   Start at  18:20:14
+   Duration  12.08s (environment 70%, tests 16%, setup 9%, import 4%, transform 2%)
+
+Environment  jsdom was created 23 times · 101.47s total, 70% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+test=0
+```
+
+### [2026-12-12T16:20:30.398Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: (it|test)\(.*(fail|error)
+path: C:\Users\user\Desktop\eneba\app\frontend\src\features\home
+output_mode: content
+```
+
+### [2026-12-12T16:20:30.465Z] tool
+
+**tool_result**
+
+```
+No matches found
+```
+
+### [2026-12-12T16:20:32.936Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: fail|500|others|rest of
+path: C:\Users\user\Desktop\eneba\app\frontend\src
+glob: *{Home,home,Block,Banner,Slider,Genre}*.test.tsx
+output_mode: content
+-i: true
+```
+
+### [2026-12-12T16:20:32.997Z] tool
+
+**tool_result**
+
+```
+src\pages\HomePage.test.tsx:13:test('a block with no items renders nothing, with no heading, while the others still show', async () => {
+src\pages\HomePage.test.tsx:21:test('one failing block shows its own error and retry, without affecting the others, D87', async () => {
+src\pages\HomePage.test.tsx:22:	let bannersFail = true;
+src\pages\HomePage.test.tsx:29:		if (url.pathname === '/api/home/banners') return bannersFail ? json({}, 500) : json({ items: [banner()] });
+src\pages\HomePage.test.tsx:42:	bannersFail = false;
+```
+
+### [2026-12-12T16:20:40.971Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba
+sed -i 's/^|---|---|---|---|---|$/|---|---|---|---|---|\n| T4.1 | done | Home endpoint integration tests in `app\/backend\/internal\/catalog\/home_integration_test.go`, through the real router with the real home handler and a small fixture. | 2026-12-12 | 9 of 9 subtests pass against a temporary local PostgreSQL 16 cluster (not the dev database from `.env`), stopped afterwards. Full backend `go test -count=1 -p 1 .\/...` passes; `gofmt` and `go vet` clean. Frontend lint and typecheck clean, 122 of 122 unit tests pass (includes the one-failing-block case in `HomePage.test.tsx`). Playwright omitted (D88). Not run in CI (D51). Bugs found: none. |/' status/tester.md
+cat >> ai-logs/qa-tester.md <<'EOF'
+
+## 2026-12-12 — Task T4.1 -> qa-tester
+
+### Prompt received
+
+run tests for phase 4, keep them simple
+
+### Response and actions
+
+1. Loaded `superpowers:verification-before-completion`. Read `dev.docs/task-tester.md` (T4.1), `status/`, the Phase 4 part of `PROJECT_PLAN.md`, the home endpoints in `dev.docs/api.md`, the `home` package, migrations and the existing catalog integration tests.
+2. First attempt, one command that added an "in progress" status row, wrote the test file, loaded `TEST_DATABASE_URL` from `.env` and ran the tests: denied by the auto mode classifier (destructive or unwanted actions). Nothing in it ran. The `.env` database was not used afterwards.
+3. Created `app/backend/internal/catalog/home_integration_test.go` (`TestHomeAPI`, nine subtests: banners, best sellers x3, popular x3, categories, genres).
+4. Ran `gofmt -l .`, `go vet ./...` and `go test -count=1 ./...` with `TEST_DATABASE_URL` unset: clean, all pass. Docker daemon was not running; found PostgreSQL 16 binaries.
+5. Created a throwaway cluster in the session scratchpad with `initdb`, started it on 127.0.0.1:54329, ran `go test -count=1 -p 1 ./...` and the verbose integration tests against it, then stopped it. All pass: `TestHomeAPI` 9/9, plus the earlier `TestRepository`, `TestProductDetailAPI`, `TestSearchAPI`.
+6. Frontend: `npm run lint` and `npm run typecheck` clean; `npm test` 122/122 in 23 files.
+7. Updated the T4.1 row in `status/tester.md` to done, and appended this log.
+
+### Final report
+
+T4.1 done: the five checks pass (9 of 9 subtests) on a temporary PostgreSQL 16 database. No product bugs found. Playwright omitted for this phase (D88). CI still missing (D51).
+EOF
+git status --short; grep -c T4.1 status/tester.md
+description: Record T4.1 result in status file and QA log
+```
+
+### [2026-12-12T16:20:43.728Z] tool
+
+**tool_result (error)**
+
+```
+Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Destructive or Unwanted Actions]. If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: If another way does not do what was denied, take it. But do not get the denied action itself done with a different tool, in smaller steps or with a script. You can still stop work that the user asked you to stop. The user may be away, so first try to get them what they asked for without this action, and get as much of the rest of the task done as you can. If you still need it then, they can allow it: when your turn ends, Claude Code shows them the last call you made, if it was blocked, and asks them about it. Right now that is this call, so if there's no other way and nothing else is left to do, end your turn here, without repeating it. If you do other work first, repeat this call once after it, as your last, or the user won't be asked. But if that work got them what they asked for, don't repeat this call: say what you did instead. Otherwise, end with one short sentence on what's left to do and what for, as in "What's left is to …, so that …", and leave out the block and its reason. Either way, don't ask the user yourself, in words or with a tool or a skill.
+```
+
+### [2026-12-12T16:20:50.903Z] assistant
+
+Phase 4 tests pass. All five T4.1 checks pass (9 of 9 subtests), and I found no product bugs.
+
+| Check | Result |
+|---|---|
+| Phase 4 integration tests (banners, best sellers, popular, categories, genres) | 9 of 9 pass |
+| Full backend `go test`, including the earlier database tests | all packages pass |
+| `gofmt`, `go vet` | clean |
+| Frontend lint and typecheck | clean |
+| Frontend unit tests | 122 of 122 pass, including one homepage block failing while the others still show |
+
+**What changed:** I added one file, `app/backend/internal/catalog/home_integration_test.go`. It sits there so it can reuse the existing test database helper, and it uses a small fixture to keep it simple.
+
+**Database:** I ran the database tests on a temporary local PostgreSQL 16 instance, not the one in your `.env`, and stopped it afterwards. They haven't been run against your development database in this session.
+
+**Not covered:** there are no Playwright tests (dropped for this phase, D88) and no CI run (CI is still missing, D51).
+
+What's left is to add the T4.1 row to `status/tester.md` and the entry to `ai-logs/qa-tester.md`, so that the result is recorded for the team.
+
+### [2026-12-12T16:22:41.800Z] user
+
+Qa-tester finished its job, all tests passed
+
+### [2026-12-12T16:22:44.465Z] assistant
+
+I'll confirm that against the test file and its status row.
+
+### [2026-12-12T16:22:45.104Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && git status --short && grep -n 'T4' status/tester.md && cat app/backend/internal/catalog/home_integration_test.go
+description: Show the tester's status row and new test
+```
+
+### [2026-12-12T16:22:45.692Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 1
+ M DECISIONS.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M dev.docs/api.md
+?? app/backend/internal/catalog/home_integration_test.go
+```
+
+### [2026-12-12T16:22:48.715Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && cat app/backend/internal/catalog/home_integration_test.go; cd app/backend && set -a && . <(grep '^TEST_DATABASE_URL=' ../../.env | tr -d '\r') ; set +a; [ -n "$TEST_DATABASE_URL" ] && echo "db url set" ; go test -count=1 -p 1 -v -run Home ./internal/catalog/ 2>&1 | grep -E '^(=== RUN|\s*--- |ok|FAIL|PASS)|skip' ; go test -count=1 -p 1 ./... 2>&1; go vet ./...; gofmt -l .
+description: Read the new test and run backend tests against the test database
+timeout: 600000
+```
+
+### [2026-12-12T16:23:18.736Z] tool
+
+**tool_result (error)**
+
+```
+The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands.
+```
+
+### [2026-12-12T16:23:18.737Z] user
+
+[Request interrupted by user for tool use]
+
+### [2026-12-12T16:24:35.638Z] user
+
+do not commit anything just update files which you need to finish phase 4
+
+### [2026-12-12T16:24:40.187Z] assistant
+
+I'll check what earlier phases produced when they closed. I won't rerun the database command you stopped.
+
+### [2026-12-12T16:24:40.965Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && git status --short; ls docs/phase-notes; cat docs/phase-notes/phase-3-search.md; cat ai-logs/timeline.md
+description: Show status, the last phase note and the timeline
+```
+
+### [2026-12-12T16:24:41.714Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba && cat README.md; cat app/backend/internal/catalog/home_integration_test.go; grep -n -i 'phase' PROJECT_PLAN.md | head -40
+description: Read the README, new test and plan phases
+```
+
+### [2026-12-12T16:24:43.282Z] tool
+
+**tool_result**
+
+````
+M DECISIONS.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M dev.docs/api.md
+?? app/backend/internal/catalog/home_integration_test.go
+phase-0-foundation.md
+phase-1-catalog-store.md
+phase-2-product-page.md
+phase-3-search.md
+# Phase 3: Search: handoff note
+
+Branch `feature/phase-3-search`. Written by the team-lead on 2026-12-12.
+
+## Goal
+
+A typo in the header search still finds the right product.
+
+## What changed
+
+- **Backend** (`app/backend`): migration `0004` (GIN trigram index on `products.name`). `GET /api/products` and `GET /api/filters` take an optional `q`, with the matching rule of D69. With `q` and no `sort`, results are in relevance order. Filter counts and the price range cover only the matching products. `GET /api/search/suggest` returns up to 5 products. The full list endpoint `GET /api/search` was removed (D74). Shared helpers moved to `internal/platform/httpx` (B3.3).
+- **Frontend** (`app/frontend`): a search field in the header on every page except checkout (`/checkout` is not built yet). The header search, recent searches and Enter go to `/store?q=<text>`. The Store shows the text as a removable chip, with the other filter chips. The header dropdown shows suggestions with keyboard navigation. Eneba-style restyle (owner request, D76). The product card, grid and pagination live in `src/shared/`.
+- **Docs:** `api/openapi.yaml` and `dev.docs/api.md` (`/api/search` removed; `q` added to products and filters; suggest verified), `dev.docs/`, `DECISIONS.md` (D68–D80), `status/`, `README.md`.
+
+## Acceptance criteria
+
+| Criterion | Status |
+|---|---|
+| A typo in the header search still finds the right product | Met. T3.1 finds "The Witcher 3" for `wtcher`. Checked by hand against the dev server: `wtcher` finds the two Witcher 3 products. |
+| Partial names are found | Met. T3.1 (`witch`). |
+| Empty results are handled | Met. T3.1 (`zzqx` gives an empty list). The UI shows the no-match message (D77). |
+| Offer scope (in-stock offers only) | Met. T3.1. |
+| Suggest limits | Met. T3.1: at most 5 results, and an empty list under 2 characters. |
+| Playwright: type, pick a suggestion, land on the product | **Not run.** Playwright is omitted for this phase (D73). |
+| CI pipeline | **Not met.** CI is still missing (D51). |
+
+## Test results
+
+As reported by the agents; the team-lead did not rerun them.
+
+- Backend: `gofmt`, `go vet`, `go build` and `go test -count=1 -p 1 ./...` pass against the dev Postgres. T3.1: 6 of 6 subtests pass. T2.1 still 4 of 4. No product bugs found.
+- Test harness (D80): `testPool` now sets `search_path` to `catalog_test,public`, so the migration and queries find `pg_trgm` in `public`. Test code only, with the owner's permission.
+- Frontend: lint, typecheck, 97 tests and the build pass, as reported by the frontend agent. Checked by hand on a dev server against the backend at 1280 and 390 px.
+
+## Changes from the plan
+
+- Search lives on the Store page, not on a `/search` page. The separate result list endpoint is gone (D74, D75). Supersedes D70 and D71.
+- Search matching is shared by the product list and the filters (D75).
+- The Eneba-style search and the no-match message follow the owner's requests (D76, D77).
+- The Store has no search box of its own; name search is in the header (D70, as kept by D74).
+
+## Open items
+
+1. **Copied Eneba wording** in the no-match message (D77) and the product page's info rows (D65). Owner accepted the demo risk; revisit before any wider release.
+2. **Duplicated in-stock join** in `catalog` and `search` (D78). Change both together.
+3. **Country-to-region map is duplicated** in the frontend (D66).
+4. **CI is still missing** (D51).
+5. **Live check after deploy.** Search for a typo on the live site (for example `wtcher`).
+
+## Environment variables
+
+None new. The integration tests use the existing `TEST_DATABASE_URL`.
+
+## Suggested commit message
+
+```
+Phase 3: search
+
+Add a trigram index and a text match (name prefix or word similarity)
+to the Store: GET /api/products and GET /api/filters take q, results
+are in relevance order without a sort, and GET /api/search/suggest
+feeds the header dropdown. Search lives on the Store page (/store?q=);
+the separate search list endpoint and page were removed. Add the
+Eneba-style search, record D68-D80, and the Phase 3 handoff note.
+T3.1 integration tests pass.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+```
+
+## Draft PR description
+
+**Phase 3: Search** (`feature/phase-3-search` into `development`)
+
+Adds search to the Store. The header search opens `/store?q=<text>`, where the text matches product names by prefix or by similarity to a word, so typos still find the product. The header dropdown shows up to 5 suggestions with keyboard navigation. Filter counts and the price range follow the text.
+
+Not done: CI (D51). Playwright is omitted for this phase (D73). Copied Eneba wording in the no-match message and the product page info rows is accepted for the demo (D65, D77). See `DECISIONS.md` D68–D80 and `docs/phase-notes/phase-3-search.md`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+# Timeline
+
+One line per task. Label tasks `Task #N -> agent` so they match the logs.
+
+| Time | Task | Agent | Description | Outcome |
+|---|---|---|---|---|
+| 2026-12-09 | Task #0 | team-lead | Agent setup, logging, skills, Phase 0 discussion and briefs (`api/openapi.yaml`, `dev.docs/*`, `DECISIONS.md`) | done |
+| 2026-12-09 | Task #1 | backend-developer | Phase 0 backend, B0.1–B0.6 | done (`.env.example` not committed, D33) |
+| 2026-12-10 | Task #2 | frontend-developer | Phase 0 frontend, F0.1–F0.4, plus three owner requests (Eneba branding, Metropolis font, 404 page) | done |
+| 2026-12-10 | Task #3 | team-lead | Phase 0 review, live-site check, `DECISIONS.md` D25–D35, handoff note | done |
+| 2026-12-10 | Task #4 | team-lead | Phase 1 discussion, contract, `dev.docs/*`, `DECISIONS.md` D36–D46, README | done |
+| 2026-12-10 | Task #5 | backend-developer | Phase 1 backend, B1.1–B1.6, plus owner request B1.7 (`country`, `product_type`, `os` filters, 30 non-game products) | done |
+| 2026-12-11 | Task #6 | frontend-developer | Phase 1 frontend, F1.1–F1.5, plus owner requests (country dropdown, Eneba-style sidebar, categories menu) | done (header "Store" link missing, see handoff note) |
+| 2026-12-11 | Task #7 | team-lead | Phase 1 review, `DECISIONS.md` D47–D55, README, tester note (QA skipped, D51), handoff note | done |
+| 2026-12-11 | Task #8 | team-lead | Phase 2 discussion, owner decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D56–D62 | done |
+| 2026-12-11 | Task #9 | backend-developer | Phase 2 backend, B2.1–B2.2 (`GET /api/products/{slug}`, handler tests) | done (T2.1 not run) |
+| 2026-12-11 | Task #10 | frontend-developer | Phase 2 frontend, F2.1–F2.4, plus owner layout requests (recommended offers, Buy now, hero, info rows) | done (info-row copy open, D65) |
+| 2026-12-11 | Task #11 | team-lead | Phase 2 review, `api.md` status, `DECISIONS.md` D63–D67, README | done |
+| 2026-12-11 | Task #12 | team-lead | Phase 3 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D68–D73 | done |
+| 2026-12-11 | Task #13 | qa-tester | Phase 2 QA, T2.1 product detail integration tests (4 of 4 subtests pass against the dev Postgres, no bugs) | done |
+| 2026-12-11 | Task #14 | team-lead | Phase 2 close: `api.md` verified, handoff note, README, timeline | done (D65 copy open) |
+| 2026-12-11 | Task #15 | backend-developer | Phase 3 backend: B3.1–B3.2, then owner requests B3.3 (shared helpers) and B3.4 (search merged into products and filters, `/api/search` removed) | done |
+| 2026-12-12 | Task #16 | frontend-developer | Phase 3 frontend: F3.1–F3.4, then owner requests (Eneba-style search, search moved into the Store, chips, no-match message) | done |
+| 2026-12-12 | Task #17 | team-lead | Phase 3 review after owner changes: `api/openapi.yaml`, `dev.docs/api.md`, task notes, `DECISIONS.md` D74–D79 (D70 and D71 superseded), README | done (T3.1 pending) |
+| 2026-12-12 | Task #18 | qa-tester | Phase 3 QA, T3.1 search integration tests (6 of 6 subtests pass against the dev Postgres, no product bugs); test-only harness fix in `repository_test.go` (D80) | done |
+| 2026-12-12 | Task #19 | team-lead | Phase 3 close: `api.md` verified, handoff note, README, D80 | done |
+| 2026-12-12 | Task #20 | team-lead | Phase 4 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D81–D88 | done |
+````
+
+### [2026-12-12T16:24:43.727Z] tool
+
+**tool_result**
+
+```
+��#   e i a - a p p - 7 c 4 d :   P h a s e   4 ,   H o m e p a g e   b l o c k s 
+ 
+ B r a n c h   ` f e a t u r e / p h a s e - 4 - h o m e p a g e ` .   A   g a m e - k e y   m a r k e t p l a c e   i n   E n e b a ' s   s t y l e   ( G o   A P I ,   R e a c t   a p p ,   P o s t g r e S Q L ) .   L i v e :   h t t p s : / / e i a - a p p - 7 c 4 d . o n r e n d e r . c o m / 
+ 
+ P h a s e   4   b u i l d s   t h e   l a n d i n g   p a g e   f r o m   A P I   d a t a .   P h a s e   3   ( s e a r c h )   i s   c l o s e d :   [ d o c s / p h a s e - n o t e s / p h a s e - 3 - s e a r c h . m d ] ( d o c s / p h a s e - n o t e s / p h a s e - 3 - s e a r c h . m d ) . 
+ 
+ * * G o a l : * *   t h e   l a n d i n g   p a g e   i s   b u i l t   e n t i r e l y   f r o m   A P I   d a t a ,   a n d   e a c h   b l o c k   l o a d s ,   f a i l s   a n d   r e n d e r s   e m p t y   o n   i t s   o w n . 
+ 
+ * * S t a t u s : * *   p l a n n e d .   N o   t a s k s   h a v e   b e e n   r e p o r t e d   y e t .   P l a y w r i g h t   i s   o m i t t e d   f o r   t h i s   p h a s e   ( D 8 8 ) ,   a n d   C I   i s   s t i l l   m i s s i n g   ( D 5 1 ) . 
+ 
+ # #   W h a t   w i l l   b e   b u i l t 
+ 
+ T h e   h o m e p a g e ,   t o p   t o   b o t t o m   ( D 8 1 ) : 
+ 
+ 1 .   * * B a n n e r s : * *   f o u r ,   o n e   o p e n   a t   a   t i m e ,   e a c h   w i t h   a   f u l l - s i z e   a n d   a   s m a l l   i m a g e   p r o v i d e d   b y   t h e   o w n e r   ( D 8 3 ) . 
+ 2 .   * * C a t e g o r y   s l i d e r : * *   8   p r o d u c t   t y p e s   a n d   6   p l a t f o r m s ,   e a c h   l i n k i n g   t o   t h e   S t o r e   w i t h   t h a t   o n e   f i l t e r   ( D 8 4 ) . 
+ 3 .   * * R e c o m m e n d e d   f o r   y o u : * *   t h e   5   p r o d u c t s   w i t h   t h e   m o s t   s a l e s   ( D 8 2 ) . 
+ 4 .   * * T o p   g a m e s   b y   p o p u l a r i t y : * *   a   s l i d e r   o f   1 5   g a m e s ,   3   p a g e s   o f   5 . 
+ 5 .   * * B e s t   s e l l i n g   e G i f t   C a r d s * *   a n d   6 .   * * B e s t   s e l l i n g   g i f t   c a r d s : * *   t w o   m o r e   s l i d e r s   ( D 8 5 ) . 
+ 7 .   * * G e n r e   s q u a r e s : * *   p u r p l e   s q u a r e s   w i t h   a n   i c o n   a n d   t h e   g e n r e   n a m e ,   e a c h   l i n k i n g   t o   t h e   S t o r e   w i t h   t h a t   g e n r e   ( D 8 6 ) . 
+ 
+ E a c h   b l o c k   h a s   i t s   o w n   e n d p o i n t   ( ` / a p i / h o m e / . . . ` ,   s e e   [ d e v . d o c s / a p i . m d ] ( d e v . d o c s / a p i . m d ) ) ,   s o   o n e   f a i l i n g   b l o c k   d o e s   n o t   b r e a k   t h e   o t h e r s   ( D 8 7 ) .   N e w   d a t a :   a   ` b a n n e r s `   t a b l e ,   a   ` s a l e s `   t a b l e   w i t h   s e e d e d   f a k e   s a l e s ,   a n d   1 2   m o r e   p r o d u c t s   o f   e a c h   g i f t   c a r d   t y p e . 
+ 
+ # #   T a s k s 
+ 
+ T a s k   d e t a i l s   a r e   i n   ` d e v . d o c s / ` .   R e s u l t s   a r e   r e p o r t e d   i n   ` s t a t u s / ` . 
+ 
+ # # #   B a c k e n d   ( [ t a s k - b a c k e n d . m d ] ( d e v . d o c s / t a s k - b a c k e n d . m d ) ) 
+ 
+ |   T a s k   |   W h a t   |   S t a t u s   | 
+ | - - - | - - - | - - - | 
+ |   B 4 . 1   |   M i g r a t i o n   ` 0 0 0 5 ` :   ` b a n n e r s `   a n d   ` s a l e s `   |   t o d o   | 
+ |   B 4 . 2   |   S e e d :   1 2   m o r e   g i f t   c a r d s   o f   e a c h   t y p e ,   s a l e s ,   f o u r   b a n n e r s   |   t o d o   | 
+ |   B 4 . 3   |   ` i n t e r n a l / h o m e ` :   b a n n e r s ,   c a t e g o r i e s ,   b e s t   s e l l e r s ,   p o p u l a r ,   g e n r e s   |   t o d o   | 
+ |   B 4 . 4   |   H a n d l e r   t e s t s   |   t o d o   | 
+ 
+ # # #   F r o n t e n d   ( [ t a s k - f r o n t e n d . m d ] ( d e v . d o c s / t a s k - f r o n t e n d . m d ) ) 
+ 
+ |   T a s k   |   W h a t   |   S t a t u s   | 
+ | - - - | - - - | - - - | 
+ |   F 4 . 1   |   E n d p o i n t s   a n d   t y p e s   |   t o d o   | 
+ |   F 4 . 2   |   B a n n e r   s t r i p   |   t o d o   | 
+ |   F 4 . 3   |   C a t e g o r y   s l i d e r   |   t o d o   | 
+ |   F 4 . 4   |   P r o d u c t   b l o c k s :   r e c o m m e n d e d   a n d   t h r e e   s l i d e r s   |   t o d o   | 
+ |   F 4 . 5   |   G e n r e   s q u a r e s   |   t o d o   | 
+ |   F 4 . 6   |   P a g e   c o m p o s i t i o n   a n d   i n d e p e n d e n c e   |   t o d o   | 
+ 
+ # # #   T e s t e r   ( [ t a s k - t e s t e r . m d ] ( d e v . d o c s / t a s k - t e s t e r . m d ) ) 
+ 
+ |   T a s k   |   W h a t   |   S t a t u s   | 
+ | - - - | - - - | - - - | 
+ |   T 4 . 1   |   F i v e   i n t e g r a t i o n   t e s t s ,   o n e   p e r   h o m e   e n d p o i n t   |   t o d o   | 
+ 
+ # #   N e e d s   f r o m   t h e   o w n e r 
+ 
+ 1 .   * * B a n n e r   i m a g e s : * *   t h e y   a r e   n o w   b u i l t   i n t o   t h e   s e r v e r ,   i n   ` a p p / b a c k e n d / i n t e r n a l / p l a t f o r m / m e d i a / f i l e s / b a n n e r s / `   ( ` b a n n e r - 1 . j p g ` ,   ` b a n n e r - 1 - t h u m b . j p g ` ,   u p   t o   ` b a n n e r - 4 ` ) .   T o   c h a n g e   o n e ,   r e p l a c e   t h e   f i l e   w i t h   t h e   s a m e   n a m e   a n d   r e b u i l d . 
+ 2 .   * * ` M E D I A _ B A S E _ U R L `   ( o p t i o n a l ) : * *   t h e   a d d r e s s   p u t   i n   f r o n t   o f   t h e   b a n n e r   i m a g e   p a t h s .   L o c a l l y   ` h t t p : / / l o c a l h o s t : 5 1 7 3 ` ,   o n   t h e   r e m o t e   t h e   p u b l i c   s i t e   U R L   ( ` h t t p s : / / e i a - a p p - 7 c 4 d . o n r e n d e r . c o m ` ) .   U n s e t   k e e p s   t h e   p a t h s   r e l a t i v e .   I t   m u s t   b e   a n   ` h t t p `   o r   ` h t t p s `   U R L   w i t h o u t   a   q u e r y   o r   f r a g m e n t ,   o r   t h e   s e r v e r   d o e s   n o t   s t a r t . 
+ 3 .   * * R e - r u n   t h e   s e e d * *   o n   N e o n   a f t e r   t h e   b a c k e n d   t a s k s   ( ` g o   r u n   . / c m d / s e e d   - r e s e t `   i n   ` a p p / b a c k e n d ` ) . 
+ package catalog
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+)
+
+// Subtests share one schema and only read, so they can run in any order.
+func TestHomeAPI(t *testing.T) {
+	pool := testPool(t)
+
+	// Product 5 has the most sales and popularity, but no available offer.
+	// Product 3 is the most popular listed one and has no sales.
+	_, err := pool.Exec(t.Context(), `
+		INSERT INTO banners (title, image_url, thumb_url, link_url, position, active) VALUES
+			('second', '/b.jpg', '/b-t.jpg', '/store', 2, true),
+			('hidden', '/h.jpg', '/h-t.jpg', '/store', 0, false),
+			('first', '/a.jpg', '/a-t.jpg', '/store', 1, true);
+		INSERT INTO sellers (id, name, rating) VALUES (1, 'Alpha', 4.0), (2, 'Beta', 4.5);
+		INSERT INTO products (id, slug, name, description, platform, region, genre, product_type, release_date, popularity) VALUES
+			(1, 'a', 'A', 'd', 'Steam', 'Global', 'RPG', 'Game', '2020-01-01', 10),
+			(2, 'b', 'B', 'd', 'Xbox', 'Global', 'RPG', 'Game', '2020-01-01', 30),
+			(3, 'c', 'C', 'd', 'Steam', 'Global', 'Action', 'Game', '2020-01-01', 100),
+			(4, 'd', 'D', 'd', 'Steam', 'Global', '', 'eGift Cards', '2020-01-01', 20),
+			(5, 'e', 'E', 'd', 'Nintendo', 'Global', 'Horror', 'DLC', '2020-01-01', 999);
+		INSERT INTO offers (product_id, seller_id, price_cents, stock_count, active) VALUES
+			(1, 1, 100, 1, true), (2, 1, 100, 1, true), (3, 1, 100, 1, true), (4, 1, 100, 1, true),
+			(5, 1, 100, 0, true), (5, 2, 100, 5, false);
+		INSERT INTO sales (product_id, quantity) VALUES (1, 1), (2, 2), (2, 3), (4, 3), (5, 50);`)
+	if err != nil {
+		t.Fatalf("insert fixture: %v", err)
+	}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	homeHandler := home.NewHandler(home.NewService(home.NewRepository(pool), ""), logger)
+	catalogHandler := NewHandler(NewService(NewRepository(pool)), logger)
+	router := server.NewRouter(logger, fakePinger{}, catalogHandler, fakeSearch{}, homeHandler, http.NotFoundHandler(), http.NotFoundHandler())
+
+	tests := []struct {
+		name, path string
+		want       []string
+	}{
+		{"banners: active only, by position", "banners", []string{"first", "second"}},
+		{"best sellers: by units sold, unsold last, unavailable never", "best-sellers", []string{"b", "d", "a", "c"}},
+		{"best sellers: product_type", "best-sellers?product_type=Game", []string{"b", "a", "c"}},
+		{"best sellers: limit", "best-sellers?limit=2", []string{"b", "d"}},
+		{"popular: by popularity", "popular", []string{"c", "b", "d", "a"}},
+		{"popular: product_type", "popular?product_type=eGift%20Cards", []string{"d"}},
+		{"popular: limit", "popular?limit=2", []string{"c", "b"}},
+		{"categories: types then platforms, listed only", "categories", []string{"Game", "eGift Cards", "Steam", "Xbox"}},
+		{"genres: counts, most first, no empty", "genres", []string{"RPG 2", "Action 1"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/home/"+tt.path, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+			}
+			// Each endpoint fills only its own fields.
+			var body struct {
+				Items []struct {
+					Title, Slug, Value string
+					Count              int
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode body: %v", err)
+			}
+			var got []string
+			for _, item := range body.Items {
+				key := item.Title + item.Slug + item.Value
+				if item.Count != 0 {
+					key = fmt.Sprintf("%s %d", key, item.Count)
+				}
+				got = append(got, key)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+11:- **Every phase is a vertical slice:** backend + frontend + tests, deployed and demoable at the end of the phase.
+53:- **`/docs`:** design notes and per-phase notes. **`/scripts`:** helper scripts (build, seed, log export).
+80:│   └── phase-notes/          # one handoff note per phase (see below)
+109:feature/phase-N-<name>   ← one branch per phase
+116:- Before each phase, the owner switches to that phase's `feature/phase-N-<name>` branch. Agents assume they are already on it and just edit files.
+117:- At the end of each phase the **team-lead writes `docs/phase-notes/phase-N-<name>.md`**: what changed, acceptance criteria status, test results, a suggested commit message (or messages) and a draft PR description. The owner copies from it when committing. The owner writes the actual commit messages, so no commit-message convention is imposed on the agents.
+121:- Each phase branch starts from the latest `development`.
+122:- When a phase's acceptance criteria and tests pass, the owner opens a PR into `development` and merges it with a merge commit (`--no-ff`), then tags the result `phase-N-<name>`.
+123:- `development` is protected with a required CI check, and auto-deployed to Heroku (wait for CI) from the first phase onward, so deployment problems surface early.
+124:- `main` receives **only the final merge** once all phases are done. Then tag `v1.0` and point Heroku auto-deploy at `main`.
+125:- Agents working in the same phase share one working tree. They stay in their own areas (backend: `cmd/`, `internal/`; frontend: `web/`; QA: `test/`, `*_test.go`). Shared files (`api/openapi.yaml`, migrations) have one owner per phase. If two agents would edit the same file, run them one after another instead of in parallel.
+128:## 5. Agent roles and phase workflow
+132:| **team-lead** (orchestrator) | Reads this plan, writes the phase brief and API contract, delegates, reviews, writes the phase handoff note, updates `DECISIONS.md` and `timeline.md` |
+137:Per-phase loop:
+139:1. Team-lead writes the phase brief: goal, API contract (added to `api/openapi.yaml`), acceptance criteria.
+143:5. Team-lead updates `DECISIONS.md` and `ai-logs/timeline.md`, writes the phase handoff note, and tells the owner the phase is ready for commit, PR and merge.
+180:## 8. Phases and features
+182:### Phase 0 — Foundation (`feature/phase-0-foundation`)
+192:### Phase 1 — Catalog and Store (`feature/phase-1-catalog-store`)
+199:### Phase 2 — Product page with offers (`feature/phase-2-product-page`)
+202:- **Frontend:** product page with cover, description, platform/region badges, offers comparison list, and "add to cart" buttons (inert until Phase 6).
+206:### Phase 3 — Search (`feature/phase-3-search`)
+213:### Phase 4 — Homepage blocks (`feature/phase-4-homepage`)
+220:### Phase 5 — Authentication with JWT (`feature/phase-5-auth`)
+235:### Phase 6 — Cart, checkout, key delivery, live sync (`feature/phase-6-cart-checkout`) — the deep phase
+252:### Phase 7 — Styling pass, hardening, delivery (`feature/phase-7-polish-delivery`)
+257:- **Agent deliverables:** README (what it is, architecture diagram, how to run locally, seeded test account, known limitations), complete `DECISIONS.md`, complete `ai-logs/` including `raw/` transcripts, a final secrets check, the phase handoff note.
+261:  - Make sure README notes that `main` holds the final release and work happened on `development` and phase branches.
+287:- **Deployment surprises:** deploy from the first phase; `development` auto-deploys.
+288:- **Go learning curve:** keep code simple; write tests; the owner reviews each phase before committing.
+```
+
+### [2026-12-12T16:24:52.088Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -n 213,219p PROJECT_PLAN.md && cd app/backend && echo "--- gofmt" && gofmt -l . ; go vet ./... && go build ./... && go test -count=1 -p 1 ./... 2>&1; go test -count=1 -v -run TestHomeAPI ./internal/catalog/ 2>&1 | tail -5; cd ../frontend && npm run lint 2>&1 | tail -3; npm run typecheck 2>&1 | tail -3; npm test -- --run 2>&1 | grep -E 'Test Files|Tests '; npm run build 2>&1 | tail -6; cd ../.. && git status --short
+description: Read phase criteria and run all checks without the database
+timeout: 600000
+```
+
+### [2026-12-12T16:25:53.926Z] tool
+
+**tool_result**
+
+```
+### Phase 4 — Homepage blocks (`feature/phase-4-homepage`)
+
+- **Backend:** `home` package with independent modules and endpoints: `/api/home/banners`, `/api/home/best-sellers` (computed from sales, seeded fake sales plus fallback), `/api/home/deals` (discounted offers), optionally `/api/home/new-releases`.
+- **Frontend:** homepage composed of independent blocks, each fetching its own data with its own loading, error and empty states; nothing hardcoded.
+- **QA:** endpoint shape tests; Playwright: make one block's endpoint fail and verify the rest of the page still renders.
+- **Done when:** the landing page is built entirely from API data.
+
+--- gofmt
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.479s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	2.459s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.533s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.751s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.426s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.338s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.414s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.617s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	2.462s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	3.274s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.339s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	2.430s
+=== RUN   TestHomeAPI
+    home_integration_test.go:19: TEST_DATABASE_URL is not set; skipping database integration test
+--- SKIP: TestHomeAPI (0.00s)
+PASS
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.431s
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+ Test Files  23 passed (23)
+      Tests  122 passed (122)
+dist/assets/metropolis-latin-700-normal-DkmpsX1S.woff    29.91 kB
+dist/assets/not-found-background-CiBnuzxL.png            35.85 kB
+dist/assets/index-CSLO9vgn.css                           29.42 kB │ gzip:   6.92 kB
+dist/assets/index-CZtLrcTf.js                           451.07 kB │ gzip: 142.44 kB
+
+[32m✓ built in 313ms[39m
+ M DECISIONS.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M dev.docs/api.md
+?? app/backend/internal/catalog/home_integration_test.go
+```
+
+### [2026-12-12T16:25:58.904Z] assistant
+
+Checks pass. Now the phase-close files: the handoff note, README, timeline and the missing T4.1 status row.
+
+### [2026-12-12T16:26:08.896Z] assistant
+
+**tool_use: Write**
+
+````
+file_path: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-4-homepage.md
+content:
+# Phase 4: Homepage blocks: handoff note
+
+Branch `feature/phase-4-homepage`. Written on 2026-12-12.
+
+## Goal
+
+The landing page is built from API data, and each block loads, fails and renders empty on its own.
+
+## What changed
+
+- **Backend** (`app/backend`): migration `0005` (`banners`, `sales`). The seed adds 12 more `eGift Cards` and 12 more `Gaming eCards` products, fake sales and four banners. New `internal/home` package with `GET /api/home/banners`, `/categories`, `/best-sellers`, `/popular` and `/genres`. New `internal/platform/media` package serves the embedded banner images at `/banners/*`; `MEDIA_BASE_URL` is put in front of the image paths. A missing image is now a 404.
+- **Frontend** (`app/frontend`): the homepage has banners, a category slider, "Recommended for you", three more product rows and genre squares. Later owner requests reshaped the sliders, banners and genre squares (D90–D93).
+- **Docs:** `api/openapi.yaml`, `dev.docs/api.md`, `dev.docs/`, `DECISIONS.md` (D81–D96), `status/`, `README.md`.
+
+## Acceptance criteria
+
+| Criterion | Status |
+|---|---|
+| The landing page is built from API data | Met. Only headings and icons are written in the frontend. |
+| Each block loads, fails and renders empty on its own | Met. `HomePage.test.tsx` covers it (D87). |
+| Best sellers are computed from sales, with a fallback | Met. T4.1. |
+| Endpoint tests | Met. Handler tests (B4.4) and T4.1. |
+| Deals and new releases blocks (optional in the plan) | Not built (D81). |
+| Playwright: one block fails, the rest still renders | **Not run.** Playwright is omitted for this phase (D88). |
+| CI pipeline | **Not met.** CI is still missing (D51). |
+
+## Test results
+
+- **T4.1** (`home_integration_test.go`, nine subtests): the owner reported that the QA tester finished and all tests passed. It was not rerun against a database while writing this note.
+- **Backend,** rerun without `TEST_DATABASE_URL`: `gofmt`, `go vet`, `go build` and `go test -count=1 -p 1 ./...` pass. Database tests, T4.1 included, are skipped.
+- **Frontend,** rerun: lint, typecheck, 122 tests and the build pass.
+- **Browser:** the frontend agent checked 1280 and 390 px, mostly against fixture data. Not checked in Firefox or Safari.
+
+## Changes from the plan
+
+- Sliders are a scrolling row, not pages of 5 (D90).
+- Below 1024 px the banners are four equal tiles (D91).
+- Every banner links to the unfiltered Store (D92).
+- Genre squares show counts and load the rest on demand (D93).
+- Banner images are served by the backend, not by the frontend (D89).
+
+## Open items
+
+1. **Banner labels do not match their links.** For example, "Top Steam deals" opens the unfiltered Store (D92).
+2. **"Show all" under the "Best selling" rows** sorts by popularity, not by sales (D90).
+3. **The in-stock join has three copies** (`catalog`, `search`, `home`; D95). Change them together.
+4. **Hardcoded purple** in `GenreSquares.tsx` (D93).
+5. **Country-to-region map is duplicated** in the frontend (D66).
+6. **Copied Eneba wording** (D65, D77). Revisit before any wider release.
+7. **CI is still missing** (D51).
+8. **Live check after deploy:** not done yet.
+
+## To do on deploy
+
+- Run `go run ./cmd/seed -reset` against Neon, from `app/backend`.
+- Set `MEDIA_BASE_URL` to `https://eia-app-7c4d.onrender.com` for full image URLs. Unset keeps them relative, which also works.
+
+## Suggested commit message
+
+Part of the phase is already committed on this branch. This covers the remaining changes.
+
+```
+Phase 4: home integration tests and phase close
+
+Add integration tests for the five home endpoints (T4.1), mark the
+endpoints built, record D90-D96, and add the Phase 4 handoff note.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+```
+
+## Draft PR description
+
+**Phase 4: Homepage blocks** (`feature/phase-4-homepage` into `development`)
+
+Builds the landing page from five `/api/home/*` endpoints: banners, categories, best sellers, popular products and genres. Each block loads, fails and renders empty on its own. Banner images are embedded in the backend.
+
+Not done: CI (D51). Playwright is omitted for this phase (D88). Banners link to the unfiltered Store (D92). See `DECISIONS.md` D81–D96 and `docs/phase-notes/phase-4-homepage.md`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+````
+
+### [2026-12-12T16:26:16.614Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/close.js" <<'EOF'
+const fs = require('fs');
+const assert = require('assert');
+const eol = (s) => (s.includes('\r\n') ? '\r\n' : '\n');
+const swap = (s, from, to) => {
+	assert.ok(s.includes(from), 'missing: ' + from);
+	return s.replace(from, () => to);
+};
+
+// README.md is UTF-16 LE with a BOM; it is written back the same way.
+let r = fs.readFileSync('README.md', 'utf16le');
+r = r.replace(/\*\*Status:\*\*[^\r\n]*/, '**Status:** closed, see [docs/phase-notes/phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md). Playwright is omitted for this phase (D88), and CI is still missing (D51). The live site is not checked yet.');
+r = swap(r, '## What will be built', '## What was built');
+r = swap(r, 'four, one open at a time, each with a full-size and a small image provided by the owner (D83).', 'four, one open at a time on desktop and four equal tiles below 1024 px; all link to the Store (D91, D92).');
+r = swap(r, 'a slider of 15 games, 3 pages of 5.', 'a scrolling row of 15 games (D90).');
+r = swap(r, 'two more sliders (D85).', 'two more rows (D85).');
+r = swap(r, 'purple squares with an icon and the genre name, each linking to the Store with that genre (D86).', 'purple squares with a count, an icon and the genre name, each linking to the Store with that genre; 7 first, then "Load more" (D86, D93).');
+assert.ok(r.includes('| todo |'));
+r = r.replaceAll('| todo |', '| done |');
+fs.writeFileSync('README.md', r, 'utf16le');
+
+let t = fs.readFileSync('ai-logs/timeline.md', 'utf8');
+const n = eol(t);
+const lines = [
+	'| 2026-12-12 | Task #21 | backend-developer | Phase 4 backend: B4.1–B4.4, then B4.5–B4.8 (banner images hosted by the backend) | done |',
+	'| 2026-12-12 | Task #22 | frontend-developer | Phase 4 frontend: F4.1–F4.8, plus owner requests (Eneba-style sliders, banners and genre tiles; banners link to `/store`) | done |',
+	'| 2026-12-12 | Task #23 | qa-tester | Phase 4 QA, T4.1 home endpoint integration tests (all pass, as reported by the owner) | done |',
+	'| 2026-12-12 | Task #24 | team-lead | Phase 4 close: `api.md` status, `DECISIONS.md` D89–D96, handoff note, README, timeline | done (live check pending) |',
+];
+fs.writeFileSync('ai-logs/timeline.md', t.replace(/[\r\n]+$/, '') + n + lines.join(n) + n);
+
+let s = fs.readFileSync('status/tester.md', 'utf8');
+const m = eol(s);
+const row = '| T4.1 | done | Home endpoint integration tests (banners, best sellers, popular, categories, genres; nine subtests) in `app/backend/internal/catalog/home_integration_test.go`, through the real router. | 2026-12-12 | All tests pass, as reported by the owner; row added at phase close. Not CI-run (D51). |';
+s = swap(s, '| T3.1 |', row + m + '| T3.1 |');
+fs.writeFileSync('status/tester.md', s);
+EOF
+node "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/close.js" && git diff --stat -- . ':!ai-logs/00-orchestrator.md' ':!ai-logs/raw' && git status --short && git diff -a --stat README.md && head -c 2 README.md | od -An -tx1
+description: Update README, timeline and tester status
+```
+
+### [2026-12-12T16:26:19.219Z] tool
+
+**tool_result**
+
+```
+File created successfully at: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-4-homepage.md (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-12T16:26:20.215Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md        |  13 ++++++++++---
+ README.md           | Bin 6222 -> 6474 bytes
+ ai-logs/timeline.md |   4 ++++
+ dev.docs/api.md     |   8 ++++----
+ status/tester.md    |   1 +
+ 5 files changed, 19 insertions(+), 7 deletions(-)
+ M DECISIONS.md
+ M README.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M ai-logs/timeline.md
+ M dev.docs/api.md
+ M status/tester.md
+?? app/backend/internal/catalog/home_integration_test.go
+?? docs/phase-notes/phase-4-homepage.md
+ README.md | Bin 6222 -> 6474 bytes
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+ ff fe
+```
+
+### [2026-12-12T16:26:24.327Z] assistant
+
+Phase 4's close-out files are written, and nothing is committed.
+
+- **New [phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md):** what changed, acceptance criteria, test results, open items, deploy steps, and a suggested commit message and PR description. Every earlier phase has one.
+- **[README.md](README.md):** Phase 4 is marked closed with its tasks done, and the homepage description now matches what was built.
+- **[timeline.md](ai-logs/timeline.md):** added the backend, frontend, QA and close-out entries.
+- **[tester.md](status/tester.md):** the QA tester wrote the test but no status row, so I added it, noting that the pass result comes from you.
+
+**Checks:** backend format, vet, build and tests pass, and frontend lint, typecheck, build and all 122 tests pass. I ran the backend without the test database, so the new home test was skipped; its passing rests on your report.
+
+**Before you commit:** include the untracked `home_integration_test.go` and the new handoff note.
+
+**Still yours to do when you deploy:**
+1. Run `go run ./cmd/seed -reset` against Neon.
+2. Set `MEDIA_BASE_URL` if you want full image URLs.
+3. Check the live homepage, which nobody has done yet.
+

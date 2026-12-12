@@ -15719,3 +15719,474 @@ I implemented both tasks from the addition, F4.7 and F4.8. Lint, typecheck, all 
 
 The banners still open the unfiltered Store, as you asked earlier, rather than the `link_url` the API sends. I started the dev server for the browser check and stopped it afterwards. `status/frontend.md` and the log are updated.
 
+## Transcript b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b.jsonl
+
+### [2026-12-12T12:42:01.882Z] user
+
+[Request interrupted by user]
+
+### [2026-12-12T15:52:27.291Z] user
+
+<ide_selection>The user selected the lines 74 to 74 from c:\Users\user\Desktop\eneba\app\frontend\src\api\api.ts:
+useGetHomeBannersQuery
+
+This may or may not be related to the current task.</ide_selection>
+
+Phase 4 backend and frontend are implemented. Check which decisions were made and how they were implemented
+
+### [2026-12-12T15:52:30.507Z] assistant
+
+I'll check the recorded Phase 4 decisions against the code, without changing anything.
+
+### [2026-12-12T15:52:31.729Z] assistant
+
+[Bash: git status --short --untracked-files=all && echo "--- LOG" && git log --oneline -8 && echo "--- STAT" && git diff --s...]
+
+### [2026-12-12T15:52:32.399Z] assistant
+
+[Grep: (?i)phase[ -]?4]
+
+### [2026-12-12T15:52:32.999Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:33.079Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:34.242Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\DECISIONS.md]
+
+### [2026-12-12T15:52:34.297Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:34.601Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md]
+
+### [2026-12-12T15:52:34.642Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:34.965Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md]
+
+### [2026-12-12T15:52:35.004Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:35.307Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-12T15:52:35.358Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:35.778Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-12T15:52:35.819Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:36.450Z] assistant
+
+[Bash: cat status/backend.md status/frontend.md status/tester.md; tail -8 ai-logs/timeline.md]
+
+### [2026-12-12T15:52:37.203Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend/internal && cat home/model.go home/handler.go home/service.go home/reposit...]
+
+### [2026-12-12T15:52:38.422Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app && cat frontend/src/pages/HomePage.tsx frontend/src/features/home/{BannerStrip,Hom...]
+
+### [2026-12-12T15:52:39.754Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend && cat internal/platform/server/server.go internal/platform/web/web.go cmd...]
+
+### [2026-12-12T15:52:39.936Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:39.984Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:40.713Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:41.201Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:49.876Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && grep -E '^\| (B4|F4|T4|F3\.[0-9]+ )|4\.[0-9]' status/backend.md status/frontend.md ...]
+
+### [2026-12-12T15:52:51.103Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app && cat frontend/src/features/home/BannerStrip.test.tsx frontend/src/features/home/...]
+
+### [2026-12-12T15:52:52.321Z] assistant
+
+[Bash: echo "--- gofmt" && gofmt -l . ; echo "--- vet" && go vet ./... ; echo "--- test" && go test -count=1 ./... 2>&1; cd ...]
+
+### [2026-12-12T15:52:52.556Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:53.032Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:52:53.471Z] tool
+
+[Result: error]
+
+### [2026-12-12T15:52:55.453Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend && echo "--- gofmt" && gofmt -l . ; echo "--- vet" && go vet ./... ; echo ...]
+
+### [2026-12-12T15:53:24.631Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:53:30.102Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && grep -n -i -E '^\| Owner request [34]' status/frontend.md; cat status/tester.md]
+
+### [2026-12-12T15:53:30.576Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:53:42.270Z] assistant
+
+Phase 4 is built and the checks I ran pass, but **the Phase 4 QA tests (T4.1) don't exist**, and `DECISIONS.md` no longer matches the homepage. I changed nothing.
+
+| Decision | How it was implemented | Verdict |
+|---|---|---|
+| **D81** seven homepage blocks | All seven, in order, in [HomePage.tsx](app/frontend/src/pages/HomePage.tsx) | Matches |
+| **D81** slider of 15 in 3 pages of 5 | [ProductSlider.tsx](app/frontend/src/features/home/ProductSlider.tsx) is one scrolling row with a sixth card peeking in, no page dots, "Show all" buttons and dark bands | **Changed** |
+| **D82** best sellers from a `sales` table | Ranked by quantity sold, then popularity, then id, in [repository.go](app/backend/internal/home/repository.go). Unsold products follow | Matches |
+| **D83** four banners, one open | Table, seed and click-to-open work. Below 1024 px they are four equal tiles, not one open banner with a row beneath | **Mobile changed** |
+| **D83** each banner links to a Store filter | [BannerStrip.tsx:40](app/frontend/src/features/home/BannerStrip.tsx#L40) always links to `/store` and ignores `link_url` | **Reversed** (your request) |
+| **D84** 14 categories, own icons | All 14; the six platforms share one generic icon | Partly |
+| **D85** 16 gift products per type | Seeded; names carry no amounts because prices are random | Matches |
+| **D86** purple genre squares, design tokens | Shows counts, 7 first then "Load more"; the purple is hardcoded as `#7a4edf` | **Changed** |
+| **D87** each block fails on its own | Shared [HomeBlock.tsx](app/frontend/src/features/home/HomeBlock.tsx), tested with one endpoint failing | Matches |
+| **D88** five integration tests | No `home_integration_test.go` and no T4.1 row in `status/tester.md` | **Not done** |
+| **D89** banner images served by the backend | Embedded, 1-hour cache, `MEDIA_BASE_URL` prefix, 404 for missing images | Matches |
+
+**Records that are out of date**
+- `DECISIONS.md` has none of your later homepage requests (new slider and banner behaviour, banners linking to `/store`), the shared platform icon or the hardcoded purple.
+- D83 still says the images are in the frontend's `public/banners/`, although D89 moved them.
+- [api.md](dev.docs/api.md) marks four of the five home endpoints "planned", but they are built.
+- [home/repository.go](app/backend/internal/home/repository.go) is a third copy of the "in stock" join, which D78 records as two.
+
+**Two behaviours to decide on**
+- A banner is labelled, for example, "Top Steam deals" but opens the unfiltered Store.
+- "Show all" under both "Best selling" rows opens the Store sorted by popularity, so its order differs from the row's sales ranking.
+
+**Checks run**
+- **Backend:** `gofmt`, `go vet` and `go test` pass. `TEST_DATABASE_URL` wasn't set in my run, so database tests should have been skipped.
+- **Frontend:** lint and typecheck pass, and 122 of 122 tests pass.
+
+I did not run the build or open the page in a browser, so the visual claims come from the code and the status notes.
+
+Should I add the missing entries to `DECISIONS.md` and mark the four endpoints "built" in `dev.docs/api.md`? T4.1 is a separate job for the QA tester.
+
+### [2026-12-12T16:16:45.829Z] user
+
+yes, update DECISIONS.md and mark the endpoints built in api.md
+
+### [2026-12-12T16:16:56.566Z] assistant
+
+I'll add the new rows, mark the entries they replace, and change only the four Phase 4 statuses in `api.md`.
+
+### [2026-12-12T16:17:05.347Z] assistant
+
+[Bash: cat > "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs.py" <<'EOF' import io def read(p): retu...]
+
+### [2026-12-12T16:17:06.306Z] tool
+
+[Result: error]
+
+### [2026-12-12T16:17:07.480Z] assistant
+
+Python isn't installed, so I'll run the same edit with Node.
+
+### [2026-12-12T16:17:16.264Z] assistant
+
+[Bash: cat > "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs.js" <<'EOF' const fs = require('fs'); c...]
+
+### [2026-12-12T16:17:44.413Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:17:48.067Z] assistant
+
+I updated both files, and nothing is committed.
+
+- **[DECISIONS.md](DECISIONS.md):** I added D90–D96 and marked D81, D83 and D86 as partly replaced or extended. The old text stays, so you can see what changed.
+  - **D90–D93:** your homepage changes to the sliders, banners, banner links and genre squares.
+  - **D94–D95:** the shared platform icon and the third copy of the in-stock join.
+  - **D96:** gift card seed details that the backend status file had flagged for this log.
+- **[api.md](dev.docs/api.md):** the four remaining Phase 4 endpoints are now marked "built".
+
+I added new rows instead of rewriting the originals because the log already records replaced decisions that way, keeping the history.
+
+**Checks:** `go vet`, `go test`, lint and typecheck pass, and 122 of 122 frontend tests pass. Database tests should again have been skipped, since I didn't set `TEST_DATABASE_URL`.
+
+`git diff` also lists changes under `ai-logs/`, which I didn't edit; they are probably from the logging hook. T4.1 is still not done, and I left it out of the log because skipping it would be your decision.
+
+## Transcript 4a320f08-d3b8-48a2-8320-ea56f237d716.jsonl
+
+### [2026-12-12T16:18:04.323Z] user
+
+run tests for phase 4, keep them simple
+
+### [2026-12-12T16:18:06.932Z] assistant
+
+[Skill: superpowers:verification-before-completion]
+
+### [2026-12-12T16:18:06.962Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:18:07.601Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; cat dev.docs/task-tester.md status/tester.md; grep -n -i "phase 4" -A40 PROJECT_PLAN....]
+
+### [2026-12-12T16:18:08.429Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:18:10.392Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; cat status/backend.md | tail -20; cat dev.docs/api.md; cd app/backend; ls internal/ca...]
+
+### [2026-12-12T16:18:11.438Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/home/*.go | head -500; cat internal/platform/server/server.g...]
+
+### [2026-12-12T16:18:12.481Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:18:12.500Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:18:16.250Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/catalog/repository_test.go | head -75; cat internal/catalog/...]
+
+### [2026-12-12T16:18:16.748Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:18:19.189Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; f=$(find . -name '*.sql' | sort); echo $f; cat $f | head -150; grep -rn "...]
+
+### [2026-12-12T16:18:19.994Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:18:36.827Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; sed -i 's/^|---|---|---|---|---|$/|---|---|---|---|---|\n| T4.1 | in progress | Home ...]
+
+### [2026-12-12T16:18:39.442Z] tool
+
+[Result: error]
+
+### [2026-12-12T16:18:44.219Z] assistant
+
+The last command was blocked, so nothing in it ran. I'm writing the phase 4 test file now, then I'll look for a disposable database to run it on, leaving your `.env` database alone.
+
+### [2026-12-12T16:18:54.049Z] assistant
+
+[Write: C:\Users\user\Desktop\eneba\app\backend\internal\catalog\home_integration_test.go]
+
+### [2026-12-12T16:18:55.394Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; gofmt -l .; go vet ./... && env -u TEST_DATABASE_URL go test -count=1 ./....]
+
+### [2026-12-12T16:18:56.490Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:19:05.068Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:19:09.825Z] assistant
+
+[Bash: pg="/c/Program Files/PostgreSQL/16/bin"; d=/c/Users/user/AppData/Local/Temp/claude/s/425441715012/scratchpad/pgdata "...]
+
+### [2026-12-12T16:20:01.877Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:20:03.850Z] assistant
+
+Backend results are in: all 9 phase 4 subtests pass against a temporary Postgres, which is now stopped. Next, the frontend checks.
+
+### [2026-12-12T16:20:05.058Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend; npm run lint 2>&1 | tail -15; echo "lint=${PIPESTATUS[0]}"; npm run type...]
+
+### [2026-12-12T16:20:26.420Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:20:30.398Z] assistant
+
+[Grep: (it|test)\(.*(fail|error)]
+
+### [2026-12-12T16:20:30.465Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:20:32.936Z] assistant
+
+[Grep: fail|500|others|rest of]
+
+### [2026-12-12T16:20:32.997Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:20:40.971Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba sed -i 's/^|---|---|---|---|---|$/|---|---|---|---|---|\n| T4.1 | done | Home endpoint...]
+
+### [2026-12-12T16:20:43.728Z] tool
+
+[Result: error]
+
+### [2026-12-12T16:20:50.903Z] assistant
+
+Phase 4 tests pass. All five T4.1 checks pass (9 of 9 subtests), and I found no product bugs.
+
+| Check | Result |
+|---|---|
+| Phase 4 integration tests (banners, best sellers, popular, categories, genres) | 9 of 9 pass |
+| Full backend `go test`, including the earlier database tests | all packages pass |
+| `gofmt`, `go vet` | clean |
+| Frontend lint and typecheck | clean |
+| Frontend unit tests | 122 of 122 pass, including one homepage block failing while the others still show |
+
+**What changed:** I added one file, `app/backend/internal/catalog/home_integration_test.go`. It sits there so it can reuse the existing test database helper, and it uses a small fixture to keep it simple.
+
+**Database:** I ran the database tests on a temporary local PostgreSQL 16 instance, not the one in your `.env`, and stopped it afterwards. They haven't been run against your development database in this session.
+
+**Not covered:** there are no Playwright tests (dropped for this phase, D88) and no CI run (CI is still missing, D51).
+
+What's left is to add the T4.1 row to `status/tester.md` and the entry to `ai-logs/qa-tester.md`, so that the result is recorded for the team.
+
+### [2026-12-12T16:22:41.800Z] user
+
+Qa-tester finished its job, all tests passed
+
+### [2026-12-12T16:22:44.465Z] assistant
+
+I'll confirm that against the test file and its status row.
+
+### [2026-12-12T16:22:45.104Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && git status --short && grep -n 'T4' status/tester.md && cat app/backend/internal/cat...]
+
+### [2026-12-12T16:22:45.692Z] tool
+
+[Result: error]
+
+### [2026-12-12T16:22:48.715Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && cat app/backend/internal/catalog/home_integration_test.go; cd app/backend && set -a...]
+
+### [2026-12-12T16:23:18.736Z] tool
+
+[Result: error]
+
+### [2026-12-12T16:23:18.737Z] user
+
+[Request interrupted by user for tool use]
+
+### [2026-12-12T16:24:35.638Z] user
+
+do not commit anything just update files which you need to finish phase 4
+
+### [2026-12-12T16:24:40.187Z] assistant
+
+I'll check what earlier phases produced when they closed. I won't rerun the database command you stopped.
+
+### [2026-12-12T16:24:40.965Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && git status --short; ls docs/phase-notes; cat docs/phase-notes/phase-3-search.md; ca...]
+
+### [2026-12-12T16:24:41.714Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && cat README.md; cat app/backend/internal/catalog/home_integration_test.go; grep -n -...]
+
+### [2026-12-12T16:24:43.282Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:24:43.727Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:24:52.088Z] assistant
+
+[Bash: sed -n 213,219p PROJECT_PLAN.md && cd app/backend && echo "--- gofmt" && gofmt -l . ; go vet ./... && go build ./... ...]
+
+### [2026-12-12T16:25:53.926Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:25:58.904Z] assistant
+
+Checks pass. Now the phase-close files: the handoff note, README, timeline and the missing T4.1 status row.
+
+### [2026-12-12T16:26:08.896Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-4-homepage.md]
+
+### [2026-12-12T16:26:16.614Z] assistant
+
+[Bash: cat > "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/close.js" <<'EOF' const fs = require('fs'); ...]
+
+### [2026-12-12T16:26:19.219Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:26:20.215Z] tool
+
+[Result: ok]
+
+### [2026-12-12T16:26:24.327Z] assistant
+
+Phase 4's close-out files are written, and nothing is committed.
+
+- **New [phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md):** what changed, acceptance criteria, test results, open items, deploy steps, and a suggested commit message and PR description. Every earlier phase has one.
+- **[README.md](README.md):** Phase 4 is marked closed with its tasks done, and the homepage description now matches what was built.
+- **[timeline.md](ai-logs/timeline.md):** added the backend, frontend, QA and close-out entries.
+- **[tester.md](status/tester.md):** the QA tester wrote the test but no status row, so I added it, noting that the pass result comes from you.
+
+**Checks:** backend format, vet, build and tests pass, and frontend lint, typecheck, build and all 122 tests pass. I ran the backend without the test database, so the new home test was skipped; its passing rests on your report.
+
+**Before you commit:** include the untracked `home_integration_test.go` and the new handoff note.
+
+**Still yours to do when you deploy:**
+1. Run `go run ./cmd/seed -reset` against Neon.
+2. Set `MEDIA_BASE_URL` if you want full image URLs.
+3. Check the live homepage, which nobody has done yet.
+

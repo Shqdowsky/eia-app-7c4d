@@ -184,7 +184,7 @@ Each homepage block has its own endpoint and is fetched on its own, so one faili
 
 ### GET /api/home/categories
 - Phase: 4
-- Status: planned
+- Status: built
 - Auth: public
 - Response 200: product types first (Game, DLC, Software, Game points, eGift Cards, Gaming eCards, Subscription, Direct Top-up), then platforms (Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games). Only values that have a listed product are returned, so up to 14 items:
 
@@ -203,7 +203,7 @@ Each homepage block has its own endpoint and is fetched on its own, so one faili
 
 ### GET /api/home/best-sellers
 - Phase: 4
-- Status: planned
+- Status: built
 - Auth: public
 - Query (optional): `product_type` (one value, for example `eGift Cards`; an unknown value gives an empty list), `limit` (default 10, values above 20 become 20; not an integer or below 1 is 400 `invalid_parameter`).
 - Ranking: total sold quantity (highest first), then `popularity`, then `id`. Products with no sales come after the ones with sales, ordered by popularity.
@@ -213,7 +213,7 @@ Each homepage block has its own endpoint and is fetched on its own, so one faili
 
 ### GET /api/home/popular
 - Phase: 4
-- Status: planned
+- Status: built
 - Auth: public
 - Query (optional): `product_type` and `limit`, as in best-sellers.
 - Ranking: `popularity` (highest first), then `id`.
@@ -223,7 +223,7 @@ Each homepage block has its own endpoint and is fetched on its own, so one faili
 
 ### GET /api/home/genres
 - Phase: 4
-- Status: planned
+- Status: built
 - Auth: public
 - Response 200: genres that have a listed product, most products first, then by name. Products with an empty genre are not counted:
 

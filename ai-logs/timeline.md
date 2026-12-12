@@ -25,3 +25,7 @@ One line per task. Label tasks `Task #N -> agent` so they match the logs.
 | 2026-12-12 | Task #18 | qa-tester | Phase 3 QA, T3.1 search integration tests (6 of 6 subtests pass against the dev Postgres, no product bugs); test-only harness fix in `repository_test.go` (D80) | done |
 | 2026-12-12 | Task #19 | team-lead | Phase 3 close: `api.md` verified, handoff note, README, D80 | done |
 | 2026-12-12 | Task #20 | team-lead | Phase 4 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D81–D88 | done |
+| 2026-12-12 | Task #21 | backend-developer | Phase 4 backend: B4.1–B4.4, then B4.5–B4.8 (banner images hosted by the backend) | done |
+| 2026-12-12 | Task #22 | frontend-developer | Phase 4 frontend: F4.1–F4.8, plus owner requests (Eneba-style sliders, banners and genre tiles; banners link to `/store`) | done |
+| 2026-12-12 | Task #23 | qa-tester | Phase 4 QA, T4.1 home endpoint integration tests (all pass, as reported by the owner) | done |
+| 2026-12-12 | Task #24 | team-lead | Phase 4 close: `api.md` status, `DECISIONS.md` D89–D96, handoff note, README, timeline | done (live check pending) |
