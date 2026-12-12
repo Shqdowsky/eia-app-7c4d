@@ -1632,3 +1632,120 @@ Timestamp: 2026-12-12
 Prompt: all filters displayed as user input chips on top; scan Eneba's not-found search page ("Sorry, we could not find any match to: ... View popular products") and implement it.
 
 Condensed record: scanned Eneba no-match page and filter chips; every gap-table row had data, so built directly: ActiveFilters, NoMatch, StorePage layout (sidebar hidden for text-only no match). lint, typecheck, 97 tests, build pass; browser-checked at 1280 and 390 px on a temporary dev server on port 5199 (stopped by PID).
+
+---
+
+## Task: Phase 4 homepage blocks (F4.2-F4.6) -> frontend-developer
+
+Timestamp: 2026-12-12
+
+Prompt: "check what was done in your frontend part for phase 4 and continue"
+
+Condensed record: found F4.1 already done (home endpoints/types) and the backend's home endpoints now built (B4.1-B4.4, commit "ready backend part for phase 4"). Scanned the live Eneba home page with the `replicating-reference-page` skill (banner row layout, category icon strip, product rows, purple genre squares) before building. Added `src/features/home/`: `HomeBlock.tsx` (one shared loading/error/empty wrapper used by every block, D87), `BannerStrip.tsx` (F4.2), `CategorySlider.tsx` + `icons/categoryIcons.tsx` (F4.3), `ProductSlider.tsx` (F4.4, shared by all four product rows including "Recommended for you" - no separate RecommendedBlock needed since <=5 items never pages), `GenreSquares.tsx` + `icons/genreIcons.tsx` (F4.5). Rewired `HomePage.tsx` to compose all seven blocks in order and removed the old "Browse the store" placeholder (D60), adding a sr-only `<h1>Home</h1>` since every block now owns its own `<h2>` (F4.6). Extended `src/test/mockApi.ts` (`banner`, `category`, `mockHome`) and `src/test/render.tsx` (`renderWithRouter`) for the new tests; fixed two `Layout.test.tsx` assertions that depended on the removed placeholder. lint clean, typecheck clean, 117 tests pass (14 new), build passes. Checked by hand against the Vite dev server with all five `/api/home/*` endpoints routed to fixtures (no Postgres available in this environment) at 1280 and 390 px: banner open/close/keyboard/link, category slider icons/links/arrows, product slider paging (3 pages, disabled arrows, dots) and the 5-item single-row case, genre squares with the generic fallback icon, no horizontal overflow on mobile. Shortcuts recorded in `status/frontend.md` for `DECISIONS.md`: platform-kind category icons share one generic glyph instead of 6 brand-risking drawings; the genre-square purple (#7a4edf) is a one-off arbitrary value from the live Eneba page, not a new design token.
+
+---
+
+Timestamp: 2026-12-12 16:08 (owner request, not a numbered F-task)
+
+Label: Owner request -> frontend-developer
+
+Prompt (verbatim):
+
+"Look, from the last session the layout is done correctly; however, the design is bad. Check again how the Eneba home page looks with the help of our skill and make our page look the same. Also, "Browse by genre" navigates the user to the bottom of the store page. Fix it."
+
+Actions (condensed in the order taken):
+- Invoked `replicating-reference-page`. Read `docs/design-notes.md`, `tokens.css`, the Phase 4 brief, `status/frontend.md`, the home components, `Layout.tsx` and `StorePage.tsx`.
+- Scanned eneba.com with `playwright-cli` and `scripts/scan.js` (desktop 1280 and mobile 390), took reference screenshots, and scanned our homepage the same way.
+- Gap table: block order, genre tile width and gap, card width and gap, heading size and banner proportions match or can match with our tokens. Gaps: discount %, old price and cashback (no fields in `ProductSummary`), "Load more" versus our arrows and dots, the mobile banner row, full-bleed banner, the header category strip, and the banner images looking like Eneba art.
+- Built only the yes rows, with no invented data. Changed `BannerStrip.tsx`, `CategorySlider.tsx`, `ProductSlider.tsx`, `GenreSquares.tsx` (sizes and spacing only) and `Layout.tsx` (scroll to top on path change).
+- Added a test to `Layout.test.tsx`: navigating to a new path scrolls to 0,0.
+- Checked in the browser: genre click went from scroll 2818 to 0 and to `/store?genre=Action`. Re-measured the banner, headings and card grid against the reference (card gap was 25 px, corrected to 20 px). Checked mobile at 390 px for overflow: none.
+- Ran lint (clean), typecheck (clean), `vitest run` (118 tests pass) and `vite build` (passes).
+- Added a row to `status/frontend.md`. Closed the playwright session.
+
+Response (verbatim):
+
+Done. The genre bug and the desktop look are fixed. Some differences from Eneba still need your decision.
+
+**Genre bug.** The store opened at the bottom because the browser kept the homepage's scroll position when the page changed. `Layout.tsx` now scrolls to the top when the path changes. Filter changes on the store keep their position, since only the path matters. Test added. In the browser the click went from scroll 2818 to 0.
+
+**Look (desktop, from the Eneba scan).** Banner strip is 256 px tall, with thumbs 120 px wide and touching. Category icons are flat, with no ring. Section headings are 30 px. Product cards are 224 px wide with 20 px gaps and 30 px under the heading. Genre tiles are 154 × 140. Block order was already right.
+
+**Not changed, need your decision:**
+1. Cards: Eneba shows discount %, an old struck-through price and a cashback badge. Our `ProductSummary` has none of these. Options: leave them out, add placeholders, or ask the backend for the fields.
+2. Eneba uses a "Load more" button and shows 7 genres. Our brief specifies arrows and dots. Keep the brief, or change it?
+3. Mobile: Eneba shows four equal banner tiles. We show one large open banner. Keep ours?
+4. Desktop: Eneba's banner is full width, edge to edge. Ours sits inside the 1200 px container. Change it?
+5. The header category strip (Cheap Games, Software, ...) is missing. Add it? It is in the header, so I did not touch it.
+6. The banner images in `public/banners/` look like Eneba's promotional art. The design rules say no Eneba images unless you ask. Did you supply these, or should we use placeholders?
+
+**Checks.** Lint clean. Typecheck clean. 118 tests pass (one new). Build passes. Browser check at 1280 and 390 px: no horizontal overflow on mobile. Test output contains "Not implemented: scrollTo" lines from jsdom in other test files; they are noise, not failures. I can stub `scrollTo` in the shared test setup if you want them gone.
+
+**Files I changed:** `app/frontend/src/components/layout/Layout.tsx`, `Layout.test.tsx`, `features/home/BannerStrip.tsx`, `CategorySlider.tsx`, `ProductSlider.tsx`, `GenreSquares.tsx`, `status/frontend.md`, `ai-logs/frontend-developer.md`. `Layout.tsx` is the one you may not have expected: the scroll fix belongs in the shell, not in the homepage.
+
+**For `DECISIONS.md`:** the scroll reset runs on path change only, so filter changes on the store keep the position. Desktop sizes use arbitrary values (`h-[16rem]`, `lg:w-[7.5rem]`, `aspect-[11/10]`) because the spacing step is 5 px.
+
+**Not checked:** against seeded live data beyond the dev proxy responses, and in Firefox or Safari.
+
+---
+
+Timestamp: 2026-12-12 16:14 (owner request, not a numbered F-task)
+
+Label: Owner request 2 -> frontend-developer
+
+Prompt (verbatim):
+
+"can you fix the sliders on our home page, and the design as a whole? They do not look like they do on the official Eneba page. Also, the banners work wrongly: an open banner shouldn't go in front of the others. It should open in its own position. Avoid interuption please"
+
+Actions: scanned eneba.com again (full-page screenshot, banner click probe, hover screenshot). Rewrote BannerStrip, ProductSlider, GenreSquares, HomePage and ProductCard, added features/home/Section.tsx, added overflow-x-clip to Layout, updated BannerStrip, ProductSlider, GenreSquares and ProductCard tests. Ran lint, typecheck, vitest (121 pass), build; verified in the browser at 1280 and 390 px; added a status row.
+
+Response (verbatim):
+
+The banners now open where they are, and the sliders and page design follow Eneba's home page. Lint, typecheck, all 121 tests and the build pass.
+
+- **Banners:** full width under the header. The one you click widens in its own place with a short animation. On mobile they are four equal tiles, and a tap opens the link.
+- **Sliders:** a scrolling row with a sixth card peeking, arrows over the edges on hover, and a "Show all" button below. The dots are gone.
+- **Page:** every second section has a darker full-width band.
+- **Cards:** hovering slides up a "View offers" button.
+- **Genres:** tiles show the product count, with 7 first and then "Load more".
+
+Choices I made without asking:
+- The slider replaces the arrows-and-dots version in our brief, so `DECISIONS.md` needs an update.
+- Cards have no discount, cashback or "Add to cart", because we have no data for the first two and no cart yet.
+- I removed the genre label from cards. The card is shared, so the Store page changed too.
+
+Not done: the header's extra category strip, and checks in Firefox or Safari. The banner images still look like Eneba's own promotional art; please confirm you want them in the repo.
+
+---
+
+Timestamp: 2026-12-12 16:19
+
+Label: Owner request 3 -> frontend-developer
+
+Prompt (verbatim):
+
+"now good, but also remove scroll bar from block under baners"
+
+Actions: added [scrollbar-width:none] to the list in CategorySlider.tsx; ran lint, typecheck, vitest (121 pass) and build; added a status row.
+
+Response (verbatim):
+
+I removed the scrollbar from the category row under the banners; you can still scroll it with the arrows, a swipe or the keyboard. Lint, typecheck, all 121 tests and the build pass.
+
+---
+
+Timestamp: 2026-12-12 16:21
+
+Label: Owner request 4 -> frontend-developer
+
+Prompt (verbatim):
+
+"and make that all baners navigated user to simple store page without filters"
+
+Actions: BannerStrip.tsx links every banner to /store; updated its test; ran lint, typecheck, vitest (121 pass) and build; added a status row.
+
+Response (verbatim):
+
+Every banner now opens the Store with no filters. Lint, typecheck, all 121 tests and the build pass.
+
+The backend still sends a filtered link_url for each banner, and the frontend now ignores it. The cleaner fix is for the backend to send /store; I did not edit app/backend because it is outside my area.

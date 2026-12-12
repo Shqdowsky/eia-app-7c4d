@@ -60,3 +60,47 @@ Order: B4.1 first. Then B4.2 and B4.3 can run in parallel. B4.4 last.
 - Do not repeat the database checks (ranking, scope, ordering). QA checks those in T4.1.
 - Where: `internal/home/handler_test.go`, and the server test file.
 - Done when: the tests pass with `go test -count=1 ./...`.
+
+## Phase 4 addition: banner images hosted by the backend
+
+The server hosts the banner images and the API returns their full URLs. It ships together with F4.7 and F4.8. Order: B4.5, B4.6, B4.7, then B4.8.
+
+Contract:
+- `GET /api/home/banners` keeps the same JSON field names.
+- `image_url` and `thumb_url` are `MEDIA_BASE_URL` + the stored path, for example `http://localhost:5173/banners/banner-1.jpg`. If `MEDIA_BASE_URL` is unset or empty, they stay relative (`/banners/banner-1.jpg`).
+- `link_url` never changes. A missing image returns 404.
+- The database, migrations, seeded paths and Dockerfile do not change.
+
+### B4.5 Serve embedded images
+- What:
+  - Move the 8 `.jpg` files from `app/frontend/public/banners/` to `internal/platform/media/files/banners/`.
+  - New package `media` with `func Handler() http.Handler`: it serves the request path from the `files` folder, embedded with `//go:embed files`. Success responses have `Cache-Control: public, max-age=3600`. A missing file or a folder is `httpx.NotFound` (no directory listing).
+  - `server.NewRouter` gets a `media http.Handler` parameter before `frontend`, registered for `GET` and `HEAD /banners/*`.
+- Where: `internal/platform/media/`, `internal/platform/server/`, `cmd/server/main.go`, the `NewRouter` calls in `internal/catalog/product_integration_test.go` and `search_integration_test.go` (pass `http.NotFoundHandler()`), and a new test in `internal/catalog/seed_test.go`.
+- Done when, with tests for each:
+  - `GET /banners/banner-1.jpg` is 200, `image/jpeg`, with the cache header; `HEAD` is 200 with no body.
+  - `/banners/missing.jpg`, `/banners/` and `/banners/../media.go` are 404 `not_found`, not cached as public.
+  - `POST /banners/a.jpg` is 405, and `/store` still reaches the frontend.
+  - Every `imageURL` and `thumbURL` in `seedBanners` returns 200 from `media.Handler()`.
+
+### B4.6 Missing images return 404
+- What: today a missing image returns 200 with `index.html`. Treat a missing file with an image extension (`.png .jpg .jpeg .webp .avif .gif .svg .ico`, case-insensitive) like a missing `assets/` file.
+- Where: `internal/platform/web/web.go` and `web_test.go`.
+- Done when: tests with a temporary folder holding `index.html` show 404 for `/missing.jpg`, `/x/missing.PNG` and `/favicon.ico`, and `index.html` for `/store`.
+
+### B4.7 `MEDIA_BASE_URL`
+- What:
+  - `Config.MediaBaseURL`, read from `MEDIA_BASE_URL`. A trailing `/` is trimmed. It must be an `http` or `https` URL with a host and no query or fragment; otherwise startup fails with an error naming the variable.
+  - `home.NewService(repo Repository, mediaBaseURL string)`. It puts the base URL in front of `image_url` and `thumb_url` paths that start with a single `/`.
+- Where: `internal/platform/config/`, `internal/home/service.go` and `handler_test.go`, `cmd/server/main.go`. Do not edit `.env`.
+- Done when, with tests for each:
+  - Config: unset gives `""`; `http://localhost:5173/` gives `http://localhost:5173`; `https://example.com` is kept; `localhost:5173`, `ftp://x`, `https://`, `https://x.com?a=1` and `https://x.com#a` fail.
+  - Home: with base `https://cdn.test`, `/banners/a.jpg` becomes `https://cdn.test/banners/a.jpg` in both image fields; with base `""` it is unchanged; `https://other.test/a.jpg` and `//other.test/a.jpg` are unchanged; no banners is still `{"items":[]}`.
+
+### B4.8 Documentation
+- What:
+  - `dev.docs/api.md` and `api/openapi.yaml`: full URLs, the relative fallback and the 404.
+  - `DECISIONS.md`: images are embedded in the backend; the base URL comes from `MEDIA_BASE_URL`.
+  - `README.md`: the new image folder, and `MEDIA_BASE_URL` (local `http://localhost:5173`, remote: the public site URL). There is no `.env.example`.
+  - `internal/catalog/seed_data.go`: the comment about the image folder.
+- Done when: `gofmt -l .` prints nothing, and `go vet`, `go build` and `go test` pass.

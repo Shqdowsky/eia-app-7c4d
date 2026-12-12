@@ -1,6 +1,9 @@
 import { vi } from 'vitest';
 import type {
 	FilterOptions,
+	FilterValue,
+	HomeBanner,
+	HomeCategory,
 	ProductDetail,
 	ProductList,
 	ProductOffer,
@@ -101,6 +104,52 @@ export function mockApi(
 		return typeof result === 'number' ? json({}, result) : json(result);
 	});
 	return requests;
+}
+
+export function banner(overrides: Partial<HomeBanner> = {}): HomeBanner {
+	return {
+		id: 1,
+		title: 'Top Steam deals',
+		image_url: '/banners/banner-1.jpg',
+		thumb_url: '/banners/banner-1-thumb.jpg',
+		link_url: '/store?platform=Steam',
+		...overrides,
+	};
+}
+
+export function category(overrides: Partial<HomeCategory> = {}): HomeCategory {
+	return { label: 'Game', kind: 'type', value: 'Game', icon: 'game', ...overrides };
+}
+
+// Stubs fetch for the five /api/home/* endpoints; each defaults to one item
+// so a block under test renders its success state unless told otherwise.
+export function mockHome(overrides: {
+	banners?: HomeBanner[];
+	categories?: HomeCategory[];
+	genres?: FilterValue[];
+	bestSellers?: (url: URL) => ProductSummary[];
+	popular?: (url: URL) => ProductSummary[];
+	status?: Partial<Record<'banners' | 'categories' | 'genres' | 'bestSellers' | 'popular', number>>;
+} = {}) {
+	const {
+		banners = [banner()],
+		categories = [category()],
+		genres = [{ value: 'RPG', count: 5 }],
+		bestSellers = () => [product()],
+		popular = () => [product()],
+		status = {},
+	} = overrides;
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const url = new URL(request.url);
+		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
+		if (url.pathname === '/api/home/banners') return json({ items: banners }, status.banners ?? 200);
+		if (url.pathname === '/api/home/categories') return json({ items: categories }, status.categories ?? 200);
+		if (url.pathname === '/api/home/genres') return json({ items: genres }, status.genres ?? 200);
+		if (url.pathname === '/api/home/best-sellers') return json({ items: bestSellers(url) }, status.bestSellers ?? 200);
+		if (url.pathname === '/api/home/popular') return json({ items: popular(url) }, status.popular ?? 200);
+		return json({ error: { code: 'not_found', message: 'not found' } }, 404);
+	});
 }
 
 export function suggestion(overrides: Partial<SearchSuggestion> = {}): SearchSuggestion {

@@ -76,3 +76,24 @@ Order: F4.1 first. F4.2 to F4.5 can then run in parallel (each only needs its da
   Remove the "Browse the store" placeholder; the Store stays reachable through the Categories menu and the category slider (D60).
 - Where: `src/pages/HomePage.tsx`, `src/features/home/index.ts` (exports the blocks).
 - Done when: tests cover each state of one block, and a test makes one endpoint fail while the other blocks still render. Checked by hand against the running backend at 1280 px and 390 px.
+
+## Phase 4 addition: banner images hosted by the backend
+
+The backend now hosts the banner images and returns their URLs. It ships together with B4.5 to B4.8. The frontend needs no environment variable.
+
+Contract: `image_url` and `thumb_url` may be absolute (`http://localhost:5173/banners/banner-1.jpg`) or relative (`/banners/banner-1.jpg`). Use them as they are and never add a host.
+
+Do not move or delete `public/banners/`: the backend task B4.5 moves it.
+
+### F4.7 Dev proxy
+- What: add `'/banners': backend` to `server.proxy`, in the existing object form.
+- Where: `vite.config.ts`.
+- Done when: with both servers running, `http://localhost:5173/banners/banner-1.jpg` returns the image.
+
+### F4.8 Banner background images
+- What:
+  - In `BannerStrip`, replace the two `<img>` elements with two empty `<div>` elements, thumbnail first, each with `backgroundImage` set to `url("<the API URL>")`.
+  - Use `bg-cover bg-center` instead of `object-cover`. Keep the positioning, the cross-fade and the link's `aria-label`.
+  - This replaces the `alt` text rule in F4.2: a missing image leaves a blank tile, the strip keeps its height, and the link keeps its name from `aria-label`.
+- Where: `src/features/home/BannerStrip.tsx` and `BannerStrip.test.tsx`.
+- Done when: a test, written first, checks that each banner link's two children have the API's `thumb_url` and `image_url` as background images and that there is no `<img>`; the existing tests pass. Checked by hand at 1280 px and 390 px.
