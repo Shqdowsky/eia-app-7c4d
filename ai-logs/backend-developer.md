@@ -846,3 +846,62 @@ look, while developing frontend side I identified that Eneba search returns to s
 
 ### Response (verbatim)
 [the chat reply sent after this log entry, summarizing the change: q added to GET /api/products and GET /api/filters with D69 matching, relevance becomes the default sort when q is present and no explicit sort was given (existing sorts still selectable), GET /api/search removed while /api/search/suggest stays; all verification green; flagged that dev.docs/api.md and api/openapi.yaml still need updating by the team-lead since I don't own them this round.]
+
+---
+
+## Phase 4 (B4.1-B4.4) -> backend-developer, 2026-12-12T11:55:47Z
+
+### Task prompt (verbatim)
+Phase 4 tasks provided, start your work
+
+(Mid-task message, verbatim: "The user hasn't heard from you in a while — say in a few words what you're doing, then continue.")
+
+### Actions taken
+1. Read `PROJECT_PLAN.md`, `dev.docs/task-backend.md`, `dev.docs/api.md`, `status/backend.md`, `DECISIONS.md` (selected rows), the catalog package, server, httpx, migrations, seed, config and existing tests.
+2. Added in-progress rows B4.1-B4.4 to `status/backend.md` (a first attempt with python failed: not installed).
+3. Added `migrations/0005_home.sql` and extended `database_test.go`.
+4. Extended the seed (`seed.go`, `seed_data.go`, `cmd/seed/main.go`, `seed_test.go`, `repository_test.go`): 24 gift cards, sales, banners.
+5. Created `internal/home` (model, repository, service, handler, handler_test); added routes and `server.Home`; wired `main.go`; updated `server_test.go` and added `fakeHome` to the two catalog integration tests.
+6. Ran `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...`: pass. Then loaded `TEST_DATABASE_URL` from `.env` without printing it and ran a temporary smoke test (throwaway schema `home_smoke`, seeded twice: 198 products, 9 sellers, 778 offers, 598 sales, 4 banners; called the five endpoints), deleted it, and ran `go test -count=1 -p 1 ./...`: pass, no skips.
+7. Updated the four status rows to done.
+
+### Response (verbatim)
+Phase 4 backend (B4.1-B4.4) is done: the `0005_home.sql` migration, the new seed data, the five `/api/home/*` endpoints and their tests. `gofmt`, `go vet`, `go build` and `go test -count=1 -p 1 ./...` pass with the test database, no skips.
+
+- **Seed:** 198 products (16 of each gift card type), 598 sales, 4 banners. I used brand names without amounts, because seed prices are random and "50 EUR card for 8 EUR" would look wrong.
+- **Endpoints:** new `internal/home` package; all five returned the documented shapes on a seeded throwaway schema.
+- **Outside the named files:** added a small `fakeHome` to two QA integration tests in `catalog` so they still compile.
+
+**For the owner:** run `go run ./cmd/seed -reset` in `app/backend`, or the dev database will have no banners, sales or new cards. Banner images are still needed in `app/frontend/public/banners/`.
+
+**For the team-lead:** the in-stock join (D37) now exists three times (D78); `dev.docs/api.md` can mark the endpoints `built`; the shortcuts for `DECISIONS.md` are in `status/backend.md`.
+
+Not checked: the `cmd/seed` binary was built but not run, and the migration's down section was not run.
+
+---
+
+## Phase 4 addition (B4.5-B4.8) -> backend-developer, 2026-12-12T15:19:47Z
+
+### Task prompt (verbatim)
+An addition was added to the initial plan, so check the new tasks and implement them
+
+### Actions taken
+1. Read the updated `dev.docs/task-backend.md` (B4.5-B4.8), web, config, home service, server, main, Dockerfile, README, DECISIONS and API docs.
+2. Added in-progress rows B4.5-B4.8 to `status/backend.md`.
+3. Moved the 8 banner images to `internal/platform/media/files/banners/` (file move, no git commands); added `media.go` and tests; added the `media` router parameter and routes; updated router callers.
+4. Missing images 404 in `web.go`; `MEDIA_BASE_URL` in config; base URL in `home.Service`; tests for each.
+5. Ran `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` with `TEST_DATABASE_URL` loaded from `.env` without printing it: pass, no skips.
+6. Updated `dev.docs/api.md`, `api/openapi.yaml`, `DECISIONS.md` (D89), `README.md` (kept UTF-16), `seed_data.go` comment, and the status rows.
+
+### Response (verbatim)
+B4.5-B4.8 are done: the Go server now serves the banner images and returns full URLs when `MEDIA_BASE_URL` is set. `gofmt`, `go vet`, `go build` and `go test -count=1 -p 1 ./...` pass with the test database, no skips.
+
+- The 8 images moved from `app/frontend/public/banners/` to `app/backend/internal/platform/media/files/banners/`; commit both the deletions and the new files.
+- A missing image is now a 404 instead of the app's HTML page.
+- Docs updated: `api.md`, `openapi.yaml`, `DECISIONS.md` (D89), `README.md`.
+
+**For you:** to get full URLs, set `MEDIA_BASE_URL` (`http://localhost:5173` in your `.env`, the public site URL on the remote). I did not edit `.env`.
+
+**Frontend still needed (F4.7):** the Vite dev server does not forward `/banners` to the Go server yet, so banners will not load in local development until it does.
+
+Not checked: no Docker build, and the images were not viewed in a running browser.

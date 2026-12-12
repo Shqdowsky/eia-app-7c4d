@@ -1,9 +1,14 @@
 package catalog
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media"
 )
 
 func TestGenerate(t *testing.T) {
@@ -17,8 +22,8 @@ func TestGenerate(t *testing.T) {
 			t.Errorf("rating of %s = %v", s.name, s.rating)
 		}
 	}
-	if len(products) < 160 || len(products) > 190 {
-		t.Errorf("products = %d, want about 175", len(products))
+	if len(products) != 198 {
+		t.Errorf("products = %d, want 198", len(products))
 	}
 
 	slugs := map[string]bool{}
@@ -62,6 +67,37 @@ func TestGenerate(t *testing.T) {
 		}
 	}
 
+	for _, productType := range []string{typeEGiftCard, typeGamingECard} {
+		if seen[productType] != 16 {
+			t.Errorf("%s products = %d, want 16", productType, seen[productType])
+		}
+	}
+
+	unsold, rows := 0, map[bool]int{}
+	for _, p := range products {
+		if len(p.sales) == 0 {
+			unsold++
+		}
+		if len(p.sales) > 12 {
+			t.Errorf("%s has %d sales", p.name, len(p.sales))
+		}
+		rows[p.popularity >= 500] += len(p.sales)
+		for _, s := range p.sales {
+			if s.quantity < 1 || s.quantity > 5 || s.age < 0 || s.age >= 90*24*time.Hour {
+				t.Errorf("%s has a bad sale: %+v", p.name, s)
+			}
+		}
+	}
+	if percent := unsold * 100 / len(products); percent < 5 || percent > 15 {
+		t.Errorf("products without sales = %d%%, want about 10%%", percent)
+	}
+	if rows[true] <= rows[false] {
+		t.Errorf("popular products have %d sales, others %d", rows[true], rows[false])
+	}
+	if len(seedBanners) != 4 {
+		t.Errorf("banners = %d, want 4", len(seedBanners))
+	}
+
 	values := slices.Concat(seedRegions,
 		[]string{steam, xbox, playStation, nintendo, eaApp, epicGames},
 		[]string{action, adventure, rpg, shooter, strategy, simulation, sports, racing, puzzle, indie},
@@ -97,6 +133,19 @@ func TestSlugify(t *testing.T) {
 	for _, tt := range tests {
 		if got := slugify(tt.in); got != tt.want {
 			t.Errorf("slugify(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestSeedBannerImagesExist(t *testing.T) {
+	handler := media.Handler()
+	for _, banner := range seedBanners {
+		for _, path := range []string{banner.imageURL, banner.thumbURL} {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			if rec.Code != http.StatusOK {
+				t.Errorf("%s: status = %d", path, rec.Code)
+			}
 		}
 	}
 }

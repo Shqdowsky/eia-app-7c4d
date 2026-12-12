@@ -46,7 +46,7 @@ func TestSearchAPI(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	catalogHandler := NewHandler(NewService(NewRepository(pool)), logger)
 	searchHandler := search.NewHandler(search.NewService(search.NewRepository(pool)), logger)
-	router := server.NewRouter(logger, fakePinger{}, catalogHandler, searchHandler, http.NotFoundHandler())
+	router := server.NewRouter(logger, fakePinger{}, catalogHandler, searchHandler, fakeHome{}, http.NotFoundHandler(), http.NotFoundHandler())
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

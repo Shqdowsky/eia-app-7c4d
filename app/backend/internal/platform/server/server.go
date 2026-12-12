@@ -29,9 +29,18 @@ type Suggest interface {
 	Suggest(w http.ResponseWriter, r *http.Request)
 }
 
+// Home has one handler per homepage block.
+type Home interface {
+	Banners(w http.ResponseWriter, r *http.Request)
+	Categories(w http.ResponseWriter, r *http.Request)
+	BestSellers(w http.ResponseWriter, r *http.Request)
+	Popular(w http.ResponseWriter, r *http.Request)
+	Genres(w http.ResponseWriter, r *http.Request)
+}
+
 // NewRouter wires the routes.
 // Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
-func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, frontend http.Handler) http.Handler {
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, media, frontend http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(httpx.Recover(logger))
 	r.Use(httpx.RequestLogger(logger))
@@ -41,6 +50,13 @@ func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest S
 	r.Get("/api/products/{slug}", catalog.Product)
 	r.Get("/api/filters", catalog.Filters)
 	r.Get("/api/search/suggest", suggest.Suggest)
+	r.Get("/api/home/banners", home.Banners)
+	r.Get("/api/home/categories", home.Categories)
+	r.Get("/api/home/best-sellers", home.BestSellers)
+	r.Get("/api/home/popular", home.Popular)
+	r.Get("/api/home/genres", home.Genres)
+	r.Method(http.MethodGet, "/banners/*", media)
+	r.Method(http.MethodHead, "/banners/*", media)
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {

@@ -50,6 +50,7 @@ func run(reset bool) error {
 	if err != nil {
 		return fmt.Errorf("seed: %w", err)
 	}
-	fmt.Printf("created %d products, %d sellers, %d offers\n", counts.Products, counts.Sellers, counts.Offers)
+	fmt.Printf("created %d products, %d sellers, %d offers, %d sales, %d banners\n",
+		counts.Products, counts.Sellers, counts.Offers, counts.Sales, counts.Banners)
 	return nil
 }

@@ -15,6 +15,7 @@ export default defineConfig({
 	server: {
 		proxy: {
 			'/api': backend,
+			'/banners': backend,
 			'/healthz': backend,
 			'/ws': { ...backend, ws: true },
 		},

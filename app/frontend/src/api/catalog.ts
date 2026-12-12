@@ -103,3 +103,26 @@ export interface SearchSuggestion {
 export interface SearchSuggestions {
 	items: SearchSuggestion[];
 }
+
+export interface HomeBanner {
+	id: number;
+	title: string;
+	image_url: string;
+	thumb_url: string;
+	link_url: string;
+}
+
+export interface HomeCategory {
+	label: string;
+	kind: 'type' | 'platform';
+	value: string;
+	icon: string;
+}
+
+export interface HomeProducts {
+	items: ProductSummary[];
+}
+
+export interface HomeGenres {
+	items: FilterValue[];
+}

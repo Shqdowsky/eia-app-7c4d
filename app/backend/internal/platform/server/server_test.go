@@ -37,14 +37,40 @@ func (fakeSearch) Suggest(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("suggest"))
 }
 
+type fakeHome struct{}
+
+func (fakeHome) Banners(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("banners"))
+}
+
+func (fakeHome) Categories(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("categories"))
+}
+
+func (fakeHome) BestSellers(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("best-sellers"))
+}
+
+func (fakeHome) Popular(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("popular"))
+}
+
+func (fakeHome) Genres(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("genres"))
+}
+
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+var media = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("media"))
+})
 
 func TestRouter(t *testing.T) {
 	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("frontend"))
 	})
-	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, frontend)
-	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, frontend)
+	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, media, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, fakeHome{}, media, frontend)
 
 	tests := []struct {
 		name       string
@@ -61,6 +87,14 @@ func TestRouter(t *testing.T) {
 		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
 		{"unknown search list path is a JSON 404", healthy, http.MethodGet, "/api/search", 404, `"code":"not_found"`},
 		{"search suggest", healthy, http.MethodGet, "/api/search/suggest?q=a", 200, "suggest"},
+		{"banners", healthy, http.MethodGet, "/api/home/banners", 200, "banners"},
+		{"categories", healthy, http.MethodGet, "/api/home/categories", 200, "categories"},
+		{"best sellers", healthy, http.MethodGet, "/api/home/best-sellers", 200, "best-sellers"},
+		{"popular", healthy, http.MethodGet, "/api/home/popular", 200, "popular"},
+		{"genres", healthy, http.MethodGet, "/api/home/genres", 200, "genres"},
+		{"banner image", healthy, http.MethodGet, "/banners/a.jpg", 200, "media"},
+		{"banner image head", healthy, http.MethodHead, "/banners/a.jpg", 200, "media"},
+		{"wrong method on banner image", healthy, http.MethodPost, "/banners/a.jpg", 405, `"code":"method_not_allowed"`},
 		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
 		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
 		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
@@ -87,7 +121,7 @@ func TestRouterPanicReturnsJSON500(t *testing.T) {
 	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("boom")
 	})
-	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, frontend)
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, media, frontend)
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))

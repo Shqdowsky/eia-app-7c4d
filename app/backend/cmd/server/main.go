@@ -8,9 +8,11 @@ import (
 	"syscall"
 
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search"
@@ -48,6 +50,7 @@ func run() error {
 
 	catalogHandler := catalog.NewHandler(catalog.NewService(catalog.NewRepository(pool)), log)
 	searchHandler := search.NewHandler(search.NewService(search.NewRepository(pool)), log)
-	router := server.NewRouter(log, pool, catalogHandler, searchHandler, web.Handler(cfg.WebDir, log))
+	homeHandler := home.NewHandler(home.NewService(home.NewRepository(pool), cfg.MediaBaseURL), log)
+	router := server.NewRouter(log, pool, catalogHandler, searchHandler, homeHandler, media.Handler(), web.Handler(cfg.WebDir, log))
 	return server.Run(ctx, server.NewHTTPServer(cfg.Addr(), router), log)
 }
