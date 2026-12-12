@@ -263,7 +263,9 @@ paths:
       operationId: getHomeBanners
       tags: [home]
       summary: Homepage banners
-      description: Active banners in `position` order, then `id`.
+      description: |
+        Active banners in `position` order, then `id`. `image_url` and `thumb_url` are
+        `MEDIA_BASE_URL` followed by the stored path, or relative when it is unset or empty.
       responses:
         "200":
           description: The banners.
@@ -373,6 +375,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HomeGenres"
+  /banners/{file}:
+    get:
+      operationId: getBannerImage
+      tags: [home]
+      summary: A banner image built into the server
+      description: Also answers HEAD. Cached with `public, max-age=3600`.
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+          example: banner-1.jpg
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 components:
   schemas:
     HomeBanners:
@@ -396,12 +425,12 @@ components:
           example: Top Steam deals
         image_url:
           type: string
-          description: The full-size image (1500:400), shown when the banner is open.
-          example: /banners/banner-1.jpg
+          description: The full-size image (1500:400), shown when the banner is open. Full URL, or relative without MEDIA_BASE_URL.
+          example: http://localhost:5173/banners/banner-1.jpg
         thumb_url:
           type: string
-          description: The small image (200:400), shown when the banner is closed.
-          example: /banners/banner-1-thumb.jpg
+          description: The small image (200:400), shown when the banner is closed. Full URL, or relative without MEDIA_BASE_URL.
+          example: http://localhost:5173/banners/banner-1-thumb.jpg
         link_url:
           type: string
           description: A site path, for example a Store filter.

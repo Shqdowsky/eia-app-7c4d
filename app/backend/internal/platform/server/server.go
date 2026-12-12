@@ -40,7 +40,7 @@ type Home interface {
 
 // NewRouter wires the routes.
 // Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
-func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, frontend http.Handler) http.Handler {
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, media, frontend http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(httpx.Recover(logger))
 	r.Use(httpx.RequestLogger(logger))
@@ -55,6 +55,8 @@ func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest S
 	r.Get("/api/home/best-sellers", home.BestSellers)
 	r.Get("/api/home/popular", home.Popular)
 	r.Get("/api/home/genres", home.Genres)
+	r.Method(http.MethodGet, "/banners/*", media)
+	r.Method(http.MethodHead, "/banners/*", media)
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {

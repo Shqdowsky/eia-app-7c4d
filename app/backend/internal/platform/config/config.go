@@ -3,8 +3,10 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -19,6 +21,8 @@ type Config struct {
 	Port        int
 	DatabaseURL string
 	WebDir      string
+	// MediaBaseURL goes in front of image paths; empty keeps them relative.
+	MediaBaseURL string
 }
 
 func (c Config) IsProduction() bool {
@@ -50,9 +54,10 @@ func loadDotEnv() {
 // FromEnv builds the config from environment variables only.
 func FromEnv() (Config, error) {
 	cfg := Config{
-		Env:         getenv("APP_ENV", EnvDevelopment),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		WebDir:      getenv("WEB_DIR", "../frontend/dist"),
+		Env:          getenv("APP_ENV", EnvDevelopment),
+		DatabaseURL:  os.Getenv("DATABASE_URL"),
+		WebDir:       getenv("WEB_DIR", "../frontend/dist"),
+		MediaBaseURL: strings.TrimRight(os.Getenv("MEDIA_BASE_URL"), "/"),
 	}
 
 	if cfg.Env != EnvDevelopment && cfg.Env != EnvProduction {
@@ -69,7 +74,16 @@ func FromEnv() (Config, error) {
 		return Config{}, errors.New("DATABASE_URL is required (see .env.example)")
 	}
 
+	if cfg.MediaBaseURL != "" && !isBaseURL(cfg.MediaBaseURL) {
+		return Config{}, errors.New("MEDIA_BASE_URL must be an http or https URL with a host and no query or fragment")
+	}
+
 	return cfg, nil
+}
+
+func isBaseURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && !strings.ContainsAny(raw, "?#")
 }
 
 func getenv(key, fallback string) string {

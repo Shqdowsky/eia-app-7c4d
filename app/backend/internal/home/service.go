@@ -2,6 +2,7 @@ package home
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
 )
@@ -33,16 +34,29 @@ var categories = []struct{ kind, value, icon string }{
 }
 
 type Service struct {
-	repo Repository
+	repo         Repository
+	mediaBaseURL string
 }
 
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo Repository, mediaBaseURL string) *Service {
+	return &Service{repo: repo, mediaBaseURL: mediaBaseURL}
 }
 
 func (s *Service) Banners(ctx context.Context) ([]Banner, error) {
 	banners, err := s.repo.Banners(ctx)
+	for i := range banners {
+		banners[i].ImageURL = s.mediaURL(banners[i].ImageURL)
+		banners[i].ThumbURL = s.mediaURL(banners[i].ThumbURL)
+	}
 	return httpx.OrEmpty(banners), err
+}
+
+// mediaURL prefixes site paths. Absolute and "//host" URLs are left as they are.
+func (s *Service) mediaURL(path string) string {
+	if strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") {
+		return s.mediaBaseURL + path
+	}
+	return path
 }
 
 func (s *Service) Categories(ctx context.Context) ([]Category, error) {

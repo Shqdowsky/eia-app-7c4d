@@ -164,21 +164,23 @@ Each homepage block has its own endpoint and is fetched on its own, so one faili
 
 ### GET /api/home/banners
 - Phase: 4
-- Status: planned
+- Status: built
 - Auth: public
 - Response 200: active banners in `position` order, then `id`:
 
 ```json
 {
 	"items": [
-		{ "id": 1, "title": "Top Steam deals", "image_url": "/banners/banner-1.jpg", "thumb_url": "/banners/banner-1-thumb.jpg", "link_url": "/store?platform=Steam&sort=price_asc" }
+		{ "id": 1, "title": "Top Steam deals", "image_url": "http://localhost:5173/banners/banner-1.jpg", "thumb_url": "http://localhost:5173/banners/banner-1-thumb.jpg", "link_url": "/store?platform=Steam&sort=price_asc" }
 	]
 }
 ```
 
-- `image_url` is the full-size image (1500:400), shown when the banner is open. `thumb_url` is the small image (200:400), shown when it is closed. `title` is the images' accessible name. `link_url` is a site path.
+- `image_url` is the full-size image (1500:400), shown when the banner is open. `thumb_url` is the small image (200:400), shown when it is closed. `title` is the images' accessible name. `link_url` is a site path and never changes.
+- `image_url` and `thumb_url` are `MEDIA_BASE_URL` followed by the stored path. If `MEDIA_BASE_URL` is unset or empty, they are relative (`/banners/banner-1.jpg`).
+- The images are served by the backend at `GET` and `HEAD /banners/*`, with `Cache-Control: public, max-age=3600`. A missing image is 404 `not_found`.
 - Used by: banner strip on the homepage
-- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.2, T4.1
+- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.2, B4.5, B4.6, B4.7, B4.8, F4.7, F4.8, T4.1
 
 ### GET /api/home/categories
 - Phase: 4

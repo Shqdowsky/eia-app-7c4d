@@ -45,8 +45,8 @@ func Handler(dir string, logger *slog.Logger) http.Handler {
 			return
 		}
 
-		// A missing hashed asset must be a real 404, otherwise the browser gets HTML instead of JS.
-		if strings.HasPrefix(name, "assets/") {
+		// A missing asset or image must be a real 404, otherwise the browser gets HTML instead of it.
+		if strings.HasPrefix(name, "assets/") || isImage(name) {
 			httpx.NotFound(w, r)
 			return
 		}
@@ -54,6 +54,14 @@ func Handler(dir string, logger *slog.Logger) http.Handler {
 			httpx.NotFound(w, r)
 		}
 	})
+}
+
+func isImage(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".svg", ".ico":
+		return true
+	}
+	return false
 }
 
 func isReserved(urlPath string) bool {

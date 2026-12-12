@@ -272,7 +272,7 @@ var seedItems = []seedItem{
 	{seedGame{"Genshin Impact Genesis Crystals", "", "", "2020-09-28"}, typeTopUp, nil},
 }
 
-// The owner supplies the image files in app/frontend/public/banners/.
+// The image files are in internal/platform/media/files/banners/.
 var seedBanners = []seedBanner{
 	{"Top Steam deals", "/banners/banner-1.jpg", "/banners/banner-1-thumb.jpg", "/store?platform=Steam&sort=price_asc"},
 	{"Best RPG games", "/banners/banner-2.jpg", "/banners/banner-2-thumb.jpg", "/store?genre=RPG"},

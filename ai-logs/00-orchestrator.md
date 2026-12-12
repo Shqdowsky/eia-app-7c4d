@@ -15544,3 +15544,77 @@ Every banner now opens the Store with no filters. Lint, typecheck, all 121 tests
 
 The backend still sends a filtered `link_url` for each banner, and the frontend now ignores it. The cleaner fix is for the backend to send `/store` and for the frontend to use that field again. I didn't make that change because `app/backend/` is outside my area. You can pass it to the backend developer if you want it.
 
+### [2026-12-12T15:16:41.928Z] user
+
+An addition was added to the initial plan, so check the new tasks and implement them
+
+### [2026-12-12T15:16:45.468Z] assistant
+
+[Bash: cat dev.docs/task-backend.md; echo ----; git status --short; git log --oneline | head -5; echo ----; git diff dev.doc...]
+
+### [2026-12-12T15:16:46.275Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:16:50.368Z] assistant
+
+[Bash: ls -l app/frontend/public app/frontend/public/banners; cd app/backend; cat internal/platform/web/web.go internal/plat...]
+
+### [2026-12-12T15:16:51.550Z] assistant
+
+[Bash: cat README.md; grep -n -B2 -A14 'HomeBanner:\|/api/home/banners' api/openapi.yaml; grep -n -A24 'GET /api/home/banner...]
+
+### [2026-12-12T15:16:52.008Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:16:52.355Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:17:08.712Z] assistant
+
+Four new tasks (B4.5–B4.8): the Go server will host the banner images and return their full URLs. Implementing them now.
+
+### [2026-12-12T15:17:37.725Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba grep -rn "home\.NewService\|NewRouter(" app/backend --include=*.go grep -n "proxy" -A6...]
+
+### [2026-12-12T15:19:18.371Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:19:22.271Z] assistant
+
+All tests pass with no skips. Now the docs for B4.8; `README.md` is UTF-16, so I'll keep that encoding.
+
+### [2026-12-12T15:19:23.964Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba head -c 4 README.md | od -An -tx1 iconv -f UTF-16 -t UTF-8 README.md > /tmp/readme.md;...]
+
+### [2026-12-12T15:19:25.022Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:19:45.667Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba # README sed -i 's/^1\. \*\*Banner images:\*\*.*$/1. **Banner images:** they are now b...]
+
+### [2026-12-12T15:19:47.598Z] tool
+
+[Result: ok]
+
+### [2026-12-12T15:19:52.467Z] assistant
+
+B4.5–B4.8 are done: the Go server now serves the banner images, and returns full URLs when `MEDIA_BASE_URL` is set. `gofmt`, `go vet`, `go build` and `go test -count=1 -p 1 ./...` pass against the test database, with no skips.
+
+- **Images moved:** the 8 files are now in `app/backend/internal/platform/media/files/banners/`, no longer in `app/frontend/public/banners/`. Include both the deletions and the new files when you commit.
+- **Missing images:** they now return 404 instead of the app's HTML page.
+- **Docs:** I updated `dev.docs/api.md`, `api/openapi.yaml`, `DECISIONS.md` (D89) and `README.md`.
+
+**For you:** to get full URLs, set `MEDIA_BASE_URL` to `http://localhost:5173` in your `.env`, and to the public site URL on the remote. I didn't edit `.env`.
+
+**Still needed from the frontend:** the local Vite dev server doesn't forward `/banners` to the Go server, so banners won't load in local development until it does (likely part of F4.7).
+
+I didn't run a Docker build or view the images in a browser.
+

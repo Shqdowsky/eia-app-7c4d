@@ -61,12 +61,16 @@ func (fakeHome) Genres(w http.ResponseWriter, _ *http.Request) {
 
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 
+var media = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("media"))
+})
+
 func TestRouter(t *testing.T) {
 	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("frontend"))
 	})
-	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, frontend)
-	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, fakeHome{}, frontend)
+	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, media, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, fakeHome{}, media, frontend)
 
 	tests := []struct {
 		name       string
@@ -88,6 +92,9 @@ func TestRouter(t *testing.T) {
 		{"best sellers", healthy, http.MethodGet, "/api/home/best-sellers", 200, "best-sellers"},
 		{"popular", healthy, http.MethodGet, "/api/home/popular", 200, "popular"},
 		{"genres", healthy, http.MethodGet, "/api/home/genres", 200, "genres"},
+		{"banner image", healthy, http.MethodGet, "/banners/a.jpg", 200, "media"},
+		{"banner image head", healthy, http.MethodHead, "/banners/a.jpg", 200, "media"},
+		{"wrong method on banner image", healthy, http.MethodPost, "/banners/a.jpg", 405, `"code":"method_not_allowed"`},
 		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
 		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
 		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
@@ -114,7 +121,7 @@ func TestRouterPanicReturnsJSON500(t *testing.T) {
 	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("boom")
 	})
-	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, frontend)
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, media, frontend)
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))

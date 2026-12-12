@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestFromEnv(t *testing.T) {
 	tests := []struct {
@@ -49,7 +52,7 @@ func TestFromEnv(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// t.Setenv restores the old value after the test; empty means "unset" for this code.
-			for _, key := range []string{"APP_ENV", "PORT", "DATABASE_URL", "WEB_DIR"} {
+			for _, key := range []string{"APP_ENV", "PORT", "DATABASE_URL", "WEB_DIR", "MEDIA_BASE_URL"} {
 				t.Setenv(key, tt.env[key])
 			}
 
@@ -71,5 +74,42 @@ func TestAddrAndIsProduction(t *testing.T) {
 	}
 	if !cfg.IsProduction() {
 		t.Error("IsProduction() = false")
+	}
+}
+
+func TestMediaBaseURL(t *testing.T) {
+	tests := []struct {
+		value   string
+		want    string
+		wantErr bool
+	}{
+		{value: "", want: ""},
+		{value: "http://localhost:5173/", want: "http://localhost:5173"},
+		{value: "https://example.com", want: "https://example.com"},
+		{value: "localhost:5173", wantErr: true},
+		{value: "ftp://x", wantErr: true},
+		{value: "https://", wantErr: true},
+		{value: "https://x.com?a=1", wantErr: true},
+		{value: "https://x.com#a", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			t.Setenv("APP_ENV", "")
+			t.Setenv("PORT", "")
+			t.Setenv("DATABASE_URL", "postgres://db")
+			t.Setenv("MEDIA_BASE_URL", tt.value)
+
+			got, err := FromEnv()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err != nil && !strings.Contains(err.Error(), "MEDIA_BASE_URL") {
+				t.Errorf("error %q does not name the variable", err)
+			}
+			if got.MediaBaseURL != tt.want {
+				t.Errorf("MediaBaseURL = %q, want %q", got.MediaBaseURL, tt.want)
+			}
+		})
 	}
 }

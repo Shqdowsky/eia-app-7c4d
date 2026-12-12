@@ -1,10 +1,14 @@
 package catalog
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media"
 )
 
 func TestGenerate(t *testing.T) {
@@ -129,6 +133,19 @@ func TestSlugify(t *testing.T) {
 	for _, tt := range tests {
 		if got := slugify(tt.in); got != tt.want {
 			t.Errorf("slugify(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestSeedBannerImagesExist(t *testing.T) {
+	handler := media.Handler()
+	for _, banner := range seedBanners {
+		for _, path := range []string{banner.imageURL, banner.thumbURL} {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			if rec.Code != http.StatusOK {
+				t.Errorf("%s: status = %d", path, rec.Code)
+			}
 		}
 	}
 }

@@ -877,3 +877,31 @@ Phase 4 backend (B4.1-B4.4) is done: the `0005_home.sql` migration, the new seed
 **For the team-lead:** the in-stock join (D37) now exists three times (D78); `dev.docs/api.md` can mark the endpoints `built`; the shortcuts for `DECISIONS.md` are in `status/backend.md`.
 
 Not checked: the `cmd/seed` binary was built but not run, and the migration's down section was not run.
+
+---
+
+## Phase 4 addition (B4.5-B4.8) -> backend-developer, 2026-12-12T15:19:47Z
+
+### Task prompt (verbatim)
+An addition was added to the initial plan, so check the new tasks and implement them
+
+### Actions taken
+1. Read the updated `dev.docs/task-backend.md` (B4.5-B4.8), web, config, home service, server, main, Dockerfile, README, DECISIONS and API docs.
+2. Added in-progress rows B4.5-B4.8 to `status/backend.md`.
+3. Moved the 8 banner images to `internal/platform/media/files/banners/` (file move, no git commands); added `media.go` and tests; added the `media` router parameter and routes; updated router callers.
+4. Missing images 404 in `web.go`; `MEDIA_BASE_URL` in config; base URL in `home.Service`; tests for each.
+5. Ran `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` with `TEST_DATABASE_URL` loaded from `.env` without printing it: pass, no skips.
+6. Updated `dev.docs/api.md`, `api/openapi.yaml`, `DECISIONS.md` (D89), `README.md` (kept UTF-16), `seed_data.go` comment, and the status rows.
+
+### Response (verbatim)
+B4.5-B4.8 are done: the Go server now serves the banner images and returns full URLs when `MEDIA_BASE_URL` is set. `gofmt`, `go vet`, `go build` and `go test -count=1 -p 1 ./...` pass with the test database, no skips.
+
+- The 8 images moved from `app/frontend/public/banners/` to `app/backend/internal/platform/media/files/banners/`; commit both the deletions and the new files.
+- A missing image is now a 404 instead of the app's HTML page.
+- Docs updated: `api.md`, `openapi.yaml`, `DECISIONS.md` (D89), `README.md`.
+
+**For you:** to get full URLs, set `MEDIA_BASE_URL` (`http://localhost:5173` in your `.env`, the public site URL on the remote). I did not edit `.env`.
+
+**Frontend still needed (F4.7):** the Vite dev server does not forward `/banners` to the Go server yet, so banners will not load in local development until it does.
+
+Not checked: no Docker build, and the images were not viewed in a running browser.

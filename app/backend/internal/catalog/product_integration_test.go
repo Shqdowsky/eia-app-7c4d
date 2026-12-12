@@ -49,7 +49,7 @@ func TestProductDetailAPI(t *testing.T) {
 	}
 
 	handler := NewHandler(NewService(NewRepository(pool)), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, fakeHome{}, http.NotFoundHandler())
+	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, fakeHome{}, http.NotFoundHandler(), http.NotFoundHandler())
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

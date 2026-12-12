@@ -46,7 +46,7 @@ func (f *fakeRepository) Genres(context.Context) ([]Genre, error) {
 }
 
 func newTestHandler(repo Repository) *Handler {
-	return NewHandler(NewService(repo), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return NewHandler(NewService(repo, ""), slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 func serve(handler http.HandlerFunc, target string) *httptest.ResponseRecorder {
@@ -142,6 +142,30 @@ func TestProductParams(t *testing.T) {
 				if rec.Code != http.StatusOK || repo.gotType != tt.wantType || repo.gotLimit != tt.wantLimit {
 					t.Errorf("status %d, got type %q limit %d, want %q %d", rec.Code, repo.gotType, repo.gotLimit, tt.wantType, tt.wantLimit)
 				}
+			}
+		})
+	}
+}
+
+func TestBannerImageURLs(t *testing.T) {
+	tests := []struct {
+		base, path, want string
+	}{
+		{"https://cdn.test", "/banners/a.jpg", "https://cdn.test/banners/a.jpg"},
+		{"", "/banners/a.jpg", "/banners/a.jpg"},
+		{"https://cdn.test", "https://other.test/a.jpg", "https://other.test/a.jpg"},
+		{"https://cdn.test", "//other.test/a.jpg", "//other.test/a.jpg"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.base+" "+tt.path, func(t *testing.T) {
+			repo := &fakeRepository{banners: []Banner{{ImageURL: tt.path, ThumbURL: tt.path, LinkURL: "/store"}}}
+			got, err := NewService(repo, tt.base).Banners(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got[0].ImageURL != tt.want || got[0].ThumbURL != tt.want || got[0].LinkURL != "/store" {
+				t.Errorf("banner = %+v, want images %q and an unchanged link", got[0], tt.want)
 			}
 		})
 	}
