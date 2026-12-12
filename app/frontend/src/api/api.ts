@@ -1,5 +1,6 @@
-import { createApi, fetchBaseQuery, type FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
+import { createApi, fetchBaseQuery, type FetchBaseQueryError, type FetchBaseQueryMeta } from '@reduxjs/toolkit/query/react';
 import type { SerializedError } from '@reduxjs/toolkit';
+import type { Credentials, User } from './auth';
 import {
 	toSearchParams,
 	type FilterOptions,
@@ -22,6 +23,34 @@ export const api = createApi({
 	reducerPath: 'api',
 	baseQuery: fetchBaseQuery({ baseUrl: '/' }),
 	endpoints: (build) => ({
+		// A 401 means signed out. The token is an httpOnly cookie the frontend never sees.
+		getMe: build.query<User, void>({
+			query: () => 'api/me',
+		}),
+		register: build.mutation<User, Credentials>({
+			query: (body) => ({ url: 'api/auth/register', method: 'POST', body }),
+			transformErrorResponse: withRetryAfter,
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				storeUser(queryFulfilled, (user) => dispatch(api.util.upsertQueryData('getMe', undefined, user))),
+		}),
+		login: build.mutation<User, Credentials>({
+			query: (body) => ({ url: 'api/auth/login', method: 'POST', body }),
+			transformErrorResponse: withRetryAfter,
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				storeUser(queryFulfilled, (user) => dispatch(api.util.upsertQueryData('getMe', undefined, user))),
+		}),
+		logout: build.mutation<void, void>({
+			query: () => ({ url: 'api/auth/logout', method: 'POST' }),
+			// RTK Query keeps old data when a refetch fails, so the whole cache is dropped.
+			async onQueryStarted(_, { dispatch, queryFulfilled }) {
+				try {
+					await queryFulfilled;
+					dispatch(api.util.resetApiState());
+				} catch {
+					// The component shows the error.
+				}
+			},
+		}),
 		getHealth: build.query<Health, void>({
 			query: () => 'healthz',
 		}),
@@ -58,6 +87,21 @@ export const api = createApi({
 	}),
 });
 
+// Errors carry no headers, so the wait of a 429 is copied onto the error. 60 s is the API's limit window.
+function withRetryAfter(error: FetchBaseQueryError, meta?: FetchBaseQueryMeta) {
+	return { ...error, retryAfter: Number(meta?.response?.headers.get('Retry-After')) || 60 };
+}
+
+// Puts the user from register or login into getMe's cache.
+async function storeUser(queryFulfilled: PromiseLike<{ data: User }>, store: (user: User) => void) {
+	try {
+		const { data } = await queryFulfilled;
+		store(data);
+	} catch {
+		// The form shows the error.
+	}
+}
+
 // Empty arguments are left out of the URL, so the API applies its own defaults.
 function homeParams({ product_type, limit }: { product_type?: string; limit: number }) {
 	const params: Record<string, string> = { limit: String(limit) };
@@ -67,6 +111,10 @@ function homeParams({ product_type, limit }: { product_type?: string; limit: num
 
 export const {
 	useGetHealthQuery,
+	useGetMeQuery,
+	useRegisterMutation,
+	useLoginMutation,
+	useLogoutMutation,
 	useGetProductsQuery,
 	useGetFiltersQuery,
 	useGetProductQuery,

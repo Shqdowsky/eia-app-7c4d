@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import logo from '../../assets/eneba-logo.svg';
+import { AccountMenu } from '../../features/auth';
 import { CategoriesMenu } from '../../features/categories';
 import { SearchBar } from '../../features/search';
 
@@ -10,7 +11,12 @@ export default function Header() {
 				<Link to="/">
 					<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
 				</Link>
-				<SearchBar />
+				<div className="flex min-w-0 flex-1 items-center justify-end gap-2 lg:justify-between lg:gap-4">
+					<SearchBar />
+					<div className="lg:ml-auto">
+						<AccountMenu />
+					</div>
+				</div>
 			</div>
 			<nav aria-label="Main" className="bg-black/25">
 				<div className="mx-auto flex h-10 max-w-page items-center gap-6 px-4">

@@ -1,17 +1,30 @@
 import type { RouteObject } from 'react-router';
 import Layout from '../components/layout/Layout';
+import AuthPage from '../pages/AuthPage';
+import ComingSoonPage from '../pages/ComingSoonPage';
 import HomePage from '../pages/HomePage';
 import NotFoundPage from '../pages/NotFoundPage';
 import ProductPage from '../pages/ProductPage';
 import StorePage from '../pages/StorePage';
+import RequireAuth from './RequireAuth';
 
 export const routes: RouteObject[] = [
+	// No site header here. The keys give each page its own form state.
+	{ path: '/login', element: <AuthPage key="login" mode="login" /> },
+	{ path: '/register', element: <AuthPage key="register" mode="register" /> },
 	{
 		element: <Layout />,
 		children: [
 			{ path: '/', element: <HomePage /> },
 			{ path: '/store', element: <StorePage /> },
 			{ path: '/products/:slug', element: <ProductPage /> },
+			{
+				element: <RequireAuth />,
+				children: [
+					{ path: '/checkout', element: <ComingSoonPage title="Checkout" /> },
+					{ path: '/orders', element: <ComingSoonPage title="My orders" /> },
+				],
+			},
 			{ path: '*', element: <NotFoundPage /> },
 		],
 	},
