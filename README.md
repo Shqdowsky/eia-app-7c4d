@@ -1,12 +1,12 @@
-﻿# eia-app-7c4d: Phase 4, Homepage blocks
+﻿# eia-app-7c4d: Phase 5, Authentication
 
-Branch `feature/phase-4-homepage`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+Branch `feature/phase-5-auth`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
 
-Phase 4 builds the landing page from API data. Phase 3 (search) is closed: [docs/phase-notes/phase-3-search.md](docs/phase-notes/phase-3-search.md).
+Phase 5 adds accounts. Phase 4 (homepage) is closed: [docs/phase-notes/phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md).
 
-**Goal:** the landing page is built entirely from API data, and each block loads, fails and renders empty on its own.
+**Goal:** people can register, log in and log out, and `/checkout` and `/orders` are closed to signed-out visitors.
 
-**Status:** closed, see [docs/phase-notes/phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md). Playwright is omitted for this phase (D88), and CI is still missing (D51). The live site is not checked yet.
+**Status:** closed, see [docs/phase-notes/phase-5-auth.md](docs/phase-notes/phase-5-auth.md). Playwright is omitted for this phase (D103), and CI is still missing (D51). The live site is not checked yet, and the attempt limit has a known risk there (D106).
 
 ## Sign-in secret
 
@@ -20,16 +20,12 @@ Put it in `.env` as `JWT_SECRET=...` for local development, and set it in the en
 
 ## What was built
 
-The homepage, top to bottom (D81):
+- **Accounts:** email and password (bcrypt). Registering signs you in (D97, D100).
+- **Sign-in:** a 24-hour signed token in an httpOnly cookie that JavaScript cannot read (D7, D99).
+- **Protection:** an `Origin` check and 10 attempts per minute per IP (D99, D101).
+- **Pages:** `/login` and `/register` in Eneba's layout, the header account area, and "Coming soon" pages at `/checkout` and `/orders` (D102, D104, D105).
 
-1. **Banners:** four, one open at a time on desktop and four equal tiles below 1024 px; all link to the Store (D91, D92).
-2. **Category slider:** 8 product types and 6 platforms, each linking to the Store with that one filter (D84).
-3. **Recommended for you:** the 5 products with the most sales (D82).
-4. **Top games by popularity:** a scrolling row of 15 games (D90).
-5. **Best selling eGift Cards** and 6. **Best selling gift cards:** two more rows (D85).
-7. **Genre squares:** purple squares with a count, an icon and the genre name, each linking to the Store with that genre; 7 first, then "Load more" (D86, D93).
-
-Each block has its own endpoint (`/api/home/...`, see [dev.docs/api.md](dev.docs/api.md)), so one failing block does not break the others (D87). New data: a `banners` table, a `sales` table with seeded fake sales, and 12 more products of each gift card type.
+The endpoints are in [dev.docs/api.md](dev.docs/api.md).
 
 ## Tasks
 
@@ -39,24 +35,22 @@ Task details are in `dev.docs/`. Results are reported in `status/`.
 
 | Task | What | Status |
 |---|---|---|
-| B4.1 | Migration `0005`: `banners` and `sales` | done |
-| B4.2 | Seed: 12 more gift cards of each type, sales, four banners | done |
-| B4.3 | `internal/home`: banners, categories, best sellers, popular, genres | done |
-| B4.4 | Handler tests | done |
+| B5.1 | Migration `0006`: `users`, and `JWT_SECRET` | done |
+| B5.2 | `internal/auth`: register, login, logout, me | done |
+| B5.3 | Sign-in middleware, `Origin` check, rate limit | done |
+| B5.4 | Unit tests and documentation | done |
 
 ### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
 
 | Task | What | Status |
 |---|---|---|
-| F4.1 | Endpoints and types | done |
-| F4.2 | Banner strip | done |
-| F4.3 | Category slider | done |
-| F4.4 | Product blocks: recommended and three sliders | done |
-| F4.5 | Genre squares | done |
-| F4.6 | Page composition and independence | done |
+| F5.1 | Endpoints and auth state | done |
+| F5.2 | Log in and register pages | done |
+| F5.3 | Header account | done |
+| F5.4 | Protected pages | done |
 
 ### Tester ([task-tester.md](dev.docs/task-tester.md))
 
 | Task | What | Status |
 |---|---|---|
-| T4.1 | Five integration tests, one per home endpoint | done |
+| T5.1 | Three auth integration tests | done |

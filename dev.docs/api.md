@@ -240,7 +240,7 @@ A signed token (HS256, 24 h) in the httpOnly cookie `eia_session`, `SameSite=Lax
 
 ### POST /api/auth/register
 - Phase: 5
-- Status: planned
+- Status: built
 - Auth: public
 - Body (`application/json`): `{ "email": "...", "password": "..." }`. The email is trimmed and lower-cased; the password is 8 to 72 bytes.
 - Response 201: the user, and the cookie is set (you are signed in).
@@ -250,7 +250,7 @@ A signed token (HS256, 24 h) in the httpOnly cookie `eia_session`, `SameSite=Lax
 
 ### POST /api/auth/login
 - Phase: 5
-- Status: planned
+- Status: built
 - Auth: public
 - Body: as for register.
 - Response 200: the user, and the cookie is set.
@@ -260,7 +260,7 @@ A signed token (HS256, 24 h) in the httpOnly cookie `eia_session`, `SameSite=Lax
 
 ### POST /api/auth/logout
 - Phase: 5
-- Status: planned
+- Status: built
 - Auth: public
 - No body.
 - Response 204: the cookie is cleared.
@@ -269,7 +269,7 @@ A signed token (HS256, 24 h) in the httpOnly cookie `eia_session`, `SameSite=Lax
 
 ### GET /api/me
 - Phase: 5
-- Status: planned
+- Status: built
 - Auth: signed-in
 - Response 200: the user.
 - Errors: 401 `unauthorized`.
