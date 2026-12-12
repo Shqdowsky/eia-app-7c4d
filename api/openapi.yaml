@@ -21,6 +21,8 @@ tags:
     description: Store listing and filter values
   - name: search
     description: Header search, suggestions and results
+  - name: home
+    description: Homepage blocks, each with its own endpoint
 paths:
   /healthz:
     get:
@@ -256,8 +258,196 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SearchSuggestions"
+  /api/home/banners:
+    get:
+      operationId: getHomeBanners
+      tags: [home]
+      summary: Homepage banners
+      description: Active banners in `position` order, then `id`.
+      responses:
+        "200":
+          description: The banners.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeBanners"
+  /api/home/categories:
+    get:
+      operationId: getHomeCategories
+      tags: [home]
+      summary: Category slider items (product types, then platforms)
+      description: |
+        Product types in a fixed order (Game, DLC, Software, Game points, eGift Cards,
+        Gaming eCards, Subscription, Direct Top-up), then platforms (Steam, Xbox, PlayStation,
+        Nintendo, EA App, Epic Games). Only values with at least one listed product (as in the
+        Store) are returned. A `type` item links to the Store's `product_type` filter and a
+        `platform` item to its `platform` filter.
+      responses:
+        "200":
+          description: The category items.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeCategories"
+  /api/home/best-sellers:
+    get:
+      operationId: getBestSellers
+      tags: [home]
+      summary: Products with the most sales
+      description: |
+        Ranked by total sold quantity, then `popularity`, then id. Products with no sales follow
+        the ones with sales, ordered by popularity. Only listed products (active offer in stock)
+        are returned.
+      parameters:
+        - name: product_type
+          in: query
+          description: One product type. An unknown value gives an empty list.
+          schema:
+            type: string
+          example: eGift Cards
+        - name: limit
+          in: query
+          description: Values above 20 become 20. Not an integer, or below 1, is a 400.
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+      responses:
+        "200":
+          description: The products, best selling first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeProducts"
+        "400":
+          description: A bad `limit`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/home/popular:
+    get:
+      operationId: getPopular
+      tags: [home]
+      summary: Products by popularity
+      description: Ranked by `popularity` (highest first), then id. Only listed products are returned.
+      parameters:
+        - name: product_type
+          in: query
+          description: One product type. An unknown value gives an empty list.
+          schema:
+            type: string
+          example: Game
+        - name: limit
+          in: query
+          description: Values above 20 become 20. Not an integer, or below 1, is a 400.
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+      responses:
+        "200":
+          description: The products, most popular first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeProducts"
+        "400":
+          description: A bad `limit`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/home/genres:
+    get:
+      operationId: getHomeGenres
+      tags: [home]
+      summary: Genres for the homepage squares
+      description: |
+        Genres with at least one listed product, most products first, then by name. Products with
+        an empty genre are not counted.
+      responses:
+        "200":
+          description: The genres.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeGenres"
 components:
   schemas:
+    HomeBanners:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeBanner"
+    HomeBanner:
+      type: object
+      required: [id, title, image_url, thumb_url, link_url]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+          description: Used as the image's accessible name.
+          example: Top Steam deals
+        image_url:
+          type: string
+          description: The full-size image (1500:400), shown when the banner is open.
+          example: /banners/banner-1.jpg
+        thumb_url:
+          type: string
+          description: The small image (200:400), shown when the banner is closed.
+          example: /banners/banner-1-thumb.jpg
+        link_url:
+          type: string
+          description: A site path, for example a Store filter.
+          example: /store?platform=Steam&sort=price_asc
+    HomeCategories:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeCategory"
+    HomeCategory:
+      type: object
+      required: [label, kind, value, icon]
+      properties:
+        label:
+          type: string
+          description: The text under the icon. The same as `value` for now.
+          example: Steam
+        kind:
+          type: string
+          enum: [type, platform]
+        value:
+          type: string
+          example: Steam
+        icon:
+          type: string
+          description: A slug the frontend maps to its own drawing (game, dlc, software, game-points, egift-card, gaming-ecard, subscription, top-up, steam, xbox, playstation, nintendo, ea-app, epic-games).
+          example: steam
+    HomeProducts:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+    HomeGenres:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
     SearchSuggestions:
       type: object
       required: [items]

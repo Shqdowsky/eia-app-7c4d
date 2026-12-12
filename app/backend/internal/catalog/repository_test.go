@@ -198,8 +198,8 @@ func TestRepository(t *testing.T) {
 				t.Fatalf("Seed: %v", err)
 			}
 			var stored SeedCounts
-			err = pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM sellers), (SELECT count(*) FROM offers)").
-				Scan(&stored.Products, &stored.Sellers, &stored.Offers)
+			err = pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM sellers), (SELECT count(*) FROM offers), (SELECT count(*) FROM sales), (SELECT count(*) FROM banners)").
+				Scan(&stored.Products, &stored.Sellers, &stored.Offers, &stored.Sales, &stored.Banners)
 			if err != nil {
 				t.Fatal(err)
 			}

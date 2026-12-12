@@ -12820,3 +12820,432 @@ Phase 3 is closed on my side. QA passed 6 of 6, with no product bugs.
 
 You commit the work yourself. The commit message in the handoff note ends with the `Co-Authored-By` line. I haven't run git commands that change anything.
 
+### [2026-12-11T23:04:37.657Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\README.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+lets discuss phase 4
+
+### [2026-12-11T23:04:40.614Z] assistant
+
+[Bash: sed -n '/^### Phase 4/,/^### Phase 5/p' PROJECT_PLAN.md; echo ---; grep -n 'banner\|Banner\|homepage\|Homepage' PROJE...]
+
+### [2026-12-11T23:04:41.231Z] tool
+
+[Result: ok]
+
+### [2026-12-11T23:04:56.972Z] assistant
+
+Here's the Phase 4 discussion. The plan describes homepage blocks, each backed by its own endpoint, but a few parts need decisions first. I haven't written anything for Phase 4.
+
+## Scope from the plan
+- **Backend:** a `home` package with `/api/home/banners`, `/api/home/best-sellers` (computed from sales, with seeded fake sales and a fallback), `/api/home/deals` (discounted offers), and optionally `/api/home/new-releases`.
+- **Frontend:** a homepage made of independent blocks. Each block loads, fails and renders empty on its own. Nothing is hardcoded.
+- **QA:** endpoint shape tests, and a Playwright check that breaks one block's endpoint and confirms the rest of the page still renders.
+- **Done when:** the landing page is built entirely from API data.
+
+**Current state:** the homepage is still a placeholder with a "Browse the store" link. There is no sales table, no discount data, and no banners table yet. `products.popularity` is the only ranking number (D36).
+
+**New `.env` variables: none.** After the migration, the owner must re-run the seed (`go run ./cmd/seed -reset`) on Neon to fill the new tables.
+
+## Recommendations
+
+1. **Best sellers.** Add a `sales` table with seeded fake sales (product, quantity, date). The block ranks by sales over the last 30 days, and falls back to `popularity` when there are no sales. In Phase 6, real orders feed the same table. This follows the plan's wording, instead of the `popularity` shortcut from D36.
+2. **Deals.** Add a nullable `old_price_cents` to offers. About 15% of offers get a higher old price (10–40% above the current price). Deals are active, in-stock offers with an old price, sorted by discount. The card shows the old price struck through.
+3. **Banners.** A `banners` table with 3 seeded banners. Each has our own title and subtitle, a gradient background instead of an image, and a link to a Store filter. Nothing scraped.
+4. **New releases.** Include it. It's a query on `release_date`, which the Store's "newest" sort already uses.
+5. **Categories tiles.** Skip them on the homepage. The categories menu (D54) stays the navigation. This keeps the homepage to API data only.
+6. **Block order.** Banners, best sellers, deals, new releases, following Eneba's homepage. The block headings are our own wording.
+7. **QA.** Go shape tests for the four endpoints (the fallback, the discount order, and a block with no data). One Playwright test for the "one block fails" case, which the plan asks for. You omitted Playwright in Phase 3, so tell me if you want it again here.
+
+## Questions for you
+1. **Best sellers:** a seeded `sales` table (my recommendation), or keep `popularity` as the ranking?
+2. **Deals:** add `old_price_cents` to offers (recommended), or drop the deals block?
+3. **Banners:** three seeded banners with our own text and gradients, as in recommendation 3. Is that OK?
+4. **New releases:** include it?
+5. **Categories tiles:** skip them, as recommended?
+6. **Playwright:** include the one "block fails" test this phase, or omit it again?
+
+Once you answer, I'll write the contract, `api.md` and the task files, and the decisions.
+
+### [2026-12-11T23:45:51.515Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\ai-logs\00-orchestrator.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+what do you mean by deals?
+
+### [2026-12-11T23:45:56.474Z] assistant
+
+A **deals** block is a row on the homepage that shows products sold at a discount. Each card shows the current price, the old price struck through, and a percentage off, for example "€19.99 (was €29.99, −33%)".
+
+Our catalog doesn't store old prices yet. So for deals, we'd add an optional "old price" to each offer, seeded for about 15% of them. The block lists those discounted offers, biggest discount first.
+
+It's a visible sales feature, but not essential. If you'd rather keep the homepage simpler, we can drop it, and the homepage would have banners, best sellers and new releases.
+
+Should I keep the deals block?
+
+### [2026-12-12T00:03:08.902Z] user
+
+<ide_selection>The user selected the lines 213 to 213 from c:\Users\user\Desktop\eneba\PROJECT_PLAN.md:
+feature/phase-4-homepage
+
+This may or may not be related to the current task.</ide_selection>
+
+Look how home page should be look: header with search and categories, baners ( I will provide images for them, each baner has 2 photos 1 full size and one small 200:400 when baner is not open, only one baner can be open), then slider with categories icons which will navigate to filtered store by this category ( categories in slider will be type + platforms ), then block recomended for you, just some products with highest amount of sales( contains 5 products ), block top games by popularity as slider with 15 items in it splited on 3 time spins by 5 products per page, block Best selling eGift Cards, block same slider as for top games, Best selling gift cards same slider and bottom block with squares of geners
+
+### [2026-12-12T00:03:11.785Z] user
+
+[Request interrupted by user]
+
+### [2026-12-12T00:04:04.161Z] user
+
+Look at how the home page should look: a header with search and categories; banners (I will provide the images for them; each banner has 2 photos, one full size and one small 200:400 for when the banner is not open; only one banner can be open); then a slider with category icons, which will navigate to the store filtered by this category (categories in the slider will be type + platforms); then a "Recommended for you" block, just some products with the highest amount of sales (contains 5 products); a "Top games by popularity" block as a slider with 15 items in it, split into 3 pages of 5 products each; a "Best selling eGift Cards" block with the same slider as for top games; a "Best selling gift cards" block with the same slider; and a bottom block with squares of genres.
+
+### [2026-12-12T00:04:43.120Z] assistant
+
+Your layout spec answers most of my earlier questions: it needs a sales table, and it drops deals and new releases. Before I propose the structure, I'll check whether the seed has enough eGift card and gift card products to fill a 15-item slider.
+
+### [2026-12-12T00:04:44.456Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend/internal/catalog && grep -c 'eGift Cards' seed_data.go; grep -c 'Gaming eC...]
+
+### [2026-12-12T00:04:45.241Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:04:48.266Z] assistant
+
+[Bash: grep -n 'eGift\|eCards\|typeSoftware\|nonGame\|otherProducts' seed_data.go | head -20; echo ---; awk '/nonGame|otherP...]
+
+### [2026-12-12T00:04:49.445Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:04:51.799Z] assistant
+
+[Bash: sed -n '213,260p' seed_data.go | cut -c1-110; echo ---; for t in typeSoftware typeEGiftCard typeGamingECard typeGameP...]
+
+### [2026-12-12T00:04:53.056Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:05:19.868Z] assistant
+
+Your layout is clear, and it answers most of my earlier questions. It needs a seeded sales table, and it drops the deals and new releases blocks. I haven't written anything for Phase 4 yet.
+
+## Blocks and the data each needs
+
+| Block | Endpoint | What it returns |
+|---|---|---|
+| Banners | `GET /api/home/banners` | Each banner's full image, small image, link, and title, in order. |
+| Category slider | `GET /api/home/categories` | Product types, then platforms. Each links to `/store?product_type=…` or `/store?platform=…`. |
+| Recommended for you | `GET /api/home/best-sellers?limit=5` | The 5 products with the most sales overall. |
+| Top games by popularity | `GET /api/home/popular?product_type=Game&limit=15` | 15 games by the existing `popularity` column. |
+| Best selling eGift Cards | `GET /api/home/best-sellers?product_type=eGift Cards&limit=15` | 15 products by sales. |
+| Best selling gift cards | `GET /api/home/best-sellers?product_type=Gaming eCards&limit=15` | 15 products by sales. |
+| Genre squares | `GET /api/home/genres` | Each genre with its product count. Each square links to `/store?genre=…`. |
+
+- **Product cards:** every product list reuses the Store's product summary and card, so cards stay consistent. Each block fetches its own endpoint, so one failing block doesn't break the others.
+- **New tables:** `banners` and `sales`. The seed fills `sales` with fake sales.
+- **"Recommended for you":** it isn't personalized, since we have no user history. It's just the top 5 by sales. I'd keep your name for the block anyway.
+- **Sliders:** 3 pages of 5 cards, with arrows and page dots. On mobile, I'd use a swipeable row of about 2 cards.
+- **Banners:** one banner is open at a time, showing its full image. The others show their small 200:400 image. I'd open a banner on click or Enter, open the first one by default, and not auto-rotate.
+- **New `.env` variables:** none. After the migration, re-run the seed (`go run ./cmd/seed -reset`) on Neon.
+
+## Problem: not enough gift cards in the seed
+The seed has only **4 products** each for `eGift Cards` and `Gaming eCards`, so two 15-item sliders can't be filled. It has 144 games, so Top games is fine. I recommend adding about 12 more products per type, using real brand names as plain text, as for the games (D40).
+
+## Questions
+1. **Gift cards:** is it OK to map your two gift blocks to the types `eGift Cards` and `Gaming eCards`, and add about 12 more products to each?
+2. **Banners:**
+   - How many are there, and what are the image file names and sizes?
+   - Is the text inside the images, or should I store a title for each banner?
+   - Where does each banner link? Is a Store filter OK?
+   - How should the banners look on mobile? My suggestion is the open banner at full width, with the small ones in a row below.
+3. **Category slider:** should it hold all 8 types and 6 platforms (14 items, types first)? Should a type item filter by type only, and a platform item by platform only? And should I draw simple own icons, instead of using brand logos?
+4. **Genre squares:** coloured squares with the genre name (our own gradients), or will you provide images?
+5. **Playwright:** do you want the one "a failing block doesn't break the page" test this phase, as the plan asks? I'd include it.
+
+If you say "go with your recommendations" for anything, I'll use them.
+
+### [2026-12-12T00:17:36.199Z] user
+
+1. Yes, 2. 4 banners (generate the file names yourself, I will adapt them; the image sizes are 1500:400 and 200:400), 3. Yes, 14 items total, 4. Colored purple squares with an icon and the genre name. The frontend-developer will check how it looks on the Eneba home page, identify the styling and make the same, 5. No
+
+### [2026-12-12T00:18:25.383Z] assistant
+
+You've settled all five points. I'll apply your answers and use these defaults for what you didn't mention:
+
+- **Banner text:** the banner title is stored as the image's accessible name.
+- **Banner links:** each banner links to a Store filter.
+- **Mobile:** the open banner is full width, with the small ones in a row below.
+
+First I'll check which branch we're on, so I know where the Phase 4 README goes.
+
+### [2026-12-12T00:18:25.956Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && git log --oneline --decorate -2; git status --short | head -5; grep -n ' - name: se...]
+
+### [2026-12-12T00:18:26.681Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:18:31.081Z] assistant
+
+The branch `feature/phase-4-homepage` already exists, so I'll write the Phase 4 README too. First, the API contract: five home endpoints and their schemas.
+
+### [2026-12-12T00:18:31.946Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-12T00:18:41.742Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\api\openapi.yaml]
+
+### [2026-12-12T00:18:41.807Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:18:41.868Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:18:44.924Z] assistant
+
+Next, the readable API doc with the five endpoints.
+
+### [2026-12-12T00:18:53.264Z] assistant
+
+[Edit: c:\Users\user\Desktop\eneba\dev.docs\api.md]
+
+### [2026-12-12T00:18:53.347Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:19:14.413Z] assistant
+
+The API docs are done. Before I write the three task files, I'll read each one so the overwrite is allowed.
+
+### [2026-12-12T00:19:14.812Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md]
+
+### [2026-12-12T00:19:14.853Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:19:15.213Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md]
+
+### [2026-12-12T00:19:15.249Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:19:15.580Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-12T00:19:15.617Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:19:33.478Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md]
+
+### [2026-12-12T00:19:49.384Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md]
+
+### [2026-12-12T00:19:54.727Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md]
+
+### [2026-12-12T00:19:54.786Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:19:54.843Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:19:54.908Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:20:02.425Z] assistant
+
+The task files are written. Next I'll add the Phase 4 decisions, the timeline row, and the Phase 4 README. The README needs a read first.
+
+### [2026-12-12T00:20:10.486Z] assistant
+
+[Bash: S=/c/Users/user/AppData/Local/Temp/claude/s/040911440431/scratchpad && cat > $S/d81.txt <<'EOF' | D81 | 4 | Owner dec...]
+
+### [2026-12-12T00:20:10.820Z] assistant
+
+[Read: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-12T00:20:11.203Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:20:11.231Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:20:19.137Z] assistant
+
+[Write: c:\Users\user\Desktop\eneba\README.md]
+
+### [2026-12-12T00:20:19.955Z] tool
+
+[Result: ok]
+
+### [2026-12-12T00:20:26.168Z] assistant
+
+Phase 4 is set up with your five answers. I haven't run or built anything.
+
+**Your answers, applied**
+1. **Gift cards:** the two blocks map to the types `eGift Cards` and `Gaming eCards`. The seed gets 12 more products of each type, so 15-item sliders fill (D85).
+2. **Banners:** four, with `image_url` (1500:400) and `thumb_url` (200:400). I chose the file names: `/banners/banner-1.jpg` and `banner-1-thumb.jpg`, up to `banner-4`. Put the files in `app/frontend/public/banners/`, or tell me your names and I'll change the seed. One banner is open at a time (D83).
+3. **Category slider:** 14 items, 8 types and 6 platforms. A type item filters by that type only, and a platform item by that platform only. Icons are our own drawings (D84).
+4. **Genre squares:** purple, with an icon and the genre name. The frontend agent takes the look from Eneba's home page (D86).
+5. **Playwright:** omitted (D88).
+
+**Defaults I chose, which you didn't specify (D83)**
+- Banner titles are our own wording, and each banner links to a Store filter. Titles are only the image's accessible name.
+- On mobile, the open banner is full width and the closed ones sit in a row below it.
+- Clicking a closed banner opens it, and there's no auto-rotation.
+
+**Files updated**
+- `api/openapi.yaml` and `dev.docs/api.md`: five endpoints under `/api/home/` (banners, categories, best-sellers, popular, genres).
+- `dev.docs/task-backend.md`: B4.1 (migration), B4.2 (seed: gift cards, sales, banners), B4.3 (home endpoints), B4.4 (handler tests).
+- `dev.docs/task-frontend.md`: F4.1 (endpoints), F4.2 (banners), F4.3 (category slider), F4.4 (product blocks), F4.5 (genre squares), F4.6 (page composition and independence).
+- `dev.docs/task-tester.md`: T4.1, five checks, one per endpoint.
+- `DECISIONS.md`: D81–D88.
+- `README.md`: rewritten for Phase 4, with task tables and "needs from the owner".
+- `ai-logs/timeline.md`: row #20.
+
+**Open point:** the in-stock join will be written a third time, in `home` (D78). The task tells the backend agent to flag it in its notes, so I can decide on one shared place afterwards.
+
+**For you before the agents run**
+- Add the banner images.
+- After the backend tasks, re-run the seed on Neon (`go run ./cmd/seed -reset`).
+- No new `.env` variables.
+
+## Transcript 5a74e7e4-4dbf-4bf2-92e3-63fe71351e3f.jsonl
+
+### [2026-12-12T11:51:17.393Z] user
+
+Phase 4 tasks provided, start your work
+
+### [2026-12-12T11:51:20.358Z] assistant
+
+[Bash: cat PROJECT_PLAN.md && echo ---- && cat dev.docs/task-backend.md && echo ---- && ls dev.docs status docs app app/back...]
+
+### [2026-12-12T11:51:21.491Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:51:24.254Z] assistant
+
+[Bash: cat dev.docs/api.md; echo ----; cat status/backend.md; echo ----; grep -n -i -E 'D3[0-9]\b|D37|D40|D7[5-9]|D8[0-9]' D...]
+
+### [2026-12-12T11:51:25.516Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend && cat internal/catalog/{handler,service,repository,seed,seed_data,model,t...]
+
+### [2026-12-12T11:51:25.853Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:51:27.055Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:51:28.886Z] assistant
+
+[Read: C:\Users\user\.claude\projects\C--Users-user-Desktop-eneba\5a74e7e4-4dbf-4bf2-92e3-63fe71351e3f\tool-results\bhdzm7gc...]
+
+### [2026-12-12T11:51:29.262Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:51:29.557Z] assistant
+
+[Read: C:\Users\user\.claude\projects\C--Users-user-Desktop-eneba\5a74e7e4-4dbf-4bf2-92e3-63fe71351e3f\tool-results\beo0rsb2...]
+
+### [2026-12-12T11:51:30.213Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:51:35.565Z] assistant
+
+[Bash: cat internal/catalog/query.go internal/platform/database/database_test.go internal/platform/database/migrations/0002_...]
+
+### [2026-12-12T11:51:36.883Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:52:09.169Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && cat >> status/backend.md.tmp <<'EOF' EOF rm status/backend.md.tmp; python - <<'EOF'...]
+
+### [2026-12-12T11:52:12.802Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:52:14.611Z] assistant
+
+Writing the phase 4 backend now: migration, seed additions, the `home` package, then tests.
+
+### [2026-12-12T11:53:16.900Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba && { nl=$'\n'; grep -q $'\r' status/backend.md && nl=$'\r\n'; rows=""; for n in 1 2 3 ...]
+
+### [2026-12-12T11:54:02.789Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:54:08.026Z] assistant
+
+Unit tests pass, but database tests skipped. Now running them against the test database, plus a temporary end-to-end check of the five endpoints on seeded data.
+
+### [2026-12-12T11:54:14.722Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend export TEST_DATABASE_URL="$(grep '^TEST_DATABASE_URL=' ../../.env | head -...]
+
+### [2026-12-12T11:55:28.973Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:55:33.534Z] assistant
+
+All database tests pass with no skips, and the five endpoints return the documented shapes. Recording status and the log.
+
+### [2026-12-12T11:55:47.007Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba cat > /tmp/rows.md <<'EOF' | B4.1 | done | Migration `0005_home.sql` (`banners`, `sale...]
+
+### [2026-12-12T11:55:48.081Z] tool
+
+[Result: ok]
+
+### [2026-12-12T11:55:52.446Z] assistant
+
+Phase 4 backend (B4.1–B4.4) is done: the `0005_home.sql` migration, the new seed data, the five `/api/home/*` endpoints and their tests. `gofmt`, `go vet`, `go build` and `go test -count=1 -p 1 ./...` pass against the test database, with no skips.
+
+- **Seed:** 198 products (16 of each gift card type), 598 sales and 4 banners. I used brand names without amounts, because seed prices are random and a "50 EUR" card selling for 8 EUR would look wrong.
+- **Endpoints:** they're in a new `internal/home` package, and all five returned the documented shapes on a temporary seeded database schema.
+- **Extra files touched:** I added a small `fakeHome` to two QA integration tests in `catalog` so they still compile.
+
+**For you:** run `go run ./cmd/seed -reset` in `app/backend`, or your dev database will have no banners, sales or new cards. The banner images still need to go in `app/frontend/public/banners/`.
+
+**For the team-lead:**
+- The "in stock" product rule (D37) is now written in three places, so decide whether to share it (D78).
+- `dev.docs/api.md` can mark the five endpoints `built`.
+- The shortcuts for `DECISIONS.md` are in `status/backend.md`.
+
+Not checked: the seed command itself was built but not run (I called its seed function directly), and the migration's rollback section was not run.
+

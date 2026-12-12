@@ -158,6 +158,80 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 - Used by: header search suggestions (debounced while typing)
 - Tasks: B3.1, B3.2, F3.1, F3.2, T3.1
 
+### Homepage blocks (Phase 4)
+
+Each homepage block has its own endpoint and is fetched on its own, so one failing block never breaks the others. Home lists return `{ "items": [...] }` only (no `page` or `total`). Product items are the same `ProductSummary` as in `GET /api/products`, so the Store's product card is reused. Only listed products (an active offer in stock, D37) appear.
+
+### GET /api/home/banners
+- Phase: 4
+- Status: planned
+- Auth: public
+- Response 200: active banners in `position` order, then `id`:
+
+```json
+{
+	"items": [
+		{ "id": 1, "title": "Top Steam deals", "image_url": "/banners/banner-1.jpg", "thumb_url": "/banners/banner-1-thumb.jpg", "link_url": "/store?platform=Steam&sort=price_asc" }
+	]
+}
+```
+
+- `image_url` is the full-size image (1500:400), shown when the banner is open. `thumb_url` is the small image (200:400), shown when it is closed. `title` is the images' accessible name. `link_url` is a site path.
+- Used by: banner strip on the homepage
+- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.2, T4.1
+
+### GET /api/home/categories
+- Phase: 4
+- Status: planned
+- Auth: public
+- Response 200: product types first (Game, DLC, Software, Game points, eGift Cards, Gaming eCards, Subscription, Direct Top-up), then platforms (Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games). Only values that have a listed product are returned, so up to 14 items:
+
+```json
+{
+	"items": [
+		{ "label": "Game", "kind": "type", "value": "Game", "icon": "game" },
+		{ "label": "Steam", "kind": "platform", "value": "Steam", "icon": "steam" }
+	]
+}
+```
+
+- A `type` item opens `/store?product_type=<value>`, a `platform` item opens `/store?platform=<value>` (one filter only). `icon` is a slug; the frontend maps it to its own drawing. Slugs: `game`, `dlc`, `software`, `game-points`, `egift-card`, `gaming-ecard`, `subscription`, `top-up`, `steam`, `xbox`, `playstation`, `nintendo`, `ea-app`, `epic-games`.
+- Used by: category slider on the homepage
+- Tasks: B4.3, B4.4, F4.1, F4.3, T4.1
+
+### GET /api/home/best-sellers
+- Phase: 4
+- Status: planned
+- Auth: public
+- Query (optional): `product_type` (one value, for example `eGift Cards`; an unknown value gives an empty list), `limit` (default 10, values above 20 become 20; not an integer or below 1 is 400 `invalid_parameter`).
+- Ranking: total sold quantity (highest first), then `popularity`, then `id`. Products with no sales come after the ones with sales, ordered by popularity.
+- Response 200: `{ "items": [ProductSummary, ...] }`, best selling first.
+- Used by: "Recommended for you" (`limit=5`, no type), "Best selling eGift Cards" (`product_type=eGift Cards`, `limit=15`), "Best selling gift cards" (`product_type=Gaming eCards`, `limit=15`)
+- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.4, T4.1
+
+### GET /api/home/popular
+- Phase: 4
+- Status: planned
+- Auth: public
+- Query (optional): `product_type` and `limit`, as in best-sellers.
+- Ranking: `popularity` (highest first), then `id`.
+- Response 200: `{ "items": [ProductSummary, ...] }`
+- Used by: "Top games by popularity" (`product_type=Game`, `limit=15`)
+- Tasks: B4.3, B4.4, F4.1, F4.4, T4.1
+
+### GET /api/home/genres
+- Phase: 4
+- Status: planned
+- Auth: public
+- Response 200: genres that have a listed product, most products first, then by name. Products with an empty genre are not counted:
+
+```json
+{ "items": [{ "value": "RPG", "count": 22 }] }
+```
+
+- Used by: genre squares at the bottom of the homepage (each opens `/store?genre=<value>`)
+- Tasks: B4.3, B4.4, F4.1, F4.5, T4.1
+
 <!--
 Template for each endpoint:
 

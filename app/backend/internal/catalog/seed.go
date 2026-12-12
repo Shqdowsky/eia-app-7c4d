@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,6 +23,8 @@ type SeedCounts struct {
 	Products int
 	Sellers  int
 	Offers   int
+	Sales    int
+	Banners  int
 }
 
 type seedSeller struct {
@@ -36,6 +39,15 @@ type seedOffer struct {
 	active     bool
 }
 
+type seedSale struct {
+	quantity int
+	age      time.Duration // how long before the seeding it was sold
+}
+
+type seedBanner struct {
+	title, imageURL, thumbURL, linkURL string
+}
+
 type seedProduct struct {
 	seedItem
 	slug        string
@@ -43,20 +55,22 @@ type seedProduct struct {
 	region      string
 	popularity  int
 	offers      []seedOffer
+	sales       []seedSale
 }
 
 // Seed fills an empty catalog. With reset it replaces the existing one.
 func Seed(ctx context.Context, pool *pgxpool.Pool, reset bool) (SeedCounts, error) {
 	sellers, products := generate()
-	counts := SeedCounts{Products: len(products), Sellers: len(sellers)}
+	counts := SeedCounts{Products: len(products), Sellers: len(sellers), Banners: len(seedBanners)}
 	for _, p := range products {
 		counts.Offers += len(p.offers)
+		counts.Sales += len(p.sales)
 	}
 
 	// BeginFunc commits if the function returns nil and rolls back otherwise.
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if reset {
-			for _, table := range []string{"offers", "products", "sellers"} {
+			for _, table := range []string{"sales", "offers", "products", "sellers", "banners"} {
 				if _, err := tx.Exec(ctx, "DELETE FROM "+table); err != nil {
 					return fmt.Errorf("delete %s: %w", table, err)
 				}
@@ -112,6 +126,29 @@ func insert(ctx context.Context, tx pgx.Tx, sellers []seedSeller, products []see
 	if err != nil {
 		return fmt.Errorf("insert offers: %w", err)
 	}
+
+	now := time.Now()
+	var sales [][]any
+	for i, p := range products {
+		for _, s := range p.sales {
+			sales = append(sales, []any{productIDs[i], s.quantity, now.Add(-s.age)})
+		}
+	}
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"sales"},
+		[]string{"product_id", "quantity", "sold_at"}, pgx.CopyFromRows(sales))
+	if err != nil {
+		return fmt.Errorf("insert sales: %w", err)
+	}
+
+	var banners [][]any
+	for i, b := range seedBanners {
+		banners = append(banners, []any{b.title, b.imageURL, b.thumbURL, b.linkURL, i + 1})
+	}
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"banners"},
+		[]string{"title", "image_url", "thumb_url", "link_url", "position"}, pgx.CopyFromRows(banners))
+	if err != nil {
+		return fmt.Errorf("insert banners: %w", err)
+	}
 	return nil
 }
 
@@ -140,6 +177,10 @@ func generate() ([]seedSeller, []seedProduct) {
 			popularity:  rng.Intn(1001),
 			offers:      generateOffers(rng, len(sellers)),
 		}
+	}
+	// A second pass, so that adding sales did not change the products and offers above.
+	for i := range products {
+		products[i].sales = generateSales(rng, products[i].popularity)
 	}
 	return sellers, products
 }
@@ -191,6 +232,19 @@ func generateOffers(rng *rand.Rand, sellerCount int) []seedOffer {
 		offers[i] = offer
 	}
 	return offers
+}
+
+// generateSales gives about 10% of products no sales, so the best seller fallback is exercised.
+// The others get 1 to 12 sales in the last 90 days, more on average when popular.
+func generateSales(rng *rand.Rand, popularity int) []seedSale {
+	if rng.Intn(10) == 0 {
+		return nil
+	}
+	sales := make([]seedSale, 1+rng.Intn(1+popularity*11/1000))
+	for i := range sales {
+		sales[i] = seedSale{quantity: 1 + rng.Intn(5), age: time.Duration(rng.Intn(90*24)) * time.Hour}
+	}
+	return sales
 }
 
 var plainLetters = strings.NewReplacer("'", "", "’", "", "é", "e", "ō", "o", "ö", "o")

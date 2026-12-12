@@ -24,3 +24,4 @@ One line per task. Label tasks `Task #N -> agent` so they match the logs.
 | 2026-12-12 | Task #17 | team-lead | Phase 3 review after owner changes: `api/openapi.yaml`, `dev.docs/api.md`, task notes, `DECISIONS.md` D74–D79 (D70 and D71 superseded), README | done (T3.1 pending) |
 | 2026-12-12 | Task #18 | qa-tester | Phase 3 QA, T3.1 search integration tests (6 of 6 subtests pass against the dev Postgres, no product bugs); test-only harness fix in `repository_test.go` (D80) | done |
 | 2026-12-12 | Task #19 | team-lead | Phase 3 close: `api.md` verified, handoff note, README, D80 | done |
+| 2026-12-12 | Task #20 | team-lead | Phase 4 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D81–D88 | done |

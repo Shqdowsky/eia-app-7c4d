@@ -231,11 +231,35 @@ var seedItems = []seedItem{
 	{seedGame{"Netflix Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
 	{seedGame{"Spotify Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
 	{seedGame{"Apple Gift Card", "", "", "2020-08-01"}, typeEGiftCard, nil},
+	{seedGame{"Google Play Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Uber Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Uber Eats Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Starbucks Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"IKEA Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Zalando Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Airbnb Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Decathlon Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"H&M Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Nike Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"eBay Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
+	{seedGame{"Sephora Gift Card", "", "", "2015-01-01"}, typeEGiftCard, nil},
 
 	{seedGame{"Steam Wallet Gift Card", steam, "", "2015-01-01"}, typeGamingECard, nil},
 	{seedGame{"PlayStation Store Gift Card", playStation, "", "2015-01-01"}, typeGamingECard, nil},
 	{seedGame{"Xbox Gift Card", xbox, "", "2015-01-01"}, typeGamingECard, nil},
 	{seedGame{"Nintendo eShop Card", nintendo, "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Epic Games Gift Card", epicGames, "", "2018-12-06"}, typeGamingECard, nil},
+	{seedGame{"Blizzard Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Riot Games Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Razer Gold Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Ubisoft Store Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"GOG.com Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Roblox Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Minecraft Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Twitch Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Discord Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Humble Bundle Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
+	{seedGame{"Green Man Gaming Gift Card", "", "", "2015-01-01"}, typeGamingECard, nil},
 
 	{seedGame{"Xbox Game Pass Ultimate", xbox, "", "2019-06-09"}, typeSubscription, nil},
 	{seedGame{"PlayStation Plus", playStation, "", "2010-06-29"}, typeSubscription, nil},
@@ -246,4 +270,12 @@ var seedItems = []seedItem{
 	{seedGame{"Free Fire Diamonds", "", "", "2017-12-04"}, typeTopUp, nil},
 	{seedGame{"PUBG Mobile UC", "", "", "2018-03-19"}, typeTopUp, nil},
 	{seedGame{"Genshin Impact Genesis Crystals", "", "", "2020-09-28"}, typeTopUp, nil},
+}
+
+// The owner supplies the image files in app/frontend/public/banners/.
+var seedBanners = []seedBanner{
+	{"Top Steam deals", "/banners/banner-1.jpg", "/banners/banner-1-thumb.jpg", "/store?platform=Steam&sort=price_asc"},
+	{"Best RPG games", "/banners/banner-2.jpg", "/banners/banner-2-thumb.jpg", "/store?genre=RPG"},
+	{"Gift cards for every platform", "/banners/banner-3.jpg", "/banners/banner-3-thumb.jpg", "/store?product_type=Gaming%20eCards"},
+	{"Fresh releases", "/banners/banner-4.jpg", "/banners/banner-4-thumb.jpg", "/store?product_type=Game&sort=newest"},
 }
