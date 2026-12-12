@@ -8,6 +8,16 @@ Phase 4 builds the landing page from API data. Phase 3 (search) is closed: [docs
 
 **Status:** closed, see [docs/phase-notes/phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md). Playwright is omitted for this phase (D88), and CI is still missing (D51). The live site is not checked yet.
 
+## Sign-in secret
+
+The server does not start without `JWT_SECRET` (at least 32 bytes), which signs the sign-in cookie. Generate one with:
+
+```
+openssl rand -base64 48
+```
+
+Put it in `.env` as `JWT_SECRET=...` for local development, and set it in the environment of the live site. Never commit it.
+
 ## What was built
 
 The homepage, top to bottom (D81):

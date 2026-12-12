@@ -234,6 +234,48 @@ Each homepage block has its own endpoint and is fetched on its own, so one faili
 - Used by: genre squares at the bottom of the homepage (each opens `/store?genre=<value>`)
 - Tasks: B4.3, B4.4, F4.1, F4.5, T4.1
 
+### Authentication (Phase 5)
+
+A signed token (HS256, 24 h) in the httpOnly cookie `eia_session`, `SameSite=Lax`, `Secure` in production. JavaScript never sees it. A user is `{ "id": 1, "email": "a@example.com" }`. An `Origin` header for another host on a `POST` here is 403 `bad_origin`.
+
+### POST /api/auth/register
+- Phase: 5
+- Status: planned
+- Auth: public
+- Body (`application/json`): `{ "email": "...", "password": "..." }`. The email is trimmed and lower-cased; the password is 8 to 72 bytes.
+- Response 201: the user, and the cookie is set (you are signed in).
+- Errors: 400 `invalid_parameter`, 409 `email_taken`, 415 `unsupported_media_type`, 429 `too_many_requests` (10 per minute per IP).
+- Used by: register page
+- Tasks: B5.1, B5.2, B5.3, B5.4, F5.1, F5.2, T5.1
+
+### POST /api/auth/login
+- Phase: 5
+- Status: planned
+- Auth: public
+- Body: as for register.
+- Response 200: the user, and the cookie is set.
+- Errors: 400 `invalid_parameter`, 401 `invalid_credentials` (same for an unknown email and a wrong password), 415, 429.
+- Used by: log in page
+- Tasks: B5.2, B5.3, B5.4, F5.1, F5.2, T5.1
+
+### POST /api/auth/logout
+- Phase: 5
+- Status: planned
+- Auth: public
+- No body.
+- Response 204: the cookie is cleared.
+- Used by: header account menu
+- Tasks: B5.2, B5.3, F5.1, F5.3, T5.1
+
+### GET /api/me
+- Phase: 5
+- Status: planned
+- Auth: signed-in
+- Response 200: the user.
+- Errors: 401 `unauthorized`.
+- Used by: header and protected pages
+- Tasks: B5.2, B5.3, F5.1, F5.3, F5.4, T5.1
+
 <!--
 Template for each endpoint:
 

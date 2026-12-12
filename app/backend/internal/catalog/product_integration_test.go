@@ -26,6 +26,12 @@ func (fakeSearch) Suggest(w http.ResponseWriter, _ *http.Request) { w.WriteHeade
 // fakeHome satisfies server.Home; the homepage routes are not exercised here.
 type fakeHome struct{ server.Home }
 
+// fakeAuth satisfies server.Auth; the account routes are not exercised here.
+type fakeAuth struct{ server.Auth }
+
+// RequireAuth is called while the router is built, so it cannot be left nil.
+func (fakeAuth) RequireAuth(next http.Handler) http.Handler { return next }
+
 // Subtests share one schema and must run in order.
 func TestProductDetailAPI(t *testing.T) {
 	pool := testPool(t)
@@ -49,7 +55,7 @@ func TestProductDetailAPI(t *testing.T) {
 	}
 
 	handler := NewHandler(NewService(NewRepository(pool)), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, fakeHome{}, http.NotFoundHandler(), http.NotFoundHandler())
+	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, fakeHome{}, fakeAuth{}, http.NotFoundHandler(), http.NotFoundHandler())
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

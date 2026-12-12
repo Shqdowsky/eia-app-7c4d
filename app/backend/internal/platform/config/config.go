@@ -14,6 +14,7 @@ import (
 const (
 	EnvDevelopment = "development"
 	EnvProduction  = "production"
+	minJWTSecret   = 32
 )
 
 type Config struct {
@@ -23,6 +24,7 @@ type Config struct {
 	WebDir      string
 	// MediaBaseURL goes in front of image paths; empty keeps them relative.
 	MediaBaseURL string
+	JWTSecret    string
 }
 
 func (c Config) IsProduction() bool {
@@ -58,6 +60,7 @@ func FromEnv() (Config, error) {
 		DatabaseURL:  os.Getenv("DATABASE_URL"),
 		WebDir:       getenv("WEB_DIR", "../frontend/dist"),
 		MediaBaseURL: strings.TrimRight(os.Getenv("MEDIA_BASE_URL"), "/"),
+		JWTSecret:    os.Getenv("JWT_SECRET"),
 	}
 
 	if cfg.Env != EnvDevelopment && cfg.Env != EnvProduction {
@@ -72,6 +75,10 @@ func FromEnv() (Config, error) {
 
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is required (see .env.example)")
+	}
+
+	if len(cfg.JWTSecret) < minJWTSecret {
+		return Config{}, fmt.Errorf("JWT_SECRET is required and must be at least %d bytes", minJWTSecret)
 	}
 
 	if cfg.MediaBaseURL != "" && !isBaseURL(cfg.MediaBaseURL) {

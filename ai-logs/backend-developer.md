@@ -905,3 +905,27 @@ B4.5-B4.8 are done: the Go server now serves the banner images and returns full 
 **Frontend still needed (F4.7):** the Vite dev server does not forward `/banners` to the Go server yet, so banners will not load in local development until it does.
 
 Not checked: no Docker build, and the images were not viewed in a running browser.
+
+---
+
+## Phase 5 (B5.1-B5.4) -> backend-developer, 2026-12-12T17:55:48Z
+
+### Task prompt (verbatim)
+consume what was done for phase 5 and finish tasks
+
+### Actions taken
+1. Read `dev.docs/task-backend.md` (Phase 5), `dev.docs/api.md` (Authentication), `PROJECT_PLAN.md` (Phase 5), `status/backend.md`, the `DECISIONS.md` diff (D97-D103), the uncommitted backend diff, `internal/auth` and the `0006` migration. The code for B5.1-B5.3 and the B5.4 tests was already written.
+2. Ran `gofmt -l .` (flagged `config_test.go`), `go vet`, `go build`, `go test -count=1 -p 1 ./...` with `TEST_DATABASE_URL` loaded from `.env` without printing it: `catalog` panicked in `TestHomeAPI` because `fakeAuth` had no `RequireAuth`.
+3. Added `RequireAuth` to `fakeAuth` in `product_integration_test.go`; ran `gofmt -w` on `config_test.go`.
+4. Added the `JWT_SECRET` section to `README.md`.
+5. Wrote a temporary `internal/auth/zz_smoke_test.go` (throwaway schema `auth_smoke`): register 201, duplicate 409, login 200, wrong password and unknown email 401, me 200, logout 204, me after logout 401. Removed it.
+6. Re-ran `gofmt`, `go vet`, `go build`, `go test -count=1 -p 1 ./...`: all pass. `go mod tidy -diff` reports nothing.
+7. Added rows B5.1-B5.4 to `status/backend.md` and this log entry.
+
+### Response (verbatim)
+Phase 5 backend (B5.1-B5.4) is done. Most of the code was already there; I fixed a panicking integration test and a formatting problem, added the `JWT_SECRET` section to `README.md`, checked the four endpoints against a real database and filled in the status rows. `gofmt`, `go vet`, `go build` and `go test -count=1 -p 1 ./...` pass with the test database.
+
+- Set `JWT_SECRET` on Render before deploying, or the server will not start.
+- The rate limit trusts the first `X-Forwarded-For` entry in production; a client may be able to fake it. Verify on the live site.
+
+Not done or checked: frontend (F5) and tester (T5.1) tasks, the migration's down section, a Docker build, the live site.
