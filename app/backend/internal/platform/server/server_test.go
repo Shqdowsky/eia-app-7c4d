@@ -59,6 +59,31 @@ func (fakeHome) Genres(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("genres"))
 }
 
+type fakeAuth struct{}
+
+func (fakeAuth) Register(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("register"))
+}
+
+func (fakeAuth) Login(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("login"))
+}
+
+func (fakeAuth) Logout(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("logout"))
+}
+
+func (fakeAuth) Me(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("me"))
+}
+
+func (fakeAuth) RequireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Protected", "yes")
+		next.ServeHTTP(w, r)
+	})
+}
+
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 var media = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -69,8 +94,8 @@ func TestRouter(t *testing.T) {
 	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("frontend"))
 	})
-	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, media, frontend)
-	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, fakeHome{}, media, frontend)
+	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, frontend)
 
 	tests := []struct {
 		name       string
@@ -92,6 +117,11 @@ func TestRouter(t *testing.T) {
 		{"best sellers", healthy, http.MethodGet, "/api/home/best-sellers", 200, "best-sellers"},
 		{"popular", healthy, http.MethodGet, "/api/home/popular", 200, "popular"},
 		{"genres", healthy, http.MethodGet, "/api/home/genres", 200, "genres"},
+		{"register", healthy, http.MethodPost, "/api/auth/register", 200, "register"},
+		{"login", healthy, http.MethodPost, "/api/auth/login", 200, "login"},
+		{"logout", healthy, http.MethodPost, "/api/auth/logout", 200, "logout"},
+		{"me", healthy, http.MethodGet, "/api/me", 200, "me"},
+		{"wrong method on login", healthy, http.MethodGet, "/api/auth/login", 405, `"code":"method_not_allowed"`},
 		{"banner image", healthy, http.MethodGet, "/banners/a.jpg", 200, "media"},
 		{"banner image head", healthy, http.MethodHead, "/banners/a.jpg", 200, "media"},
 		{"wrong method on banner image", healthy, http.MethodPost, "/banners/a.jpg", 405, `"code":"method_not_allowed"`},
@@ -117,11 +147,22 @@ func TestRouter(t *testing.T) {
 	}
 }
 
+func TestOnlyMeIsProtected(t *testing.T) {
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, http.NotFoundHandler())
+	for target, want := range map[string]string{"/api/me": "yes", "/api/products": ""} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if got := rec.Header().Get("X-Protected"); got != want {
+			t.Errorf("%s: protected = %q, want %q", target, got, want)
+		}
+	}
+}
+
 func TestRouterPanicReturnsJSON500(t *testing.T) {
 	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("boom")
 	})
-	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, media, frontend)
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, frontend)
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))

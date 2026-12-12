@@ -38,9 +38,18 @@ type Home interface {
 	Genres(w http.ResponseWriter, r *http.Request)
 }
 
+// Auth has the account endpoints and the middleware that protects signed-in routes.
+type Auth interface {
+	Register(w http.ResponseWriter, r *http.Request)
+	Login(w http.ResponseWriter, r *http.Request)
+	Logout(w http.ResponseWriter, r *http.Request)
+	Me(w http.ResponseWriter, r *http.Request)
+	RequireAuth(next http.Handler) http.Handler
+}
+
 // NewRouter wires the routes.
 // Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
-func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, media, frontend http.Handler) http.Handler {
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, auth Auth, media, frontend http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(httpx.Recover(logger))
 	r.Use(httpx.RequestLogger(logger))
@@ -55,6 +64,10 @@ func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest S
 	r.Get("/api/home/best-sellers", home.BestSellers)
 	r.Get("/api/home/popular", home.Popular)
 	r.Get("/api/home/genres", home.Genres)
+	r.Post("/api/auth/register", auth.Register)
+	r.Post("/api/auth/login", auth.Login)
+	r.Post("/api/auth/logout", auth.Logout)
+	r.With(auth.RequireAuth).Get("/api/me", auth.Me)
 	r.Method(http.MethodGet, "/banners/*", media)
 	r.Method(http.MethodHead, "/banners/*", media)
 

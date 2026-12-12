@@ -29,3 +29,8 @@ One line per task. Label tasks `Task #N -> agent` so they match the logs.
 | 2026-12-12 | Task #22 | frontend-developer | Phase 4 frontend: F4.1–F4.8, plus owner requests (Eneba-style sliders, banners and genre tiles; banners link to `/store`) | done |
 | 2026-12-12 | Task #23 | qa-tester | Phase 4 QA, T4.1 home endpoint integration tests (all pass, as reported by the owner) | done |
 | 2026-12-12 | Task #24 | team-lead | Phase 4 close: `api.md` status, `DECISIONS.md` D89–D96, handoff note, README, timeline | done (live check pending) |
+| 2026-12-12 | Task #25 | team-lead | Phase 5 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D97–D103 | done |
+| 2026-12-12 | Task #26 | backend-developer | Phase 5 backend: B5.1–B5.4 (`auth` package, request protection, rate limit) | done |
+| 2026-12-12 | Task #27 | frontend-developer | Phase 5 frontend: F5.1–F5.4, plus owner request (Eneba-style signed-out header and greeting) | done |
+| 2026-12-12 | Task #28 | qa-tester | Phase 5 QA, T5.1 auth integration tests (3 of 3 pass on a temporary local PostgreSQL, no bugs) | done |
+| 2026-12-12 | Task #29 | team-lead | Phase 5 close: `api.md` status, `DECISIONS.md` D104–D108, handoff note, README, timeline | done (live check pending, D106 open) |

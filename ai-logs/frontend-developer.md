@@ -1765,3 +1765,51 @@ Actions: found the Phase 4 addition (F4.7, F4.8) in dev.docs/task-frontend.md; w
 Response (verbatim):
 
 Both new tasks are done: /banners is proxied to the backend (F4.7) and the banners are drawn as background images from the API URLs (F4.8). The test was written first; lint, typecheck, all 122 tests and the build pass, and both widths were checked in the browser. Banners still open the unfiltered Store, as you asked earlier, not the link_url the API sends.
+
+---
+
+Timestamp: 2026-12-12 20:31
+
+Label: F5.1-F5.4 -> frontend-developer
+
+Prompt (verbatim):
+
+"Complete tasks for phase 5, backend part already commited, try to omit interuptions from claude security side"
+
+Actions: read the Phase 5 tasks, contract and backend auth handler; scanned Eneba's log in and registration pages; added the auth endpoints, features/auth, AuthPage, ComingSoonPage, RequireAuth, header account menu and tests; fixed a lint error and one test selector; ran lint, typecheck, vitest (147 pass) and build; checked the flow in a browser against the running backend (created one f5-check user in the dev database); updated status/frontend.md.
+
+Response (verbatim):
+
+Phase 5 frontend (F5.1 to F5.4) is done: sign up, log in, log out, the header account menu and the protected /checkout and /orders pages. Lint, typecheck, 147 tests and the build pass, and the flow was checked in the browser against the running backend at 1280 and 390 px.
+
+---
+
+Timestamp: 2026-12-12 20:43
+
+Label: Owner request (auth header design) -> frontend-developer
+
+Prompt (verbatim):
+
+"Good, but there is again a problem with the design. Check how login | register looks in the Eneba header and adapt your design to it. For the login and register pages, change the text to \"Hi! It's nice to see you!\""
+
+Actions: scanned Eneba's header at 1280 and 390 px; changed AccountMenu.tsx, its test and the greeting in AuthPage.tsx; ran lint, typecheck, vitest (148 pass) and build; checked in the browser; updated status/frontend.md.
+
+Response (verbatim):
+
+The header now matches Eneba: a person icon with "Log in | Register" on desktop, and on mobile just the icon, which opens a panel with the two buttons. The greeting is now "Hi! It's nice to see you!".
+
+---
+
+Timestamp: 2026-12-12 20:45
+
+Label: Owner request (rate-limit button) -> frontend-developer
+
+Prompt (verbatim):
+
+"good, disable login button when limited"
+
+Actions: copied Retry-After onto the register/login errors in api.ts; AuthForm.tsx disables the button for that long, then clears the error; extended mockAuth and AuthPage.test.tsx; fixed one type error; ran lint, typecheck, vitest (148 pass) and build; updated status/frontend.md.
+
+Response (verbatim):
+
+The button is now disabled after too many attempts and becomes usable again when the server's wait time is over.

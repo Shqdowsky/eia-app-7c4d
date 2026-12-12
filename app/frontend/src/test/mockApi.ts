@@ -82,6 +82,8 @@ export const page = (items: ProductSummary[], total = items.length): ProductList
 const json = (body: unknown, status = 200) =>
 	new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+const unauthorized = { error: { code: 'unauthorized', message: 'sign in first' } };
+
 const notFound = { error: { code: 'not_found', message: 'product not found' } };
 
 // Stubs fetch and returns the product-list request URLs, in order.
@@ -93,6 +95,7 @@ export function mockApi(
 	vi.stubGlobal('fetch', async (request: Request) => {
 		const url = new URL(request.url);
 		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/api/me') return json(unauthorized, 401);
 		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
 		const slug = url.pathname.match(/^\/api\/products\/(.+)$/)?.[1];
 		if (slug !== undefined) {
@@ -142,6 +145,7 @@ export function mockHome(overrides: {
 	vi.stubGlobal('fetch', async (request: Request) => {
 		const url = new URL(request.url);
 		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/api/me') return json(unauthorized, 401);
 		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
 		if (url.pathname === '/api/home/banners') return json({ items: banners }, status.banners ?? 200);
 		if (url.pathname === '/api/home/categories') return json({ items: categories }, status.categories ?? 200);
@@ -173,6 +177,7 @@ export function mockSearch(
 	vi.stubGlobal('fetch', async (request: Request) => {
 		const url = new URL(request.url);
 		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/api/me') return json(unauthorized, 401);
 		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
 		const detail = url.pathname.match(/^\/api\/products\/(.+)$/);
 		if (detail) return json(productDetail({ slug: decodeURIComponent(detail[1]) }));
@@ -182,4 +187,31 @@ export function mockSearch(
 		return typeof result === 'number' ? json({}, result) : json(result);
 	});
 	return requests;
+}
+
+export const user = { id: 1, email: 'ada@example.com' };
+
+// Stubs fetch for the auth endpoints, keeping the signed-in state like the cookie would.
+// Set `failure` to make register and login fail. Returns the auth POSTs, in order.
+export function mockAuth({ signedIn = false, failure }: { signedIn?: boolean; failure?: { status: number; code: string; retryAfter?: number } } = {}) {
+	const posts: { path: string; body: unknown }[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const { pathname } = new URL(request.url);
+		if (pathname === '/api/me') return signedIn ? json(user) : json(unauthorized, 401);
+		if (!pathname.startsWith('/api/auth/')) return json(notFound, 404);
+		const text = await request.text();
+		posts.push({ path: pathname, body: text ? JSON.parse(text) : undefined });
+		if (pathname === '/api/auth/logout') {
+			signedIn = false;
+			return new Response(null, { status: 204 });
+		}
+		if (failure) {
+			const response = json({ error: { code: failure.code, message: failure.code } }, failure.status);
+			if (failure.retryAfter) response.headers.set('Retry-After', String(failure.retryAfter));
+			return response;
+		}
+		signedIn = true;
+		return json(user, pathname === '/api/auth/register' ? 201 : 200);
+	});
+	return posts;
 }
