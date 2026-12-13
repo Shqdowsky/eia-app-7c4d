@@ -3,9 +3,11 @@ import Layout from '../components/layout/Layout';
 import AuthPage from '../pages/AuthPage';
 import CheckoutLayout from '../pages/CheckoutLayout';
 import CheckoutPage from '../pages/CheckoutPage';
-import ComingSoonPage from '../pages/ComingSoonPage';
 import HomePage from '../pages/HomePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import OrderKeysPage from '../pages/OrderKeysPage';
+import OrderPage from '../pages/OrderPage';
+import OrdersPage from '../pages/OrdersPage';
 import PaymentPage from '../pages/PaymentPage';
 import ProductPage from '../pages/ProductPage';
 import StorePage from '../pages/StorePage';
@@ -19,7 +21,13 @@ export const routes: RouteObject[] = [
 		element: <CheckoutLayout />,
 		children: [
 			{ path: '/checkout', element: <CheckoutPage /> },
-			{ element: <RequireAuth />, children: [{ path: '/payment', element: <PaymentPage /> }] },
+			{
+				element: <RequireAuth />,
+				children: [
+					{ path: '/payment', element: <PaymentPage /> },
+					{ path: '/orders/:id/keys', element: <OrderKeysPage /> },
+				],
+			},
 		],
 	},
 	{
@@ -31,7 +39,8 @@ export const routes: RouteObject[] = [
 			{
 				element: <RequireAuth />,
 				children: [
-					{ path: '/orders', element: <ComingSoonPage title="My orders" /> },
+					{ path: '/orders', element: <OrdersPage /> },
+					{ path: '/orders/:id', element: <OrderPage /> },
 				],
 			},
 			{ path: '*', element: <NotFoundPage /> },

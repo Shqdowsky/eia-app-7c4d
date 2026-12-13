@@ -1,10 +1,10 @@
 import { Link } from 'react-router';
 import logo from '../../../assets/eneba-logo.svg';
 
-// The third step has no page yet.
+// The third step is only reached by paying, so it has no link.
 const STEPS = [{ label: 'Cart', to: '/checkout' }, { label: 'Payment', to: '/payment' }, { label: 'Get your product' }];
 
-export default function CheckoutHeader({ step }: { step: 1 | 2 }) {
+export default function CheckoutHeader({ step }: { step: 1 | 2 | 3 }) {
 	return (
 		<header className="bg-surface-deep">
 			<div className="mx-auto flex max-w-page flex-col items-center gap-3 px-4 py-4 lg:flex-row lg:gap-10">
@@ -40,7 +40,8 @@ export default function CheckoutHeader({ step }: { step: 1 | 2 }) {
 								className={`flex items-center ${index ? 'flex-1' : ''}`}
 							>
 								{index > 0 && <span aria-hidden="true" className="mx-2 h-px flex-1 bg-fg-muted/50" />}
-								{to && !current ? (
+								{/* After paying there is nothing to go back to. */}
+								{to && !current && step < 3 ? (
 									<Link to={to} className={`${layout} hover:underline`}>
 										{content}
 									</Link>

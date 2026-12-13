@@ -127421,3 +127421,4277 @@ I updated the component names and the router imports to match. Lint, typecheck a
 
 I left `CheckoutLayout`, `CheckoutHeader` and the `features/cart` folder as they are: the first two cover both pages, and the folder holds the cart itself.
 
+### [2026-12-13T11:44:17.142Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\app\backend\internal\auth\handler.go in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+cart implementation of phase 6 is finished, check what was done and lets move to second part of 6 phase
+
+### [2026-12-13T11:44:20.806Z] assistant
+
+I'll check the current state of 6a first.
+
+### [2026-12-13T11:44:21.452Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd "c:/Users/user/Desktop/eneba" && git status -sb -uall | head -60 && git log --oneline -6
+description: Show branch, uncommitted files and recent commits
+```
+
+### [2026-12-13T11:44:21.769Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\status\tester.md
+```
+
+### [2026-12-13T11:44:22.124Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\status\frontend.md
+```
+
+### [2026-12-13T11:44:22.442Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\status\backend.md
+```
+
+### [2026-12-13T11:44:22.949Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\PROJECT_PLAN.md
+offset: 95
+limit: 55
+```
+
+### [2026-12-13T11:44:23.259Z] tool
+
+**tool_result**
+
+```
+## feature/phase-6-cart-checkout
+ab10917 the frontend and backend cart implementation and the checkout pages, up to the payment logic, are ready
+11b58b5 tested and finished phase 5
+e636c02 ready frontend for phase 5
+28a80e8 ready backend for phase 5
+4293be9 Feature/phase 4 homepage
+eb3ec03 Update README.md
+```
+
+### [2026-12-13T11:44:23.324Z] tool
+
+**tool_result**
+
+```
+1	# Backend status
+2	
+3	Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+10	| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+11	| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+12	| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+13	| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+14	| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+15	| B1.1 | done | Migration `0002_catalog.sql` (`products`, `sellers`, `offers`, three indexes, down section); the migration test now checks that the tables exist. | 2026-12-10 | `go vet ./...`, `go build ./...`, `go test -count=1 ./...` (with `TEST_DATABASE_URL`, no skips in `catalog` and `database`) pass; `gofmt -l .` clean. The down section was not run. |
+16	| B1.2 | done | `cmd/seed`, `internal/catalog/seed.go` and `seed_data.go`: 144 products, 9 sellers, 569 offers, fixed random seed, batched inserts, `-reset`. | 2026-12-10 | Region and popularity are random (fixed seed); release dates and genres are approximate. Checked by running the command on a throwaway schema; the dev database was not seeded. |
+17	| B1.3 | done | `internal/catalog/query.go` and `repository.go`, with builder unit tests and a database test on a small fixture. | 2026-12-10 | Count and page are two queries without a shared transaction. Database tests use their own schema `catalog_test` in the test database. On a brand-new database without `pg_trgm`, the `catalog` and `database` test packages can collide once when run in parallel (`go test -p 1` avoids it). |
+18	| B1.4 | done | `GET /api/products`: handler, service, validation, with tests for defaults, each 400 case, clamping and the JSON shape. | 2026-12-10 | An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given. NUL bytes and invalid UTF-8 in a filter value are replaced, so they match nothing instead of causing a 500. |
+19	| B1.5 | done | `GET /api/filters` with counts and price range, with handler and database tests. | 2026-12-10 | Values are sorted with the database collation (`Racing` before `RPG`). |
+20	| B1.6 | done | Both routes registered (`NewRouter` takes a small `Catalog` interface), wired in `cmd/server/main.go`; `/healthz` ping timeout 2 s to 5 s, with a test. | 2026-12-10 | Server started against a seeded schema: both endpoints, `/healthz` and the JSON 404 behaved as specified. For the team-lead: `dev.docs/api.md` can mark both endpoints `built`. |
+21	| B1.7 | done | Owner request: `country`, `product_type` and `os` filters on `GET /api/products`, the same three lists in `GET /api/filters`, migration `0003_filters.sql`, 30 non-game seed products (174 products, 690 offers), `dev.docs/api.md` and `api/openapi.yaml` updated with the owner's approval. | 2026-12-10 | `gofmt`, `go vet`, `go build ./...`, `go test -count=1 ./...` pass. For `DECISIONS.md`: country is derived from region, with a fixed list of 39 countries in `countries.go` (United Kingdom, Norway, Switzerland and Iceland count as Europe); operating systems of games are generated (fixed seed), not real; non-game products have an empty `genre` and some an empty `platform`; response items do not carry `product_type` or operating systems. Replaces "about 150 products" in B1.2. For the team-lead: the frontend and tester tasks do not cover these filters yet. |
+22	
+23	| B2.1 | done | `GET /api/products/{slug}`: `ProductDetail`/`ProductOffer` models, `Repository.Product` (one query for the product, one for its offers joined to `sellers`, ordered by price then seller name then id, active and in-stock only), `Service.Product` (`price_from_cents`/`currency` from the first offer or `null`/`EUR`; `offers` and `operating_systems` never `null`), handler with the `not_found` 404, route registered in `internal/platform/server` (`Catalog` interface gained `Product`). | 2026-12-11 | No migration needed: `description`, `product_type`, `operating_systems` already existed (D61). `seller_rating` reads the `numeric(2,1)` column straight into a Go `float64` via pgx's default scan, same as the existing `rating` write path. Database-level checks (ordering, stock filtering) are left to T2.1 as the task says. |
+24	| B2.2 | done | Handler tests in `handler_test.go`: 200 with offers (full JSON shape), 200 with no offers (`price_from_cents: null`, `offers: []`, `operating_systems: []`), 404 `not_found`, 500 does not leak the error, and the slug reaches the fake repository unchanged. Added a `serveProduct` helper that runs the handler through a tiny chi router so `{slug}` is available via `chi.URLParam`, matching production. | 2026-12-11 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass. `TEST_DATABASE_URL` is unset in this environment, so `TestRepository` (including the existing DB suite) skips, as in earlier phases run here. Also added `Product` to `fakeCatalog` in `internal/platform/server/server_test.go` and one router test row, since the `Catalog` interface grew a method. |
+25	
+26	| B3.1 | done | Migration `0004_search.sql` (GIN trigram index on `products.name`, down section drops it). New `internal/search` package (`model.go`, `repository.go`, `service.go`, `handler.go`): matching is `name ILIKE <escaped q>%` OR `word_similarity(q, name) >= 0.4` (D69), scoped to products with an active in-stock offer (same join as `catalog`), ranked by starts-with, then similarity, then `popularity`, then `id`. `GET /api/search` returns the `ProductList` shape with the same paging rules as `/api/products` (page 1, size 24/max 60); 400 `invalid_parameter` for a blank or >100-character `q`, or a bad page/page_size. `GET /api/search/suggest` returns up to 5 `SearchSuggestion` items, `{"items":[]}` for `q` under 2 characters (no error). Both routes registered in `internal/platform/server` (new `Search` interface, `NewRouter` takes it as an extra parameter), wired in `cmd/server/main.go`. | 2026-12-11 | The task allowed keeping the paging rules local instead of importing `catalog` (domain packages should not depend on each other), so `search` has its own small `Product`/`ProductList`/`number()`/paging constants, intentionally duplicating `catalog`'s shapes. `%`, `_` and `\` in `q` are escaped before building the `ILIKE` prefix pattern; `word_similarity` gets the raw trimmed `q` (escaping only matters for `LIKE`/`ILIKE`). The 0.4 threshold and ranking are hardcoded SQL, not configurable. Adding the `Search` parameter to `server.NewRouter` broke an existing QA integration test (`internal/catalog/product_integration_test.go`); fixed by adding a minimal `fakeSearch` there (not exercised by that suite). Typo/ranking/scope correctness against real data is QA's T3.1, same split as B2.1. |
+27	| B3.2 | done | Handler tests in `internal/search/handler_test.go`: `/api/search` 200 shape (with and without matches), trimmed `q` reaching the repository, every 400 case (blank, 101 chars, bad `page`/`page_size`) with the repository never called, a `q` of exactly 100 characters accepted, page-size clamping, and a 500 that doesn't leak the error. `/api/search/suggest` 200 with items, trimmed `q`, `q` under 2 runes (including missing and whitespace-only) returning `{"items":[]}` without calling the repository, and a 500 that doesn't leak the error. Added `search`/`suggest` rows and a `fakeSearch` to `internal/platform/server/server_test.go`. | 2026-12-11 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass. `TEST_DATABASE_URL` is unset in this environment, so no database integration test was added here; T3.1 covers typo/scope/ranking behaviour against a real database, as B3.2 says. The "under 2 characters" check counts Unicode runes, not bytes. |
+28	
+29	| B3.3 | done | Owner request: removed the `orEmpty` and `number` helpers duplicated identically in `catalog` and `search`. Moved both to `internal/platform/httpx` as exported generics (`httpx.OrEmpty[T]`, `httpx.QueryInt`), since they are plain technical plumbing with no business rule, and both packages already depend on `httpx` for `WriteJSON`/`WriteError`. Updated every call site in `catalog/service.go`, `catalog/handler.go`, `catalog/seed.go`, `search/service.go`, `search/handler.go`, and added `TestOrEmpty`/`TestQueryInt` to `httpx_test.go`. | 2026-12-11 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass. Did **not** merge the other duplicate between `catalog` and `search`: the `listedProducts` SQL join fragment (active, in-stock offer) is identical text in both packages' repositories, but it encodes a business rule (D37), and `internal/platform` is for technical plumbing only; sharing it would also mean one domain package importing another's SQL, which the plan's "domain packages talk through small interfaces, not each other's internals" rule and B3.1's own note were written to avoid. Flagged for the team-lead instead of changed unilaterally. The `defaultPageSize`/`maxPageSize` constants (24/60) are also duplicated as two-line consts in both handlers; left as is, since they are trivial and each package may reasonably want its own pagination defaults later. |
+30	
+31	| B3.4 | done | Owner request: merged `/api/search`'s matching into the Store. `GET /api/products` and `GET /api/filters` both take an optional `q` (trimmed; blank counts as absent; >100 characters is 400 `invalid_parameter`), using the same D69 matching (`name ILIKE <escaped q>%` OR `word_similarity(q, name) >= 0.4`). `/api/products`: when `q` is given and `sort` is not, the default order becomes relevance (starts-with, then similarity, then popularity, then id); an explicit `sort` still wins and the other three sorts are unaffected. `/api/filters`: counts and price range are scoped to the same matching products when `q` is given. Removed the `GET /api/search` list endpoint entirely (`search.Search`, `search.Service.Search`, `search.Repository.Search`, and the now-unused `Params`/`Product`/`ProductList` types) — `search` package now only serves `GET /api/search/suggest`. `server.Search` interface renamed to `server.Suggest` (lost its `Search` method); `NewRouter` no longer registers `/api/search`, so that exact path now falls through to the JSON 404 like any other unknown `/api/*` path. | 2026-12-11 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass. Added cases to `catalog`'s `query_test.go` (`TestBuildQuery` text-query/relevance/combined-with-filter cases, new `TestMatchClause`), `handler_test.go` (`q` defaulting sort to relevance, blank `q` behaving as absent, explicit sort winning, `q` too long, new `TestFiltersQuery`), and `repository_test.go` (two DB-integration cases for text matching on `Products`, one for `Filters` with `q`; skip as usual since `TEST_DATABASE_URL` is unset here). Updated the QA-owned `product_integration_test.go`'s local `fakeSearch` to drop the removed `Search` method (kept compiling, no assertions touched), and `server_test.go`'s router table (`/api/search` row replaced with one asserting it now 404s). For the team-lead: `dev.docs/api.md` and `api/openapi.yaml` still describe the old standalone `GET /api/search` and don't mention `q` on `/api/products`/`/api/filters` — I did not touch them since I don't own them this round; they need updating to match. For `DECISIONS.md` (D74): the list-search endpoint is gone in favor of `q` on the existing endpoints, matching Eneba's own behavior per the owner's brief; `relevance` is an internal-only sort value (not documented or accepted as an explicit `sort=relevance` from the client) chosen automatically, to keep `sort`'s public enum unchanged. |
+32	
+33	| B4.1 | done | Migration `0005_home.sql` (`banners`, `sales` with an index on `product_id`, down section); the migration test also checks both tables. | 2026-12-12 | Ran against the test database; the down section was not run. |
+34	| B4.2 | done | 12 more `eGift Cards` and 12 more `Gaming eCards` (16 each, 198 products, 778 offers), 598 `sales` rows over the last 90 days, 4 banners. `-reset` clears and refills both new tables; the seed prints their counts. Existing products and offers are generated as before. | 2026-12-12 | `catalog.Seed` was run on a throwaway schema (twice, same counts); the `cmd/seed` binary itself was only built. The dev database was not reseeded: run `go run ./cmd/seed -reset`. For `DECISIONS.md`: brand names carry no amounts, because seed prices are random and would not match; most new gaming cards have an empty `platform`; `sold_at` is relative to the seeding time, so only row ages are deterministic. |
+35	| B4.3 | done | New `internal/home` package (`model`, `repository`, `service`, `handler`) with the five `/api/home/*` endpoints, `server.Home` interface, wired in `cmd/server/main.go`. All five were checked on a seeded throwaway schema. Added `fakeHome` to the two QA integration tests in `catalog` so they compile (no assertions touched). | 2026-12-12 | For the team-lead: the in-stock join (D37) now has a third copy, in `home` (D78); `home.Product` also repeats `catalog.Product`. `dev.docs/api.md` can mark the five endpoints `built`. |
+36	| B4.4 | done | `internal/home/handler_test.go` (200 shapes, empty lists, 500s, `limit` default/clamp/400 without a repository call, `product_type` pass-through) and five route rows in the server test. | 2026-12-12 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass, with `TEST_DATABASE_URL` set and no skips. A NUL byte or invalid UTF-8 in `product_type` is replaced, so it matches nothing instead of causing a 500. |
+37	| B4.5 | done | New `internal/platform/media` package serving the 8 embedded banner images (moved from `app/frontend/public/banners/`) at `GET`/`HEAD /banners/*`; `NewRouter` takes a `media` handler. Tests in `media`, `server` and `catalog/seed_test.go`. | 2026-12-12 | For the team-lead: the Vite proxy has no `/banners` entry yet, so relative URLs do not load on the dev server until the frontend adds it (F4.7). |
+38	| B4.6 | done | A missing file with an image extension is now a JSON 404 instead of `index.html`, with tests. | 2026-12-12 | |
+39	| B4.7 | done | `Config.MediaBaseURL` from `MEDIA_BASE_URL` with startup validation; `home.NewService` puts it in front of `image_url` and `thumb_url`. Tests in `config` and `home`. `.env` not edited. | 2026-12-12 | Set `MEDIA_BASE_URL` on the remote for full URLs. |
+40	| B4.8 | done | `dev.docs/api.md`, `api/openapi.yaml` (also a `/banners/{file}` path), `DECISIONS.md` (D89), `README.md`, the `seed_data.go` comment. | 2026-12-12 | `gofmt -l .` clean; `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass with `TEST_DATABASE_URL`, no skips. |
+41	
+42	| B5.1 | done | Migration `0006_users.sql` (with a down section), the migration test checks `users`, `Config.JWTSecret` from `JWT_SECRET` (at least 32 bytes, no default) with tests for missing, short and valid. | 2026-12-12 | The down section was not run. `.env` not edited. |
+43	| B5.2 | done | New `internal/auth` (repository, service, handler), the four endpoints, `server.Auth`, wired in `cmd/server/main.go`. All four were checked against a throwaway schema in the test database (temporary test, removed). Gave `fakeAuth` in the `catalog` integration tests a `RequireAuth`, without which `TestHomeAPI` panicked. | 2026-12-12 | For the team-lead: `dev.docs/api.md` can mark the four endpoints `built`. A stateless token cannot be revoked before it expires (logout only clears the cookie). |
+44	| B5.3 | done | `RequireAuth` and `UserID`, `Origin` check, JSON content type, 4 KB body limit, in-memory rate limit of 10 per minute per IP (register and login share it). | 2026-12-12 | Client IP in production is the first `X-Forwarded-For` entry, because `RemoteAddr` is Render's proxy and the later entries are proxies. A client may be able to send its own first entry and get past the limit: verify on the live site. The fixed window allows a burst of 20 at its boundary. |
+45	| B5.4 | done | Handler and middleware tests with a fake repository; `JWT_SECRET` section in `README.md`. | 2026-12-12 | `gofmt -l .` clean; `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass with `TEST_DATABASE_URL`. `JWT_SECRET` must be set on Render before this is deployed, or the server will not start. |
+46	
+47	| B6.1 | done | Tables and cookie name. Migration `0007_cart.sql` (down section), migration test extended, `eia_cart` in `app/shared/constants.json` and `internal/platform/constants`. | 2026-12-13 | Seeding with `-reset` over a filled cart is covered by a database test. The down section was not run. `app/shared/README.md` still mentions only the auth cookie (not named by the task). |
+48	| B6.2 | done | New `internal/cart` package with the four endpoints, registered in `server` (`server.Cart`) and `main.go`. `SameOrigin`, `RequireJSON` and `DecodeJSON` moved to `httpx` and used by `auth` too. | 2026-12-13 | Checked with the built server against a temporary database. Shortcut: when adding, a guest cookie that matches no cart (deleted, or made up by the client) is reused as the identifier instead of replaced. |
+49	| B6.3 | done | Guest cart moves into the account cart on register and login (`auth.SignInHook`, filled by `cart.Handler.MergeOnSignIn`); guest carts older than 30 days are deleted at server start. | 2026-12-13 | Merge into no cart, merge past 20 lines and cleanup are database tests. `auth.NewHandler` takes the hook as a new argument. |
+50	| B6.4 | done | Handler and service tests with a fake repository, database tests in `internal/cart/repository_test.go`, a hook test in `auth`; fakes added to the existing router tests. | 2026-12-13 | `gofmt -l .` clean; `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass with a temporary local PostgreSQL 16 as `TEST_DATABASE_URL`, no skips. Not run against the dev database from `.env`. |
+51	
+52	Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+53
+```
+
+### [2026-12-13T11:44:23.327Z] tool
+
+**tool_result**
+
+```
+1	# Frontend status
+2	
+3	Written by the frontend-developer. Add one row per task from `dev.docs/task-frontend.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| F0.1 | done | Vite + React + strict TS app `eia-app-frontend`, Tailwind v4, ESLint, Vitest with RTL and jsdom, `.editorconfig`, dev proxy, `@shared` alias. | 2026-12-10 | lint, typecheck, 8 tests, build pass; `npm run dev` serves 200. Pinned react-router 7 (8 needs Node 22.22), jsdom 29 (31 needs 22.22) and TypeScript 6 (typescript-eslint does not support 7). Local Node is 22.18. |
+10	| F0.2 | done | `app/shared/styles/tokens.css` (Tailwind `@theme`) and `docs/design-notes.md`, from eneba.com home, store and product pages at 1440 and 390 px. | 2026-12-10 | No bot check. For DECISIONS.md: the Tailwind spacing step is 5 px, not 4 px, to match Eneba; Metropolis is named in the font stack but not downloaded. `fg-muted` on `surface` is only 3.7:1. |
+11	| F0.3 | done | Router, `Layout`, `Header`, `Footer`, home placeholder, 404, skip link, focus styles. | 2026-12-10 | Component tests pass. Checked in the browser at 1440 and 390 px. |
+12	| F0.4 | done | Store, RTK Query `getHealth`, `HealthStatus`, `src/shared.ts`. Code and tests are complete (ok, 503, network error, loading). | 2026-12-10 | Verified against the running backend: footer shows "API: ok". Question for team-lead: `.env.example` (B0.6) is not in the backend commit or on disk. Docker image not built; a root `.dockerignore` is still advisable. Tests shim `Request` because Node rejects relative URLs. |
+13	| Owner request | done | Replaced the placeholder name `eia-app-7c4d` with the Eneba name, logo, favicon and touch icon; footer says it is a demo and not the real Eneba. | 2026-12-10 | Overrides "no Eneba logos or images" (plan section 1, D22, F0 rules): team-lead to update those and the `openapi.yaml` title. |
+14	| Owner request | done | Added the Metropolis font (`@fontsource/metropolis`, weights 400, 600, 700, 800), bundled with the app. | 2026-12-10 | New dependency, public domain. Replaces the "do not download fonts" part of F0.2. |
+15	| Owner request | done | 404 page now matches Eneba's: same text, button, ghost artwork and background. | 2026-12-10 | Copies Eneba text and images, which the plan and D22 forbid: team-lead to update. |
+16	| F1.1 | done | `/store` route, header "Store" link (new category strip), home link, `useStoreParams`. | 2026-12-11 | lint, typecheck, 40 tests, build pass. A reversed price range in the URL is read the other way round. `App.tsx` passes `flushSync` to the router, or a clicked checkbox shows its old state for a moment. |
+17	| F1.2 | done | `getProducts`, `getFilters` and hand-written types in `src/api/catalog.ts`; URL and request share one serializer. | 2026-12-11 | Request URLs tested with a mocked `fetch`. |
+18	| F1.3 | done | `FilterSidebar` with price inputs, six groups (long ones show 8 then "Show all"), "Clear all", mobile "Filters" panel. | 2026-12-11 | Owner request 2026-12-11: restyled like Eneba (collapse arrows, count badges, custom checkboxes, "N more"), and country is a single-choice dropdown without counts (replaces its checkbox list in F1.3). Browsers without `appearance: base-select` show the native list. Checked at 390, 1024 and 1440 px: no horizontal scroll. Group order follows Eneba (country, type, OS, platform, genre, region). |
+19	| F1.4 | done | `ProductCard` (placeholder cover from the name) and `ProductGrid` with loading, error and empty states. | 2026-12-11 | Cards are not clickable (D43). |
+20	| F1.5 | done | `SortSelect`, `Pagination` (window of 5), product count, past-the-end redirect. | 2026-12-11 | Verified against the running backend (174 products): filtering, Back, sort, price, `page=99` goes to page 8. |
+21	| Owner request | done | "Categories" menu in the header (`features/categories/`): drawer with "All offers" and the categories and subcategories from `docs/eneba-categories.md`. Items with a matching existing filter link to `/store` with that filter; the rest are greyed out as "not available yet". No new filters were added. | 2026-12-11 | lint, typecheck, 50 tests, build pass. Checked in the browser at 1440 and 390 px: Enter, Escape, Back and backdrop click work, focus returns to the button, no horizontal scroll. Greyed text is `fg-muted` on `page`, 4.79:1. 84 items link to a filter, 131 do not, and 10 linked items return no products. Shortcuts for `DECISIONS.md`: the menu tree is hardcoded in `menu.ts` (navigation, not a homepage block); "Trending now" opens Games by popularity and "Cheap Steam games" opens Steam sorted by price; the test reads `docs/eneba-categories.md` by a path outside `app/frontend`. Not checked in Firefox or Safari. |
+22	| Owner request | done | Reorganized `src/features/`: `categories/` stays flat with an `index.ts`; `store/` is split into `components/`, `hooks/`, `utils/` plus an `index.ts`. Outside code now imports each feature only through its `index.ts`. The cross-feature import of `Chevron` moved to a new `src/shared/`, which also now holds the pre-existing `src/shared.ts` (renamed `shared/constants.ts`) so the two don't collide under one name. | 2026-12-11 | lint, typecheck, 50 tests, build pass. No behaviour change; same browser checks as above still hold since the tree and routes are untouched. `src/shared.ts` had no importers yet, so folding it into `shared/` touched no other file. |
+23	| Owner request | done | Wrote the reorganization above up as a project skill, `.claude/skills/organizing-frontend-features/SKILL.md`, to use and keep adapting on future feature work in `app/frontend/src/features`. Not code, no app-level test to run. | 2026-12-11 | Checked the skill's rules and example tree against the actual `src/features`/`src/shared` layout: they match. Skipped the full subagent pressure-test cycle that `superpowers:writing-skills` asks for discipline skills; this is a structural/reference skill, validated directly against the real refactor instead. |
+24	
+25	| F2.1 | done | `ProductDetail`/`ProductOffer` types and `getProduct(slug)` in `src/api/`; `isNotFound` helper for the 404 case; route `/products/:slug` -> `ProductPage`; `ProductCard` is now one whole-card `Link` (`aria-label` keeps its accessible name just the product name); moved the placeholder cover (`ProductCover.tsx`) and `formatPrice` into `src/shared/`, exported from its `index.ts`. | 2026-12-11 | Organized per the `organizing-frontend-features` skill. |
+26	| F2.2 | done | `src/features/product/ProductDetails.tsx`: cover, name, platform/region/genre badges (empty ones skipped), product type with operating systems (omitted when `[]`), description, "From €x.xx" (hidden when `price_from_cents` is null). | 2026-12-11 | |
+27	| F2.3 | done | `src/features/product/OfferList.tsx`: seller, rating ("4.7 / 5"), price, stock ("N in stock"), a disabled "Add to cart" button (D58); keeps the API's order; empty message when there are no offers. | 2026-12-11 | |
+28	| F2.4 | done | `ProductPage` states: loading placeholder, "Product not found" with a link to `/store` for the API's 404, "Product could not be loaded." with "Try again" for any other error, success otherwise. | 2026-12-11 | |
+29	
+30	All of F2.1-F2.4 together: lint, typecheck, 63 tests, build pass. The real backend isn't reachable in this environment (no `.env.example`/Postgres set up, same gap noted at F0.4), so checked against the Vite dev server instead: routed `/api/products/:slug` and `/api/products` responses in a real browser at 1440 and 390 px (all fields, order, disabled buttons, no overflow), clicked a store card through to the product page, and also saw the real (unrouted) network failure correctly fall into the generic error state, and a routed 404 into "Product not found" — confirming `isNotFound` tells a real 404 apart from a connection failure. Not checked against live seeded data or in Firefox/Safari.
+31	| Owner request | done | Product page offers panel redesigned against the real Eneba product page (Playwright): added `src/features/product/BestOffer.tsx`, a compact card showing only the lowest offer price plus disabled "Buy now" and "Add to cart" buttons (no trust badges, no newsletter signup). `OfferList` now splits offers into "Recommended offers" (the two best-rated sellers) and "Other offers" (the rest, kept in the API's price order); each row's action is now "Buy now" instead of "Add to cart", since the summary card already covers "Add to cart". No breadcrumb or reviews section exists in this app, so there was nothing to remove for those two parts of the request; the product description in `ProductDetails` is unchanged. | 2026-12-11 | lint, typecheck, 66 tests, build pass (3 new: `BestOffer.test.tsx` x2, one added `OfferList` split/empty-heading test, replacing the old "does not re-sort" test the new grouping made obsolete). Checked in the browser with routed fixtures at 1280 and 390 px: best price is the true minimum across 5 offers regardless of array order, the two highest-rated sellers appear under "Recommended offers", the rest keep the API's original order under "Other offers", and the empty-offers state still shows only the "No sellers..." message with no best-price card. Shortcut for `DECISIONS.md`: "Buy now" and "Add to cart" are both disabled stubs until checkout ships in Phase 6, same as D58. |
+32	
+33	| Owner request | done | Product page restructured to match the real Eneba page's block order: the two-column hero (`ProductDetails` + `BestOffer`) stays at the top, and the Recommended/Other offers list moved into its own full-width `<section id="offers">` below it. `BestOffer` gained a "+N offers from €X" link (the count and price of every offer except the cheapest one shown) that points at `#offers`. `ProductDetails` gained, between the badges and the description: a new `RegionCheck` (tick/cross of whether a selected country fits the product's region, with a country `<select>` sourced from the existing `/api/filters` data, default "Lithuania"; for a "Global" region the selector is hidden and it always ticks), and two static info rows, "Digital key" and "Instant refunds", with the exact wording given. | 2026-12-11 | lint, typecheck, 74 tests, build pass (8 new: `RegionCheck.test.tsx` x4, 2 in `ProductDetails.test.tsx`, 2 in `BestOffer.test.tsx`). Checked in the browser with routed fixtures at 1280 and 390 px: tick for Lithuania/Europe, cross after switching to Brazil, tick-only with no selector for a Global region, and the moved offers section render correctly; no horizontal overflow on mobile. Question for the team-lead: the tick/cross needs a country -> region mapping, which only exists in `app/backend/internal/catalog/countries.go` and isn't exposed by any endpoint (`/api/filters` returns `countries` and `regions` as two unrelated flat lists; the OpenAPI prose for the `country` filter on `GET /api/products` names the same two-bucket rule but not the full country list). For now `src/features/product/countryFitsRegion.ts` duplicates that rule for Europe and the United States as a small, real-world, stable geography list — low drift risk, but still a duplicate of backend logic. Consider exposing a `region` field per entry in `/api/filters`'s `countries` (or a dedicated lookup) so this can read it instead. |
+34	
+35	Notes column: test results (lint, typecheck, tests, build), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+36	
+37	| Owner request | done | Product hero is now one three-column row like the real Eneba page: portrait cover (left), middle block with name, badges, description, region check, "Digital key" and "Instant refunds" (`ProductDetails` now renders two grid cells), and the price card (right). Stacks on mobile. The "From €x" line under the description was removed (the price card shows the price); its test was removed too. | 2026-12-11 | lint, typecheck, 73 tests, build pass. Checked in the browser at 1280 and 390 px with routed fixtures. |
+38	| F3.1 | done | `features/search/SearchBar.tsx` in the header: visible field + search button on desktop, icon button opening a full-width field on mobile (Escape or close button closes it). Enter or the button goes to `/search?q=<trimmed>`; blank does nothing; field keeps `q` of the `/search` page; hidden on paths starting with `/checkout`. | 2026-12-11 | Tests cover submit, blank, `q` kept, hidden path, mobile open/close. Shortcut: on mobile the open state is a class swap, so layout there is only checked by hand, not in jsdom. |
+39	| F3.2 | done | `searchSuggest(q)` and `searchProducts({q, page})` RTK Query endpoints (types `SearchSuggestion(s)` in `api/catalog.ts`). 250 ms debounce (`useDebounced`), no call under 2 characters, up to 5 rows (name, platform if any, "From €x.xx"), ARIA combobox with Up/Down/Enter/Escape, click opens the product page, "No suggestions" for an empty result. | 2026-12-11 | Tests cover debounce, 2-character rule, keyboard, Enter with and without highlight, Escape, click. Shortcut: rows react to `mousedown` (so the input keeps focus) instead of being links. |
+40	| F3.3 | done | `ProductCard`, `ProductGrid`, `Pagination` (and tests) moved from `features/store` to `src/shared/`, exported from `shared/index.ts`, imports updated. `ProductGrid` got an optional `empty` prop (and `onClear` is optional) for the search empty state. New route `/search` -> `pages/SearchPage.tsx`: heading `Search results for "<q>"`, count, previous results kept while a page loads, loading/error+retry/empty states, pagination changes `page` and scrolls to top, no filters. Blank `q` makes no request (the API would answer 400). | 2026-12-11 | Tests cover heading, three states, page change, blank q. Checked by hand against the restarted backend at 1280 and 390 px: `wtcher` finds The Witcher 3 (two results), `zzzzq` shows the empty message, suggestions and the mobile field work. Fixed: the suggestion list no longer opens on focus (it showed "No suggestions" when the mobile field opened on a search page). |
+41	| F3.4 | done | The Store page has no search box and was not changed apart from its imports. | 2026-12-11 | Store tests pass after the move. Overall: lint, typecheck, 90 tests, build pass. |
+42	| Owner request | done | Search restyled to match Eneba (scanned with the `replicating-reference-page` skill): 550x57 px field next to the logo with 1 px white border, magnifier on the left, clear (x) button, no submit button (Enter submits); dropdown in the page colour with product rows (placeholder thumbnail, "Digital key" badge, name, platform, "From €x"); recent searches (clock rows, remove x, last 5 in `localStorage`) when the empty field is focused; mobile is a full-screen field with a back arrow. `/search` page now has a "Text: q" chip with a remove link, "Clear all" and "Results found: N". Owner choices: no text-completion rows (1a), recent searches (2b), search treated like a Store text filter (3). | 2026-12-11 | lint, typecheck, 92 tests, build pass; compared with Eneba screenshots at 1280 and 390 px. Question for the team-lead: choice 3 (search as a text filter on the Store, with the Store's filters) needs a `q` parameter on `GET /api/products` (reusing the search matching); today `/api/search` takes no filters and `/api/products` takes no text, so the page keeps `/search` without a sidebar. Also no `cover_url` in suggestions, so thumbnails are placeholders. Shortcut: recent searches are per browser (`localStorage`). |
+43	| Owner request | done | Search now lives on the Store page (contract: `q` on `GET /api/products` and `GET /api/filters`, commit 5999fca). Header search, recent searches and Enter go to `/store?q=<text>`. `q` is part of the Store's URL params (`StoreParams.q`, kept by filter, sort and page changes, trimmed, max 100 characters). Store shows a "Text: q" chip with a remove button, "Clear all" (drops text, filters and sort), "Relevance" in the sort list only while a text is set (default then; an explicit Popularity is written to the URL as `sort=popularity`), the filter sidebar counts come from `/api/filters?q=`, and a "No products match "q"." message. Removed `SearchPage`, the `/search` route, the `searchProducts` endpoint and the old `/api/search` use; `searchSuggest` stays for the dropdown. | 2026-12-12 | lint, typecheck, 94 tests, build pass. Checked by hand on a fresh dev server against the backend: `wtcher` finds the two Witcher 3 products, sidebar counts are filtered (Steam 2), removing the chip returns the full list (174). Note for the team-lead: `api/openapi.yaml` and `dev.docs/api.md` still describe `GET /api/search` with required `q` and no `q` on `/api/products`; the backend no longer serves `/api/search`. Shortcut: `relevance` is a UI-only sort value, never sent to the API. |
+44	| Owner request | done | Store page: every chosen filter is shown above the results as a removable chip (`ActiveFilters`: Text, Type, Operating system, Platform, Genre, Region, Country, Price), with "Clear all" (drops text, filters and sort). Not-found state for a text search copied from Eneba's page at the owner's request (`NoMatch`): "Sorry, we could not find any match to:", the text in bold, "Please check your spelling, try different keywords, or browse our product catalog", and a yellow "View popular products" button to `/store` (the default page). The filter sidebar, count and sort are hidden when the text alone matches nothing (kept when filters are set, so they can be removed). The icon is our own drawing. `ProductGrid`'s `empty` prop is now rendered as given. | 2026-12-12 | lint, typecheck, 97 tests, build pass. Compared with Eneba at 1280 px and checked at 390 px (no horizontal scroll) on a temporary dev server (stopped by PID). Override for the team-lead: the not-found wording is Eneba's text, used at the owner's explicit request (as with the 404 page). Shortcut: one chip per selected value (Eneba groups them as "Product type (1)" with a dropdown); price chip is formatted in EUR like the sidebar heading. |
+45	| F4.1 | done | RTK Query endpoints for the homepage (`getHomeBanners`, `getHomeCategories`, `getHomeGenres`, `getBestSellers`, `getPopular`) and their types in `src/api/`. | 2026-12-12 | API tests (mocked fetch) check the URLs, including `product_type=eGift+Cards`. Full run: lint clean, typecheck clean, 103 tests pass, build passes. Shortcut: home responses are typed by hand (no codegen), as in the rest of `catalog.ts`. |
+46	| F4.2 | done | `src/features/home/BannerStrip.tsx`: one open banner (`image_url`, 1500:400) plus the rest as `thumb_url` thumbnails (200:400) in the same row on desktop, open on top with the closed row beneath on mobile (checked with the `replicating-reference-page` skill against the live Eneba home page, which lays the open and closed banners out exactly this way). First banner open by default; a closed one opens on click; the open one is a router `Link` to its `link_url`; `title` is each image's `alt`, so the open link's accessible name is the banner title. No auto-rotation, no custom keyboard handling needed: plain `<button>`s already open on Enter/Space. | 2026-12-12 | lint, typecheck, build pass; 3 new tests (default open, opening another closes the previous one, Enter opens a closed banner) all pass. Height is set by fixed/aspect-ratio classes, not by the image's own size, so a missing image can't collapse the strip. |
+47	| F4.3 | done | `src/features/home/CategorySlider.tsx` and `src/features/home/icons/categoryIcons.tsx`: the 14 items from `getHomeCategories` in a horizontal scrollable row (icon in a circle + label), previous/next arrows that scroll the row by 80% of its width, linking to `/store?product_type=<value>` (kind `type`) or `/store?platform=<value>` (kind `platform`). | 2026-12-12 | lint, typecheck, build pass; 3 new tests (both link kinds, generic icon for an unknown slug, arrows call `scrollBy`) pass. Shortcut/decision for `DECISIONS.md`: the 6 `platform`-kind icons (Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games) all share one generic "device" glyph instead of 6 distinct drawings — a distinct icon per storefront brand risked echoing its real logo (D86 forbids brand logos), and the label text already tells them apart; the 8 `type`-kind icons are each a distinct simple drawing. The arrows are not disabled at the scroll ends (the task only asks for that on `ProductSlider`'s paging arrows); jsdom has no real scroll position, so the test only checks `scrollBy` is called. |
+48	| F4.4 | done | `src/features/home/ProductSlider.tsx`: one shared component for every product row (heading + up to 15 shared `ProductCard`s, 5 per page over up to 3 pages with previous/next arrows disabled at the ends and page dots; mobile is a swipeable row, about 2 cards in view). Used for all four rows named in the brief: "Recommended for you" (`getBestSellers({ limit: 5 })`), "Top games by popularity" (`getPopular({ product_type: 'Game', limit: 15 })`), "Best selling eGift Cards" and "Best selling gift cards" (`getBestSellers` with `product_type` `'eGift Cards'`/`'Gaming eCards'`, `limit: 15`). | 2026-12-12 | lint, typecheck, build pass; 3 new tests (3 pages of 5 with arrows/dots and paging, fewer than 15 items filling 2 pages, 5-or-fewer items as a single row with no arrows or dots) pass. Decision for `DECISIONS.md`: no separate `RecommendedBlock.tsx` — with `limit: 5` the page count is always 1, so the arrows and dots never render anyway, and a second, near-identical component would just duplicate `ProductSlider`. |
+49	| F4.5 | done | `src/features/home/GenreSquares.tsx` and `src/features/home/icons/genreIcons.tsx`: one purple square per genre from `getHomeGenres` (icon, name, and its count), in a responsive grid (3 columns on mobile, up to 7 on desktop), heading "Browse by genre", linking to `/store?genre=<value>`. Icons are keyed by the exact genre values the seed data uses (Action, Adventure, RPG, Shooter, Strategy, Simulation, Sports, Racing, Puzzle, Indie), with a generic fallback for any other value. | 2026-12-12 | lint, typecheck, build pass; 2 new tests (links/names, generic icon for an unknown value) pass. Shortcut for `DECISIONS.md`: the square's purple (`#7a4edf`) is a one-off Tailwind arbitrary value taken from the live Eneba page's own genre tiles (scanned with the `replicating-reference-page` skill), not a new entry in `app/shared/styles/tokens.css`, since this task named only `GenreSquares.tsx` to edit. |
+50	| F4.6 | done | `src/pages/HomePage.tsx` now composes all seven blocks in the brief's order (banners, category slider, Recommended for you, Top games by popularity, Best selling eGift Cards, Best selling gift cards, genre squares); removed the old "Browse the store" placeholder and its link (D60: the Store stays reachable through Categories and the category slider). New `src/features/home/HomeBlock.tsx` is the one shared loading/error/empty wrapper every block above uses, so each keeps D87 on its own (loading: a sized placeholder; error: "Could not load this block." plus "Try again", which only refetches that block; empty: renders nothing, no heading). | 2026-12-12 | Full run: lint clean, typecheck clean, **117 tests pass**, build passes (14 new tests this round, across `BannerStrip`, `CategorySlider`, `ProductSlider`, `GenreSquares` and a new `HomePage.test.tsx` that fails one endpoint while asserting the rest still render, then retries it). Updated two now-obsolete `Layout.test.tsx` assertions that depended on the removed "Browse the store" link/heading. Added `renderWithRouter` to `src/test/render.tsx` and `banner()`/`category()`/`mockHome()` to `src/test/mockApi.ts` (shared test infra, same pattern as the existing `mockApi`/`mockSearch`). The real backend isn't reachable in this environment (no Postgres set up, same gap noted since F0.4), even though B4.1–B4.4 are done; checked instead against the Vite dev server with all five `/api/home/*` endpoints routed to fixtures (`playwright-cli`) at 1280 and 390 px: banner open/close/link and keyboard, category-slider icons and links, all 3 pages of a 15-item slider with correctly disabled arrows and dots, the 5-item "Recommended for you" row with no arrows, genre squares including the generic fallback icon, and no horizontal overflow on mobile. Not checked against live seeded data or in Firefox/Safari. Added an sr-only `<h1>Home</h1>` to `HomePage` (every block below has its own `<h2>`, so the page still has exactly one `<h1>`). |
+51	| Owner request (not in task file) | done | Homepage look matched to Eneba's home page with the `replicating-reference-page` skill, for the parts that need no new data: banner strip 256 px tall on desktop, thumbs 120 px and touching; flat category icons with no ring, 100 px items; 30 px section headings; product cards 224 px with 20 px gaps and 30 px under headings; genre tiles 154 × 140 (11:10). "Browse by genre" now scrolls to the top: `Layout.tsx` resets scroll on every path change (it was keeping the homepage's scroll offset, 2818 px in the check, so the store opened at the bottom). | 2026-12-12 | lint, typecheck, build pass; **118 tests pass** (1 new in `Layout.test.tsx`: navigating to a new path scrolls to 0,0). Checked in the browser at 1280 and 390 px: genre click goes from scroll 2818 to 0; no horizontal overflow on mobile. Not done, waiting for owner decisions: discount %, old price and cashback on cards (`ProductSummary` has no such fields); Eneba's "Load more" instead of our arrows and dots; the mobile banner row of four equal tiles; full-bleed desktop banner; the header category strip; the banner images in `public/banners/` look like Eneba's promotional art (rule: no Eneba images unless the owner asks). Shortcut for `DECISIONS.md`: the scroll reset runs on path change only, so filter changes on the store keep their position. |
+52	| Owner request 2 (not in task file) | done | Homepage rebuilt to Eneba's behaviour. Banners: full width, keep their order, the clicked one widens in place (7:1, 0.25 s); four equal tiles below 1024 px. Sliders: native scroll row of 200 px cards with a peeking sixth, overlay arrows, "Show all"/"See all" buttons, no dots. Alternating full-width dark bands. `ProductCard` (also used by the Store): "View offers" slides up on hover/focus, genre chip removed. Genre tiles show counts, 7 first, then "Load more". | 2026-12-12 | lint, typecheck, build pass; **121 tests pass**. Browser at 1280 and 390 px: banner boxes 896/128 px like Eneba's, arrow scrolls 1100 px, no horizontal overflow. Not checked in Firefox/Safari. For `DECISIONS.md`: the arrows-and-dots slider of D81/F4.4 is replaced; arrow state updates on scroll only, not on window resize; no discount, cashback or cart button on cards (no data, no cart yet). |
+53	| Owner request 3 (not in task file) | done | Hid the horizontal scrollbar on the category slider under the banners; arrows, swipe and keyboard scrolling still work. | 2026-12-12 | lint, typecheck, build pass; 121 tests pass. CSS-only change, so no new test. Not re-checked in the browser. |
+54	| Owner request 4 (not in task file) | done | All homepage banners now link to `/store` with no filters. | 2026-12-12 | lint, typecheck, build pass; 121 tests pass. Shortcut for `DECISIONS.md`: the frontend ignores the banners' `link_url` from `/api/home/banners`; to keep that field meaningful, the backend seed should set it to `/store` and the frontend should use it again. |
+55	| F4.7 | done | `vite.config.ts`: `/banners` proxied to the backend, in the existing object form. | 2026-12-12 | With both servers running, `http://localhost:5173/banners/banner-1.jpg` returns 200 `image/jpeg`. lint, typecheck, build pass. |
+56	| F4.8 | done | `BannerStrip`: the two `<img>` are now empty `<div>`s (thumbnail first) with the API URL as a background image, `bg-cover bg-center`; positioning, cross-fade and `aria-label` kept. | 2026-12-12 | Test written first (failed on the old markup, passes now); **122 tests pass**, lint, typecheck, build pass. By hand at 1280 px (896/128 px) and 390 px (four 98 px tiles). Banners still link to `/store` (owner request 4), not `link_url`. |
+57	| F5.1–F5.4 | done | F5.1: `getMe`, `register`, `login`, `logout` in `src/api/api.ts`, `User` type in `api/auth.ts`; register/login put the user into the `getMe` cache, logout resets the API cache. F5.2: `/login` and `/register` without the header (`pages/AuthPage`, `features/auth/AuthForm`), layout copied from Eneba, safe `ref`. F5.3: `features/auth/AccountMenu` in the header. F5.4: `router/RequireAuth`, `/checkout` and `/orders` "Coming soon."; a non-401 failure of `getMe` shows "Try again" instead of redirecting. `test/mockApi.ts` answers `/api/me` and has `mockAuth`. | 2026-12-12 | lint, typecheck, 147 tests, build pass. The first full test run had 8 failures, mostly 5 s timeouts in existing tests; later runs did not repeat them (likely machine load). Checked in the browser against the running backend at 1280 and 390 px: register, log out, wrong password, log in, return to `ref`, no horizontal overflow, `document.cookie` empty. It left one `f5-check-…@example.com` user in the dev database. Not checked in Firefox/Safari or with a screen reader. Shortcuts for `DECISIONS.md`: the email check is looser than the API's (the API's 400 falls back to the general message); the auth footer links of Eneba are omitted; the account menu is a disclosure (Tab), without arrow-key menu behaviour. |
+58	| Owner request (not in task file) | done | Signed-out header matched to Eneba: person icon with "Log in | Register" on desktop; on mobile only the icon, opening a panel with an outlined "Log in" and a yellow "Register". Log in and register greeting is now "Hi! It's nice to see you!". | 2026-12-12 | lint, typecheck, 148 tests, build pass; checked at 1280, 1024 and 390 px. For the team-lead: the new greeting is Eneba's own wording, at the owner's request, so D98 ("our own greeting") and F5.2 need updating. |
+59	| Owner request (not in task file) | done | After a 429 the log in / create account button is disabled for the API's `Retry-After` seconds (60 if missing), then the message clears. Both pages, as the limit is shared. | 2026-12-12 | lint, typecheck, 148 tests, build pass; the disabled state is covered by a test, not checked in the browser. Shortcut for `DECISIONS.md`: the wait is kept in the form only; after a reload or a switch between the two pages the button is enabled until the next 429. |
+60	| F6.1 | done | `getCart`, `addCartItem`, `setCartQuantity`, `removeCartItem` and types in `src/api/`; a write's answer replaces the cached cart, a failed write and log in/register invalidate it. `mockApi.ts` answers `/api/cart` and has `mockCart`. | 2026-12-13 | Full run for F6.1–F6.5: lint and typecheck clean, 174 tests pass, build passes. |
+61	| F6.2 | done | `features/cart`: header icon with badge and a modal `<dialog>` panel; open state in a `cartPanel` slice (registered in `store/store.ts`). | 2026-12-13 | RTL tests; focus in, Escape, backdrop click and focus return checked in Chromium. Notes: one cart write at a time per list; controls use `aria-disabled` to keep focus; `test/setup.ts` now stubs `showModal`/`close` for jsdom. |
+62	| F6.3 | done | "Add to cart" and "Buy now" work on the product page; a failed add is announced in a fixed alert. | 2026-12-13 | RTL tests for both buttons, the quantity limit and an error. |
+63	| F6.4 | done | `/cart` with the step header (`pages/CheckoutLayout.tsx`, no site header or footer). | 2026-12-13 | RTL tests; checked at 1280 and 390 px. |
+64	| F6.5 | done | `/checkout`: three radio methods, summary, disabled Pay, demo notice; empty cart goes to `/cart`. | 2026-12-13 | RTL tests; checked at 1280 and 390 px. Layout from the owner's screenshots only: the live cart was not viewed. |
+65	
+66	| Design fixes (owner, after 6a) | done | Product card hover: outlined "View offers" with a yellow "Add to cart" under it; "Add to cart" reads the product and adds its cheapest offer in stock. The cart icon now opens a 360 px dropdown under it (arrow, dimmed page) instead of the side panel. `useLazyGetProductQuery` exported. `shared/ProductCard` imports `openCartPanel` and `cartErrorMessage` from `features/cart`. | 2026-12-13 | Lint and typecheck clean, build passes, 176/176 tests with `--testTimeout=20000` (under load 3-4 random tests exceed the 5 s default). Checked in Chromium at 1280 and 390 px. |
+67	| Design fixes 2 (owner, after 6a) | done | Card hover now as on Eneba: yellow "Add to cart" above outlined "View offers". Empty cart (dropdown and `/cart`) restyled after Eneba: centred icon, title, muted line, link to the Store (new `features/cart/EmptyCart`). Fixed: the open dropdown now follows a window resize. `/checkout` emptied still goes to `/cart`. | 2026-12-13 | Lint, typecheck and build pass. 175/176 on the last full run (`--testTimeout=20000`); the one Pagination lookup timeout passes when run alone (23/23 with the cart files). Checked in Chromium at 1280 and 390 px. |
+68	| Route rename (owner, after 6a) | done | Cart page is now `/checkout` (guests), payment page `/payment` (sign-in). Header steps "Cart" and "Payment" link to each other. No redirect from `/cart`. | 2026-12-13 | See the last line of the AI log. |
+69
+```
+
+### [2026-12-13T11:44:23.329Z] tool
+
+**tool_result**
+
+```
+1	# Tester status
+2	
+3	Written by the qa-tester. Add one row per task from `dev.docs/task-tester.md` when you start it, and update the row when you finish or get blocked.
+4	
+5	Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+6	
+7	| Task | Status | What was done | Date | Notes |
+8	|---|---|---|---|---|
+9	| T5.1 | done | Auth integration tests (happy path, rejected sign-up and logins, bad tokens) in `app/backend/internal/catalog/auth_integration_test.go`, through the real router with the real auth handler. | 2026-12-12 | 3 of 3 tests (7 subtests) pass against a temporary local PostgreSQL 16 cluster (not the dev database), stopped afterwards. Full backend `go test -count=1 -p 1 ./...` passes; `gofmt` and `go vet` clean. Frontend lint and typecheck clean, 148 of 148 unit tests pass. Playwright omitted (D103). Not run in CI (D51). Bugs found: none. |
+10	| T4.1 | done | Home endpoint integration tests (banners, best sellers, popular, categories, genres; nine subtests) in `app/backend/internal/catalog/home_integration_test.go`, through the real router. | 2026-12-12 | All tests pass, as reported by the owner; row added at phase close. Not CI-run (D51). |
+11	| T3.1 | done | Search integration tests (typo, partial word, no match, offer scope, suggest limits) in `app/backend/internal/catalog/search_integration_test.go`, through the real router. Five checks, six subtests. | 2026-12-12 | Pass 6 of 6 against the dev Postgres (`TEST_DATABASE_URL` loaded into the process only). Full backend `go test -count=1 -p 1 ./...` passes; `gofmt` and `go vet` clean. Fixed a test-harness bug with owner permission: `testPool` in `app/backend/internal/catalog/repository_test.go` now sets `search_path` to `catalog_test,public`, because migration `0004_search.sql` needs the `pg_trgm` operator class in `public`. This also unblocked T2.1 (still 4 of 4). No product bugs found. Not run in CI (D51). |
+12	| T2.1 | done | Product detail integration tests in `app/backend/internal/catalog/product_integration_test.go`: unknown slug 404 (`not_found`), offer order (500, 700, 900; `price_from_cents` 500), inactive and sold-out offers left out, and a product with no offers gives `offers: []` and `price_from_cents: null`. Runs through the real router (`server.NewRouter`) on the shared `testPool` helper. | 2026-12-11 | Ran against the dev Postgres from `.env` (`TEST_DATABASE_URL` loaded into the process only): 4 of 4 subtests pass (1 top-level test). Full backend `go test -count=1 -p 1 ./...` passes; `gofmt -l` clean; `go vet` clean. Without `TEST_DATABASE_URL` the test skips with a clear message. Bugs found: none. Not CI-run (D51). |
+13	
+14	Notes column: pass/fail counts, bugs found (with the owning agent and the task ID, for example `bug in B1.2`), blockers.
+15
+```
+
+### [2026-12-13T11:44:23.331Z] tool
+
+**tool_result**
+
+````
+95	├── ai-logs/                  # full agent conversation logs (see §6)
+96	├── .env.example
+97	├── DECISIONS.md
+98	├── PROJECT_PLAN.md
+99	├── README.md
+100	├── go.mod
+101	└── heroku.yml
+102	```
+103	
+104	Branches (managed by the owner):
+105	
+106	```
+107	main           ← final release only
+108	development    ← integration branch, deployed to Heroku
+109	feature/phase-N-<name>   ← one branch per phase
+110	```
+111	
+112	**Who does what with git:**
+113	
+114	- **The owner does everything:** creating and switching branches, commits, pushes, PRs, merges, tags and the Heroku deploy settings.
+115	- **Agents must not run any git command that changes anything** (`add`, `commit`, `push`, `checkout`, `switch`, `branch`, `merge`, `rebase`, `reset`, `stash`, `tag`, and the `gh` CLI). Read-only commands (`git status`, `git diff`, `git log`) are fine. Agents never create branches or PRs.
+116	- Before each phase, the owner switches to that phase's `feature/phase-N-<name>` branch. Agents assume they are already on it and just edit files.
+117	- At the end of each phase the **team-lead writes `docs/phase-notes/phase-N-<name>.md`**: what changed, acceptance criteria status, test results, a suggested commit message (or messages) and a draft PR description. The owner copies from it when committing. The owner writes the actual commit messages, so no commit-message convention is imposed on the agents.
+118	
+119	Flow:
+120	
+121	- Each phase branch starts from the latest `development`.
+122	- When a phase's acceptance criteria and tests pass, the owner opens a PR into `development` and merges it with a merge commit (`--no-ff`), then tags the result `phase-N-<name>`.
+123	- `development` is protected with a required CI check, and auto-deployed to Heroku (wait for CI) from the first phase onward, so deployment problems surface early.
+124	- `main` receives **only the final merge** once all phases are done. Then tag `v1.0` and point Heroku auto-deploy at `main`.
+125	- Agents working in the same phase share one working tree. They stay in their own areas (backend: `cmd/`, `internal/`; frontend: `web/`; QA: `test/`, `*_test.go`). Shared files (`api/openapi.yaml`, migrations) have one owner per phase. If two agents would edit the same file, run them one after another instead of in parallel.
+126	- `.env` is git-ignored; `.env.example` is committed. Secrets (including `JWT_SECRET`) are never printed, logged or committed.
+127	
+128	## 5. Agent roles and phase workflow
+129	
+130	| Agent | Responsibility |
+131	|---|---|
+132	| **team-lead** (orchestrator) | Reads this plan, writes the phase brief and API contract, delegates, reviews, writes the phase handoff note, updates `DECISIONS.md` and `timeline.md` |
+133	| **backend-developer** | Go code, migrations, seed data, API handlers, backend tests |
+134	| **frontend-developer** | React/TS UI, RTK Query endpoints, styling, component tests |
+135	| **qa-tester** | Integration and Playwright tests, bug reports back to the owning agent (does not silently fix) |
+136	
+137	Per-phase loop:
+138	
+139	1. Team-lead writes the phase brief: goal, API contract (added to `api/openapi.yaml`), acceptance criteria.
+140	2. Backend and frontend build against the contract (the frontend may mock the API until the backend is ready).
+141	3. QA writes and runs tests, and reports failures.
+142	4. Fix and re-test until the acceptance criteria are met.
+143	5. Team-lead updates `DECISIONS.md` and `ai-logs/timeline.md`, writes the phase handoff note, and tells the owner the phase is ready for commit, PR and merge.
+144	
+145	## 6. AI usage logging (required deliverable)
+146	
+147	The full conversations (prompts and responses) must be submitted.
+148	
+149	```
+````
+
+### [2026-12-13T11:44:26.732Z] assistant
+
+6a is committed, and there were later design changes by you, including a route rename. I'll check the current code and whether the documents still match it.
+
+### [2026-12-13T11:44:27.159Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+offset: 116
+```
+
+### [2026-12-13T11:44:27.199Z] tool
+
+**tool_result**
+
+```
+116	| D109 | 6 | Owner decision: Phase 6 is built in two parts. 6a: the cart, the cart page and the payment page. 6b: simulated payment, key delivery, the orders page and live sync (`/ws`) | Each part can be checked on its own. Moves the `/ws` work of D102 to 6b. |
+117	| D110 | 6 | Owner decision: the server holds the cart and stores only offer ids and quantities. Prices, availability and totals are calculated on every read | A stored price or total could go stale. An offer id means the same as product plus seller. |
+118	| D111 | 6 | A guest's cart is found by a random value in the httpOnly cookie `eia_cart`; only its hash is stored. Guest carts unchanged for 30 days are deleted when the server starts. An account's cart is kept | JavaScript cannot read the identifier. Startup cleanup needs no scheduler. |
+119	| D112 | 6 | At most 10 of one offer (or the stock, if lower) and 20 lines per cart. Login and registration merge the guest cart into the account's: the higher quantity wins and all lines are kept, even past 20. A failed merge does not stop the sign-in | Nothing doubles or disappears at sign-in. The line limit only blocks adding. |
+120	| D113 | 6 | A line whose offer is inactive or short of stock stays in the cart, marked unavailable and left out of the total. The cart reserves nothing | The user sees what happened. Keys are reserved at payment, in 6b. |
+121	| D114 | 6 | `/cart` is open to guests and `/checkout` needs sign-in. "Add to cart" opens a cart panel; "Buy now" adds the item and opens `/cart` | Guests can collect items; only paying needs an account. |
+122	| D115 | 6 | Owner request: the cart panel, cart page and payment page follow Eneba's screenshots, including the three-step header. Cashback, service fee, donation, discount code, wishlist, marketing checkboxes, legal text, wallet and language selector are left out | Matches the reference. There is no data or feature behind the omitted parts. |
+123	| D116 | 6 | In 6a the payment page has three method choices (card, PayPal, bank transfer) without brand logos or card fields, a disabled "Pay" button and the demo notice | A look-alike page must not collect card numbers or suggest that real providers are connected. |
+124	| D117 | 6 | Known risk: the cart endpoints have no rate limit, so someone can create many guest carts | Accepted for a demo; the 30-day cleanup removes them. |
+125	| D118 | 6 | QA for 6a is three Go integration tests and one browser run. CI is still missing (D51) | The owner asks for few, simple tests. |
+126	| D119 | 6 | Known risk: a guest's `eia_cart` value that matches no cart is reused for the new cart, so someone who plants a cookie in a browser could see and change that guest cart until login | Accepted: planting a cookie is hard, and a cart holds no personal or payment data. Always issuing a new value would not stop a planted cookie of a real cart. |
+127
+```
+
+### [2026-12-13T11:44:27.558Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\router\routes.tsx
+```
+
+### [2026-12-13T11:44:27.682Z] tool
+
+**tool_result**
+
+```
+1	import type { RouteObject } from 'react-router';
+2	import Layout from '../components/layout/Layout';
+3	import AuthPage from '../pages/AuthPage';
+4	import CheckoutLayout from '../pages/CheckoutLayout';
+5	import CheckoutPage from '../pages/CheckoutPage';
+6	import ComingSoonPage from '../pages/ComingSoonPage';
+7	import HomePage from '../pages/HomePage';
+8	import NotFoundPage from '../pages/NotFoundPage';
+9	import PaymentPage from '../pages/PaymentPage';
+10	import ProductPage from '../pages/ProductPage';
+11	import StorePage from '../pages/StorePage';
+12	import RequireAuth from './RequireAuth';
+13	
+14	export const routes: RouteObject[] = [
+15		// No site header here. The keys give each page its own form state.
+16		{ path: '/login', element: <AuthPage key="login" mode="login" /> },
+17		{ path: '/register', element: <AuthPage key="register" mode="register" /> },
+18		{
+19			element: <CheckoutLayout />,
+20			children: [
+21				{ path: '/checkout', element: <CheckoutPage /> },
+22				{ element: <RequireAuth />, children: [{ path: '/payment', element: <PaymentPage /> }] },
+23			],
+24		},
+25		{
+26			element: <Layout />,
+27			children: [
+28				{ path: '/', element: <HomePage /> },
+29				{ path: '/store', element: <StorePage /> },
+30				{ path: '/products/:slug', element: <ProductPage /> },
+31				{
+32					element: <RequireAuth />,
+33					children: [
+34						{ path: '/orders', element: <ComingSoonPage title="My orders" /> },
+35					],
+36				},
+37				{ path: '*', element: <NotFoundPage /> },
+38			],
+39		},
+40	];
+41
+```
+
+### [2026-12-13T11:44:29.257Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: Set-Location app/backend; gofmt -l .; go vet ./...; go test -count=1 -p 1 ./... ; "go exit $LASTEXITCODE"; Set-Location ../frontend; npm run lint; "lint exit $LASTEXITCODE"; npm run typecheck; "typecheck exit $LASTEXITCODE"; npx vitest run --testTimeout=30000 2>$null | Select-Object -Last 9; "test exit $LASTEXITCODE"; npm run build | Select-Object -Last 4; "build exit $LASTEXITCODE"; Set-Location ../..; git status --short
+description: Run all backend and frontend checks
+timeout: 600000
+```
+
+### [2026-12-13T11:44:29.563Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\cart\repository.go
+```
+
+### [2026-12-13T11:46:00.149Z] tool
+
+**tool_result**
+
+```
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth	5.121s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/cart	0.332s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.498s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	2.415s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.544s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.634s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.383s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.431s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.583s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	2.072s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	3.207s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	3.765s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.470s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	2.416s
+go exit 0
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+lint exit 0
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+typecheck exit 0
+ Test Files  31 passed (31)
+      Tests  177 passed (177)
+   Start at  13:45:42
+   Duration  16.52s (environment 64%, tests 22%, setup 8%, import 4%, transform 2%)
+
+Environment  jsdom was created 31 times · 134.86s total, 64% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+test exit 0
+dist/assets/index-DPWy9AuL.css                           34.34 kB │ gzip:   7.76 kB
+dist/assets/index-BtlD5Gug.js                           476.66 kB │ gzip: 148.99 kB
+
+✓ built in 318ms
+build exit 0
+```
+
+### [2026-12-13T11:46:00.176Z] tool
+
+**tool_result**
+
+```
+1	package cart
+2	
+3	import (
+4		"context"
+5		"errors"
+6		"fmt"
+7		"time"
+8	
+9		"github.com/jackc/pgx/v5"
+10		"github.com/jackc/pgx/v5/pgxpool"
+11	)
+12	
+13	// ownerFilter matches the cart of an Owner: the unset half (user 0 or a NULL hash) matches nothing.
+14	const ownerFilter = "(c.user_id = $1 OR c.token_hash = $2)"
+15	
+16	type PostgresRepository struct {
+17		pool *pgxpool.Pool
+18	}
+19	
+20	func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+21		return &PostgresRepository{pool: pool}
+22	}
+23	
+24	// Items returns the lines with the current data of their offers, in the order they were added.
+25	func (r *PostgresRepository) Items(ctx context.Context, owner Owner) ([]Item, error) {
+26		rows, err := r.pool.Query(ctx, `
+27			SELECT o.id, p.slug, p.name, p.platform, p.region, NULLIF(p.cover_url, ''), s.name,
+28				o.price_cents, o.currency, i.quantity, o.active, o.stock_count
+29			FROM carts c
+30			JOIN cart_items i ON i.cart_id = c.id
+31			JOIN offers o ON o.id = i.offer_id
+32			JOIN products p ON p.id = o.product_id
+33			JOIN sellers s ON s.id = o.seller_id
+34			WHERE `+ownerFilter+`
+35			ORDER BY i.added_at, o.id`, owner.UserID, owner.TokenHash)
+36		if err != nil {
+37			return nil, fmt.Errorf("query cart items: %w", err)
+38		}
+39		items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Item])
+40		if err != nil {
+41			return nil, fmt.Errorf("read cart items: %w", err)
+42		}
+43		return items, nil
+44	}
+45	
+46	// SetQuantity writes the quantity that rule returns for one offer, creating the cart if needed.
+47	// Everything runs in one transaction, so an error from rule leaves nothing behind.
+48	func (r *PostgresRepository) SetQuantity(ctx context.Context, owner Owner, offerID int64, rule func(Line) (int, error)) error {
+49		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+50			cartID, err := lockCart(ctx, tx, owner)
+51			if err != nil {
+52				return err
+53			}
+54	
+55			var line Line
+56			err = tx.QueryRow(ctx, "SELECT active, stock_count FROM offers WHERE id = $1", offerID).
+57				Scan(&line.Active, &line.Stock)
+58			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+59				return fmt.Errorf("query offer: %w", err)
+60			}
+61			line.OfferExists = err == nil
+62	
+63			err = tx.QueryRow(ctx, `
+64				SELECT count(*), COALESCE(sum(quantity) FILTER (WHERE offer_id = $2), 0)
+65				FROM cart_items WHERE cart_id = $1`, cartID, offerID).Scan(&line.Lines, &line.Quantity)
+66			if err != nil {
+67				return fmt.Errorf("query cart line: %w", err)
+68			}
+69	
+70			quantity, err := rule(line)
+71			if err != nil {
+72				return err
+73			}
+74			_, err = tx.Exec(ctx, `
+75				INSERT INTO cart_items (cart_id, offer_id, quantity) VALUES ($1, $2, $3)
+76				ON CONFLICT (cart_id, offer_id) DO UPDATE SET quantity = EXCLUDED.quantity`,
+77				cartID, offerID, quantity)
+78			if err != nil {
+79				return fmt.Errorf("write cart line: %w", err)
+80			}
+81			return nil
+82		})
+83	}
+84	
+85	// lockCart creates or touches the owner's cart. The row stays locked until the transaction
+86	// ends, so two writes to one cart run one after the other and cannot both pass a limit.
+87	func lockCart(ctx context.Context, tx pgx.Tx, owner Owner) (int64, error) {
+88		column, value := "token_hash", any(owner.TokenHash)
+89		if owner.UserID != 0 {
+90			column, value = "user_id", owner.UserID
+91		}
+92		var id int64
+93		err := tx.QueryRow(ctx, "INSERT INTO carts ("+column+") VALUES ($1) ON CONFLICT ("+column+
+94			") DO UPDATE SET updated_at = now() RETURNING id", value).Scan(&id)
+95		if err != nil {
+96			return 0, fmt.Errorf("lock cart: %w", err)
+97		}
+98		return id, nil
+99	}
+100	
+101	// Remove deletes a line. A line that is not there changes nothing.
+102	func (r *PostgresRepository) Remove(ctx context.Context, owner Owner, offerID int64) error {
+103		_, err := r.pool.Exec(ctx, `
+104			WITH removed AS (
+105				DELETE FROM cart_items i USING carts c
+106				WHERE i.cart_id = c.id AND i.offer_id = $3 AND `+ownerFilter+`
+107				RETURNING i.cart_id
+108			)
+109			UPDATE carts SET updated_at = now() WHERE id IN (SELECT cart_id FROM removed)`,
+110			owner.UserID, owner.TokenHash, offerID)
+111		if err != nil {
+112			return fmt.Errorf("remove cart line: %w", err)
+113		}
+114		return nil
+115	}
+116	
+117	// Merge moves the lines of a guest cart into the account's cart and deletes the guest cart.
+118	// Where both have an offer, the higher quantity wins.
+119	func (r *PostgresRepository) Merge(ctx context.Context, userID int64, tokenHash []byte) error {
+120		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+121			var guestID int64
+122			err := tx.QueryRow(ctx, "SELECT id FROM carts WHERE token_hash = $1 FOR UPDATE", tokenHash).Scan(&guestID)
+123			if errors.Is(err, pgx.ErrNoRows) {
+124				return nil
+125			}
+126			if err != nil {
+127				return fmt.Errorf("query guest cart: %w", err)
+128			}
+129	
+130			cartID, err := lockCart(ctx, tx, Owner{UserID: userID})
+131			if err != nil {
+132				return err
+133			}
+134			_, err = tx.Exec(ctx, `
+135				INSERT INTO cart_items (cart_id, offer_id, quantity, added_at)
+136				SELECT $1, offer_id, quantity, added_at FROM cart_items WHERE cart_id = $2
+137				ON CONFLICT (cart_id, offer_id)
+138				DO UPDATE SET quantity = GREATEST(cart_items.quantity, EXCLUDED.quantity)`, cartID, guestID)
+139			if err != nil {
+140				return fmt.Errorf("merge cart lines: %w", err)
+141			}
+142			if _, err := tx.Exec(ctx, "DELETE FROM carts WHERE id = $1", guestID); err != nil {
+143				return fmt.Errorf("delete guest cart: %w", err)
+144			}
+145			return nil
+146		})
+147	}
+148	
+149	// DeleteStaleGuests removes the guest carts not changed since before and returns how many.
+150	func (r *PostgresRepository) DeleteStaleGuests(ctx context.Context, before time.Time) (int64, error) {
+151		tag, err := r.pool.Exec(ctx, "DELETE FROM carts WHERE user_id IS NULL AND updated_at < $1", before)
+152		if err != nil {
+153			return 0, fmt.Errorf("delete guest carts: %w", err)
+154		}
+155		return tag.RowsAffected(), nil
+156	}
+157
+```
+
+### [2026-12-13T11:46:21.388Z] assistant
+
+6a is in good shape: all backend checks pass, as do frontend lint, typecheck, 177 tests and the build. I skimmed the code rather than reviewing every line, and didn't open it in a browser.
+
+**What changed since the plan:** the cart page is now `/checkout` and payment is `/payment`, the side panel became a dropdown, and product cards got "Add to cart", which picks the cheapest offer.
+
+**Loose ends:**
+- The tester never ran T6.1 or T6.2.
+- `DECISIONS.md` (D114, D115) and `api.md` still describe the old routes and the side panel.
+
+## Proposal for 6b
+
+| Topic | Proposal |
+|---|---|
+| Paying | "Pay" works. Under "Card", you pick a **successful** or **declined** test card, with nothing to type. PayPal and bank transfer always succeed. |
+| Buying | One database transaction: check stock, lower it, create the order and keys, remove the bought items from the cart. A decline changes nothing. |
+| Changed price or stock | Payment is refused and the page shows the new total. |
+| Receiving keys | A "Get your product" page shows fake `DEMO-…` keys with copy buttons. |
+| Orders page | Your orders, newest first, with keys. Names and prices are saved as they were at purchase. |
+| Best sellers | Real purchases count towards them. |
+| Live updates | Open tabs refresh the cart and orders. Built last, so buying works first. |
+
+**The main decision is where keys come from:**
+- **Created at purchase (my pick):** `stock_count` stays the only stock number, and locking it still prevents selling the last item twice. It's much less to build.
+- **Created in advance, as [PROJECT_PLAN.md](PROJECT_PLAN.md) describes:** closer to a real shop and to the plan's wording, but it needs a key table with thousands of seeded rows that must always match `stock_count`.
+
+If you have your own research for this part, paste it as you did for the cart. Screenshots of Eneba's success and orders pages would help too.
+
+Which way do you want the keys, and may I update `DECISIONS.md` and `dev.docs/api.md` for the 6a changes and run the qa-tester agent on T6.1 and T6.2?
+
+### [2026-12-13T12:23:49.332Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\README.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+Create the key table, update the docs and run the qa-tester. My point of view on how the key table should be developed: it should have the offer id inside, and in the offers table the attribute stock_count should have a functional dependency on the number of keys which hold the same offer id inside.
+
+### [2026-12-13T12:24:19.736Z] assistant
+
+You've chosen pre-created keys. I'll build the table first, then update the docs, then run the tester against the result. First, the code the table touches:
+
+### [2026-12-13T12:24:20.327Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+offset: 60
+limit: 75
+```
+
+### [2026-12-13T12:24:20.371Z] tool
+
+**tool_result**
+
+```
+60	
+61	// Seed fills an empty catalog. With reset it replaces the existing one.
+62	func Seed(ctx context.Context, pool *pgxpool.Pool, reset bool) (SeedCounts, error) {
+63		sellers, products := generate()
+64		counts := SeedCounts{Products: len(products), Sellers: len(sellers), Banners: len(seedBanners)}
+65		for _, p := range products {
+66			counts.Offers += len(p.offers)
+67			counts.Sales += len(p.sales)
+68		}
+69	
+70		// BeginFunc commits if the function returns nil and rolls back otherwise.
+71		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+72			if reset {
+73				for _, table := range []string{"sales", "offers", "products", "sellers", "banners"} {
+74					if _, err := tx.Exec(ctx, "DELETE FROM "+table); err != nil {
+75						return fmt.Errorf("delete %s: %w", table, err)
+76					}
+77				}
+78			} else {
+79				var exists bool
+80				if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM products)").Scan(&exists); err != nil {
+81					return fmt.Errorf("check for products: %w", err)
+82				}
+83				if exists {
+84					return ErrAlreadySeeded
+85				}
+86			}
+87			return insert(ctx, tx, sellers, products)
+88		})
+89		if err != nil {
+90			return SeedCounts{}, err
+91		}
+92		return counts, nil
+93	}
+94	
+95	// insert sends everything in batches, because each separate round trip to a remote database is slow.
+96	func insert(ctx context.Context, tx pgx.Tx, sellers []seedSeller, products []seedProduct) error {
+97		sellerIDs := make([]int64, len(sellers))
+98		productIDs := make([]int64, len(products))
+99	
+100		batch := &pgx.Batch{}
+101		for i, s := range sellers {
+102			batch.Queue("INSERT INTO sellers (name, rating) VALUES ($1, $2) RETURNING id", s.name, s.rating).
+103				QueryRow(func(row pgx.Row) error { return row.Scan(&sellerIDs[i]) })
+104		}
+105		for i, p := range products {
+106			batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity,
+107					product_type, operating_systems)
+108				VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8, $9, $10) RETURNING id`,
+109				p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity,
+110				p.productType, httpx.OrEmpty(p.operatingSystems)).
+111				QueryRow(func(row pgx.Row) error { return row.Scan(&productIDs[i]) })
+112		}
+113		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+114			return fmt.Errorf("insert sellers and products: %w", err)
+115		}
+116	
+117		var offers [][]any
+118		for i, p := range products {
+119			for _, o := range p.offers {
+120				offers = append(offers, []any{productIDs[i], sellerIDs[o.seller], o.priceCents, currencyEUR, o.stock, o.active})
+121			}
+122		}
+123		_, err := tx.CopyFrom(ctx, pgx.Identifier{"offers"},
+124			[]string{"product_id", "seller_id", "price_cents", "currency", "stock_count", "active"},
+125			pgx.CopyFromRows(offers))
+126		if err != nil {
+127			return fmt.Errorf("insert offers: %w", err)
+128		}
+129	
+130		now := time.Now()
+131		var sales [][]any
+132		for i, p := range products {
+133			for _, s := range p.sales {
+134				sales = append(sales, []any{productIDs[i], s.quantity, now.Add(-s.age)})
+```
+
+### [2026-12-13T12:24:20.727Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\platform\database\database_test.go
+```
+
+### [2026-12-13T12:24:20.777Z] tool
+
+**tool_result**
+
+```
+1	package database
+2	
+3	import (
+4		"context"
+5		"os"
+6		"testing"
+7	)
+8	
+9	func TestMigrate(t *testing.T) {
+10		url := os.Getenv("TEST_DATABASE_URL")
+11		if url == "" {
+12			t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+13		}
+14	
+15		ctx := context.Background()
+16		pool, err := Connect(ctx, url)
+17		if err != nil {
+18			t.Fatalf("Connect: %v", err)
+19		}
+20		defer pool.Close()
+21	
+22		// Running twice proves that migrations are idempotent.
+23		for i := 1; i <= 2; i++ {
+24			if err := Migrate(ctx, pool); err != nil {
+25				t.Fatalf("Migrate run %d: %v", i, err)
+26			}
+27		}
+28	
+29		var exists bool
+30		err = pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')").Scan(&exists)
+31		if err != nil {
+32			t.Fatalf("query extension: %v", err)
+33		}
+34		if !exists {
+35			t.Error("pg_trgm extension is missing")
+36		}
+37	
+38		for _, table := range []string{"products", "sellers", "offers", "banners", "sales", "users", "carts", "cart_items"} {
+39			if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
+40				t.Fatalf("query table %s: %v", table, err)
+41			}
+42			if !exists {
+43				t.Errorf("table %s is missing", table)
+44			}
+45		}
+46	}
+47	
+48	func TestConnectInvalidURL(t *testing.T) {
+49		if _, err := Connect(context.Background(), "not a url"); err == nil {
+50			t.Error("expected an error for an invalid URL")
+51		}
+52	}
+53
+```
+
+### [2026-12-13T12:24:21.313Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go
+offset: 25
+limit: 48
+```
+
+### [2026-12-13T12:24:21.356Z] tool
+
+**tool_result**
+
+```
+25		}
+26		ctx := context.Background()
+27	
+28		admin, err := database.Connect(ctx, raw)
+29		if err != nil {
+30			t.Fatalf("Connect: %v", err)
+31		}
+32		t.Cleanup(admin.Close)
+33		if _, err := admin.Exec(ctx, "DROP SCHEMA IF EXISTS catalog_test CASCADE; CREATE SCHEMA catalog_test"); err != nil {
+34			t.Fatalf("create schema: %v", err)
+35		}
+36		// Without this the migration would create the extension inside catalog_test,
+37		// and the next run would drop it together with the schema.
+38		if _, err := admin.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public"); err != nil {
+39			t.Fatalf("create extension: %v", err)
+40		}
+41	
+42		u, err := url.Parse(raw)
+43		if err != nil {
+44			t.Fatal("TEST_DATABASE_URL is not a URL")
+45		}
+46		q := u.Query()
+47		// public holds the pg_trgm operator classes that migration 0004 needs.
+48		q.Set("search_path", "catalog_test,public")
+49		u.RawQuery = q.Encode()
+50	
+51		pool, err := database.Connect(ctx, u.String())
+52		if err != nil {
+53			t.Fatalf("Connect: %v", err)
+54		}
+55		t.Cleanup(pool.Close)
+56		if err := database.Migrate(ctx, pool); err != nil {
+57			t.Fatalf("Migrate: %v", err)
+58		}
+59		return pool
+60	}
+61	
+62	// Subtests share one schema and must run in order.
+63	func TestRepository(t *testing.T) {
+64		pool := testPool(t)
+65		repo := NewRepository(pool)
+66		ctx := context.Background()
+67	
+68		t.Run("empty catalog", func(t *testing.T) {
+69			got, err := repo.Filters(ctx, "")
+70			if err != nil {
+71				t.Fatal(err)
+72			}
+```
+
+### [2026-12-13T12:24:21.830Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go
+offset: 180
+```
+
+### [2026-12-13T12:24:21.866Z] tool
+
+**tool_result**
+
+```
+180				},
+181				OperatingSystems: []FilterValue{{"Mac", 1}, {"Windows", 1}},
+182				Price:            PriceRange{MinCents: 500, MaxCents: 500, Currency: "EUR"},
+183			}
+184			if !reflect.DeepEqual(got, want) {
+185				t.Errorf("filters = %+v, want %+v", got, want)
+186			}
+187		})
+188	
+189		t.Run("seed", func(t *testing.T) {
+190			if _, err := Seed(ctx, pool, false); !errors.Is(err, ErrAlreadySeeded) {
+191				t.Fatalf("seeding a non-empty catalog: err = %v", err)
+192			}
+193	
+194			var runs []SeedCounts
+195			for range 2 {
+196				counts, err := Seed(ctx, pool, true)
+197				if err != nil {
+198					t.Fatalf("Seed: %v", err)
+199				}
+200				var stored SeedCounts
+201				err = pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM sellers), (SELECT count(*) FROM offers), (SELECT count(*) FROM sales), (SELECT count(*) FROM banners)").
+202					Scan(&stored.Products, &stored.Sellers, &stored.Offers, &stored.Sales, &stored.Banners)
+203				if err != nil {
+204					t.Fatal(err)
+205				}
+206				if stored != counts {
+207					t.Errorf("stored %+v, reported %+v", stored, counts)
+208				}
+209				runs = append(runs, stored)
+210			}
+211			if len(slices.Compact(runs)) != 1 {
+212				t.Errorf("counts differ between runs: %+v", runs)
+213			}
+214	
+215			_, total, err := repo.Products(ctx, Params{Sort: "popularity", Page: 1, PageSize: 1})
+216			if err != nil {
+217				t.Fatal(err)
+218			}
+219			if total != runs[0].Products {
+220				t.Errorf("listed products = %d, want all %d", total, runs[0].Products)
+221			}
+222		})
+223	}
+224
+```
+
+### [2026-12-13T12:24:22.651Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: UPDATE offers|stock_count\s*=|license_key|keys table|key table
+path: c:\Users\user\Desktop\eneba
+glob: *.{go,sql}
+output_mode: content
+```
+
+### [2026-12-13T12:24:22.740Z] tool
+
+**tool_result**
+
+```
+app\backend\internal\cart\repository_test.go:92:	exec("UPDATE offers SET stock_count = 50, active = true WHERE id = ANY($1)", offers)
+```
+
+### [2026-12-13T12:24:23.523Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: license_keys|product_keys|\bkeys\b.*table|SKIP LOCKED
+path: c:\Users\user\Desktop\eneba\PROJECT_PLAN.md
+output_mode: content
+```
+
+### [2026-12-13T12:24:23.615Z] tool
+
+**tool_result**
+
+```
+172:- `license_keys` (id, offer_id, key_value, status [available | reserved | sold], order_item_id nullable, sold_at)
+177:- Indexes: GIN trigram index on `products.name`; indexes on `offers(product_id)`, `products(platform, region)`, `license_keys(offer_id, status)`.
+240:  - `orders` package: `POST /api/checkout` runs one transaction that reserves keys with `SELECT … FOR UPDATE SKIP LOCKED`, runs the payment, marks keys sold and writes the order; rolls back and releases keys on payment failure. `GET /api/orders` and `GET /api/orders/{id}` return delivered keys.
+```
+
+### [2026-12-13T12:24:24.345Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\pg_ctl.exe" | Select-Object -ExpandProperty FullName; Get-Command pg_ctl -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+description: Find a local PostgreSQL installation
+```
+
+### [2026-12-13T12:24:25.185Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 1
+C:\Program Files\PostgreSQL\16\bin\pg_ctl.exe
+```
+
+### [2026-12-13T12:24:44.964Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\platform\database\migrations\0008_license_keys.sql
+content:
+-- +goose Up
+
+-- offers.stock_count is the number of available keys of the offer. The triggers below keep it so.
+
+-- +goose StatementBegin
+CREATE FUNCTION new_license_key() RETURNS text LANGUAGE sql VOLATILE AS $$
+	SELECT regexp_replace(upper(replace(gen_random_uuid()::text, '-', '')),
+		'^(.{5})(.{5})(.{5}).*$', 'DEMO-\1-\2-\3')
+$$;
+-- +goose StatementEnd
+
+CREATE TABLE license_keys (
+	id bigserial PRIMARY KEY,
+	offer_id bigint NOT NULL REFERENCES offers (id) ON DELETE CASCADE,
+	key_value text NOT NULL UNIQUE DEFAULT new_license_key(),
+	status text NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'reserved', 'sold')),
+	sold_at timestamptz
+);
+
+CREATE INDEX license_keys_offer_status_idx ON license_keys (offer_id, status);
+
+INSERT INTO license_keys (offer_id) SELECT id FROM offers, generate_series(1, stock_count);
+
+-- +goose StatementBegin
+CREATE FUNCTION sync_offer_stock(target bigint) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+	-- Lock first, so that the count below also sees the keys a concurrent sale just committed.
+	PERFORM 1 FROM offers WHERE id = target FOR NO KEY UPDATE;
+	UPDATE offers
+	SET stock_count = (SELECT count(*) FROM license_keys WHERE offer_id = target AND status = 'available')
+	WHERE id = target;
+END $$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION license_keys_changed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	IF TG_OP <> 'INSERT' THEN
+		PERFORM sync_offer_stock(OLD.offer_id);
+	END IF;
+	IF TG_OP <> 'DELETE' THEN
+		PERFORM sync_offer_stock(NEW.offer_id);
+	END IF;
+	RETURN NULL;
+END $$;
+-- +goose StatementEnd
+
+CREATE TRIGGER license_keys_sync_stock AFTER INSERT OR UPDATE OR DELETE ON license_keys
+	FOR EACH ROW EXECUTE FUNCTION license_keys_changed();
+
+-- A stock_count written by hand is replaced by the real count, for offers that have keys.
+-- +goose StatementBegin
+CREATE FUNCTION offers_keep_stock() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM license_keys WHERE offer_id = NEW.id) THEN
+		NEW.stock_count := (SELECT count(*) FROM license_keys WHERE offer_id = NEW.id AND status = 'available');
+	END IF;
+	RETURN NEW;
+END $$;
+-- +goose StatementEnd
+
+CREATE TRIGGER offers_keep_stock BEFORE UPDATE OF stock_count ON offers
+	FOR EACH ROW EXECUTE FUNCTION offers_keep_stock();
+
+-- +goose Down
+DROP TRIGGER offers_keep_stock ON offers;
+DROP TABLE license_keys;
+DROP FUNCTION offers_keep_stock();
+DROP FUNCTION license_keys_changed();
+DROP FUNCTION sync_offer_stock(bigint);
+DROP FUNCTION new_license_key();
+
+```
+
+### [2026-12-13T12:24:46.405Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go
+old_string:
+		return fmt.Errorf("insert offers: %w", err)
+	}
+
+new_string:
+		return fmt.Errorf("insert offers: %w", err)
+	}
+	// One key per unit of stock; the database then keeps stock_count equal to the available keys.
+	_, err = tx.Exec(ctx, "INSERT INTO license_keys (offer_id) SELECT id FROM offers, generate_series(1, stock_count)")
+	if err != nil {
+		return fmt.Errorf("insert license keys: %w", err)
+	}
+
+```
+
+### [2026-12-13T12:24:47.160Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\platform\database\database_test.go
+old_string: "carts", "cart_items"}
+new_string: "carts", "cart_items", "license_keys"}
+```
+
+### [2026-12-13T12:24:53.450Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\catalog\license_keys_test.go
+content:
+package catalog
+
+import (
+	"context"
+	"sync"
+	"testing"
+)
+
+func TestStockFollowsLicenseKeys(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantStock := func(step string, want int) {
+		t.Helper()
+		var got int
+		if err := pool.QueryRow(ctx, "SELECT stock_count FROM offers WHERE id = 1").Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: stock_count = %d, want %d", step, got, want)
+		}
+	}
+
+	exec(`INSERT INTO sellers (id, name, rating) VALUES (1, 'Alpha', 4.0);
+		INSERT INTO products (id, slug, name, description, platform, region, genre, release_date)
+			VALUES (1, 'a', 'A', 'd', 'Steam', 'Global', 'RPG', '2020-01-01');
+		INSERT INTO offers (id, product_id, seller_id, price_cents, stock_count) VALUES (1, 1, 1, 500, 0)`)
+
+	exec("INSERT INTO license_keys (offer_id) SELECT 1 FROM generate_series(1, 5)")
+	wantStock("keys added", 5)
+	exec("UPDATE license_keys SET status = 'sold' WHERE id = (SELECT min(id) FROM license_keys)")
+	wantStock("key sold", 4)
+	exec("UPDATE offers SET stock_count = 99 WHERE id = 1")
+	wantStock("written by hand", 4)
+
+	// Two sales that overlap must both be counted.
+	first, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Rollback(ctx) //nolint:errcheck // does nothing after Commit
+	const sell = `UPDATE license_keys SET status = 'sold'
+		WHERE id = (SELECT id FROM license_keys WHERE status = 'available' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)`
+	if _, err := first.Exec(ctx, sell); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if _, err := pool.Exec(ctx, sell); err != nil {
+			t.Error(err)
+		}
+	})
+	// The second sale blocks on the offer's row until the first commits.
+	for waiting := false; !waiting; {
+		err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND datname = current_database())`).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := first.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	wantStock("overlapping sales", 2)
+
+	exec("DELETE FROM license_keys")
+	wantStock("keys removed", 0)
+}
+
+```
+
+### [2026-12-13T12:24:55.030Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go
+old_string: 		if len(slices.Compact(runs)) != 1 {
+new_string:
+		var wrong int
+		err := pool.QueryRow(ctx, `SELECT count(*) FROM offers o WHERE o.stock_count <>
+			(SELECT count(*) FROM license_keys k WHERE k.offer_id = o.id AND k.status = 'available')`).Scan(&wrong)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if wrong != 0 {
+			t.Errorf("%d offers have a stock_count that differs from their keys", wrong)
+		}
+
+		if len(slices.Compact(runs)) != 1 {
+```
+
+### [2026-12-13T12:24:55.857Z] tool
+
+**tool_result**
+
+```
+File created successfully at: c:\Users\user\Desktop\eneba\app\backend\internal\platform\database\migrations\0008_license_keys.sql (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T12:24:56.739Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\app\backend\internal\catalog\seed.go has been updated successfully.
+```
+
+### [2026-12-13T12:24:57.563Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\app\backend\internal\platform\database\database_test.go has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T12:24:58.404Z] tool
+
+**tool_result**
+
+```
+File created successfully at: c:\Users\user\Desktop\eneba\app\backend\internal\catalog\license_keys_test.go (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T12:24:59.248Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\app\backend\internal\catalog\repository_test.go has been updated successfully.
+```
+
+### [2026-12-13T12:25:08.248Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+set -e
+S="C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad"
+PG="/c/Program Files/PostgreSQL/16/bin"
+"$PG/initdb" -D "$S/pgk" -U t -A trust -E UTF8 >/dev/null
+"$PG/pg_ctl" -D "$S/pgk" -l "$S/pgk.log" -o "-p 55439 -c listen_addresses=localhost" -w start >/dev/null
+"$PG/createdb" -h localhost -p 55439 -U t tests
+"$PG/createdb" -h localhost -p 55439 -U t seeded
+cd /c/Users/user/Desktop/eneba/app/backend
+gofmt -l .
+go vet ./...
+TEST_DATABASE_URL="postgres://t@localhost:55439/tests?sslmode=disable" go test -count=1 -p 1 ./... 2>&1 | tail -30
+TEST_DATABASE_URL="postgres://t@localhost:55439/tests?sslmode=disable" go test -count=1 -v -run 'TestStockFollowsLicenseKeys|TestRepository/seed' ./internal/catalog 2>&1 | tail -8
+echo "--- seed"
+export DATABASE_URL="postgres://t@localhost:55439/seeded?sslmode=disable" JWT_SECRET="temporary-test-secret-0123456789abcdef"
+time go run ./cmd/seed
+M=internal/platform/database/migrations/0008_license_keys.sql
+q() { "$PG/psql" -h localhost -p 55439 -U t -d seeded -v ON_ERROR_STOP=1 -qtA "$@"; }
+check="SELECT count(*) FILTER (WHERE o.stock_count <> (SELECT count(*) FROM license_keys k WHERE k.offer_id=o.id AND status='available')), sum(stock_count), (SELECT count(*) FROM license_keys) FROM offers o"
+echo "after seed (wrong|stock|keys): $(q -c "$check")"
+sed -n '/+goose Down/,$p' $M | q -f -
+echo "after down, key tables: $(q -c "SELECT to_regclass('license_keys') IS NOT NULL")"
+sed -n '/+goose Down/q;p' $M | q -f -
+echo "after backfill (wrong|stock|keys): $(q -c "$check")"
+echo "--- reseed"
+time go run ./cmd/seed -reset
+echo "after reseed (wrong|stock|keys): $(q -c "$check")"
+description: Run Go tests and migration checks on a temporary database
+timeout: 600000
+```
+
+### [2026-12-13T12:26:30.321Z] tool
+
+**tool_result**
+
+```
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth	6.241s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/cart	4.272s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	6.448s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	2.626s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.522s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.753s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.546s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.203s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.450s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.677s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	2.524s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	3.320s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.476s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	2.482s
+=== RUN   TestStockFollowsLicenseKeys
+--- PASS: TestStockFollowsLicenseKeys (0.43s)
+=== RUN   TestRepository
+=== RUN   TestRepository/seed
+--- PASS: TestRepository (3.54s)
+    --- PASS: TestRepository/seed (3.28s)
+PASS
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	4.451s
+--- seed
+created 198 products, 9 sellers, 778 offers, 598 sales, 4 banners
+
+real	0m3.342s
+user	0m0.015s
+sys	0m0.000s
+after seed (wrong|stock|keys): 0|19466|19466
+after down, key tables: f
+after backfill (wrong|stock|keys): 0|19466|19466
+--- reseed
+created 198 products, 9 sellers, 778 offers, 598 sales, 4 banners
+
+real	0m2.376s
+user	0m0.015s
+sys	0m0.000s
+after reseed (wrong|stock|keys): 0|19466|19466
+```
+
+### [2026-12-13T12:26:34.515Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+S="C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad"
+"/c/Program Files/PostgreSQL/16/bin/pg_ctl" -D "$S/pgk" -w stop && rm -rf "$S/pgk" "$S/pgk.log"
+description: Stop and delete my temporary database
+```
+
+### [2026-12-13T12:26:35.225Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: /cart`|/checkout|panel|/payment|stock_count`
+path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+output_mode: content
+```
+
+### [2026-12-13T12:26:35.658Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\DECISIONS.md
+offset: 119
+```
+
+### [2026-12-13T12:26:40.559Z] tool
+
+**tool_result**
+
+```
+waiting for server to shut down....... done
+server stopped
+```
+
+### [2026-12-13T12:26:40.610Z] tool
+
+**tool_result**
+
+```
+119	| D112 | 6 | At most 10 of one offer (or the stock, if lower) and 20 lines per cart. Login and registration merge the guest cart into the account's: the higher quantity wins and all lines are kept, even past 20. A failed merge does not stop the sign-in | Nothing doubles or disappears at sign-in. The line limit only blocks adding. |
+120	| D113 | 6 | A line whose offer is inactive or short of stock stays in the cart, marked unavailable and left out of the total. The cart reserves nothing | The user sees what happened. Keys are reserved at payment, in 6b. |
+121	| D114 | 6 | `/cart` is open to guests and `/checkout` needs sign-in. "Add to cart" opens a cart panel; "Buy now" adds the item and opens `/cart` | Guests can collect items; only paying needs an account. |
+122	| D115 | 6 | Owner request: the cart panel, cart page and payment page follow Eneba's screenshots, including the three-step header. Cashback, service fee, donation, discount code, wishlist, marketing checkboxes, legal text, wallet and language selector are left out | Matches the reference. There is no data or feature behind the omitted parts. |
+123	| D116 | 6 | In 6a the payment page has three method choices (card, PayPal, bank transfer) without brand logos or card fields, a disabled "Pay" button and the demo notice | A look-alike page must not collect card numbers or suggest that real providers are connected. |
+124	| D117 | 6 | Known risk: the cart endpoints have no rate limit, so someone can create many guest carts | Accepted for a demo; the 30-day cleanup removes them. |
+125	| D118 | 6 | QA for 6a is three Go integration tests and one browser run. CI is still missing (D51) | The owner asks for few, simple tests. |
+126	| D119 | 6 | Known risk: a guest's `eia_cart` value that matches no cart is reused for the new cart, so someone who plants a cookie in a browser could see and change that guest cart until login | Accepted: planting a cookie is hard, and a cart holds no personal or payment data. Always issuing a new value would not stop a planted cookie of a real cart. |
+127
+```
+
+### [2026-12-13T12:26:40.617Z] tool
+
+**tool_result**
+
+```
+109:- What it lists: the product and its offers that are **active and in stock**. Inactive offers and offers with `stock_count` 0 are left out, not shown as sold out.
+319:- Used by: header cart icon, cart panel, `/cart`, `/checkout`
+```
+
+### [2026-12-13T12:26:46.773Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba && cat > "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs6.js" <<'EOF'
+const fs = require('fs');
+function edit(file, from, to) {
+	const text = fs.readFileSync(file, 'utf8');
+	if (text.split(from).length !== 2) throw new Error(`${file}: expected one "${from}"`);
+	fs.writeFileSync(file, text.replace(from, () => to));
+}
+const d = 'DECISIONS.md';
+edit(d, '| D114 | 6 |', '| D114 | 6 (routes and panel replaced by D120) |');
+edit(d, '| D115 | 6 |', '| D115 | 6 (side panel replaced by D120) |');
+edit(d, 'would not stop a planted cookie of a real cart. |', `would not stop a planted cookie of a real cart. |
+| D120 | 6 | Owner request: the cart page is \`/checkout\` (open to guests) and the payment page \`/payment\` (sign-in). The header cart icon opens a dropdown under it, not a side panel. Product cards have "Add to cart", which adds the product's cheapest offer in stock | Follows Eneba. There is no redirect from the old \`/cart\`. |
+| D121 | 6 | Owner decision: keys are created in advance in \`license_keys\` (with \`offer_id\`), and \`offers.stock_count\` is the number of the offer's available keys, kept by database triggers. Seeding and migration \`0008\` create one DEMO key per unit of stock | One source for stock. A hand-written \`stock_count\` is overwritten for offers with keys; an offer with no key rows keeps what was written. Deleting an offer deletes its keys, so 6b must copy sold keys into the order. |`);
+const api = 'dev.docs/api.md';
+edit(api, 'header cart icon, cart panel, `/cart`, `/checkout`', 'header cart icon and its dropdown, `/checkout` (cart page), `/payment`');
+edit(api, 'are left out, not shown as sold out.', 'are left out, not shown as sold out. `stock_count` is the number of the offer\'s unsold license keys (D121).');
+EOF
+node "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs6.js" && git diff --stat -- DECISIONS.md dev.docs/api.md
+description: Record the route changes and the key table in the docs
+```
+
+### [2026-12-13T12:26:49.876Z] assistant
+
+**tool_use: Agent**
+
+```
+description: Run Phase 6a tests T6.1, T6.2
+subagent_type: qa-tester
+prompt:
+Please do your Phase 6a tasks, T6.1 and T6.2, from dev.docs/task-tester.md. The contract is dev.docs/api.md and api/openapi.yaml; decisions D109-D121 in DECISIONS.md apply. This is a student demo marketplace the owner is building.
+
+Changes since the task file was written (D120, D121): the cart page is now /checkout and the payment page /payment; the header cart icon opens a dropdown; new migration 0008 adds license_keys, and offers.stock_count now follows the number of available keys. In T6.1 the "over the stock" case should work with stock that has fewer than 10 units.
+
+Branch feature/phase-6-cart-checkout is checked out. Existing uncommitted changes are expected; leave them. Do not run git commands that change anything, and do not read or edit .env. Do not use the owner's dev database or the backend the owner may have running: for both tasks use a temporary local PostgreSQL (C:\Program Files\PostgreSQL\16\bin), seed it, run your own backend and frontend on free ports, and stop and remove only what you started.
+
+Report in status/tester.md as your task file describes. Do not fix application bugs; report them. Add only a short summary of your work to ai-logs/qa-tester.md.
+```
+
+### [2026-12-13T12:26:50.344Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md    | 6 ++++--
+ dev.docs/api.md | 4 ++--
+ 2 files changed, 6 insertions(+), 4 deletions(-)
+```
+
+### [2026-12-13T12:26:50.360Z] tool
+
+**tool_result**
+
+```
+Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a6f1dcd27afbb6102 (internal ID - do not mention to user. Use SendMessage with to: 'a6f1dcd27afbb6102', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.
+Do not duplicate this agent's work — avoid working with the same files or topics it is using.
+output_file: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\a6f1dcd27afbb6102.output
+Do NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.
+```
+
+### [2026-12-13T12:26:55.198Z] assistant
+
+The key table is built, the docs are updated, and the qa-tester is now running T6.1 and T6.2 in the background.
+
+**The key table** ([0008_license_keys.sql](app/backend/internal/platform/database/migrations/0008_license_keys.sql)):
+- Each key has an `offer_id`, a unique `DEMO-XXXXX-XXXXX-XXXXX` value and a status.
+- **`stock_count` is the number of unsold keys for that offer.** The database recalculates it whenever a key changes, and overwrites a number typed in by hand.
+- One limit: an offer that has never had any keys keeps whatever number was written, which the existing test data relies on.
+- Your existing offers get their keys automatically, and the seed command creates them too.
+
+I did this with a trigger, so the cart and store queries didn't need to change. All backend tests pass, including the database ones, on a temporary database that I removed afterwards.
+
+**Docs:** [DECISIONS.md](DECISIONS.md) has D120 (new routes, dropdown, card button) and D121 (keys). [api.md](dev.docs/api.md) is updated to match.
+
+**Before you restart your backend:** it will apply the new migration to your dev database and create the keys there, about 19,000 on freshly seeded data. Production does the same on the next deploy.
+
+For 6b, running `seed -reset` deletes offers and their keys, so an order will need its own copy of each sold key. I'll report the tester's results when it finishes.
+
+### [2026-12-13T12:28:34.668Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\dev.docs\task-backend.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+update tasks for agents in dev.docs for this part
+
+### [2026-12-13T12:28:56.627Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+offset: 340
+```
+
+### [2026-12-13T12:28:56.682Z] tool
+
+**tool_result**
+
+```
+340	- Tasks: B6.2, F6.2, T6.1
+341	
+342	### DELETE /api/cart/items/{offer_id}
+343	- Phase: 6
+344	- Status: built
+345	- Auth: public
+346	- Response 200: the cart, also when the line was not there.
+347	- Errors: 400, 403.
+348	- Used by: remove buttons
+349	- Tasks: B6.2, F6.2, T6.1
+350	
+351	<!--
+352	Template for each endpoint:
+353	
+354	### GET /api/example
+355	- Phase: N
+356	- Status: planned
+357	- Auth: public | signed-in
+358	- Query: `name` (type, required/optional), ...
+359	- Response 200: `{ "field": "type" }`
+360	- Errors: 400, 404, ...
+361	- Used by: page or component that fetches it
+362	- Tasks: B1.2, F1.3
+363	-->
+364
+```
+
+### [2026-12-13T12:28:57.020Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+```
+
+### [2026-12-13T12:28:57.049Z] tool
+
+**tool_result**
+
+```
+1	# Tester tasks (qa-tester)
+2	
+3	Written by the team-lead after each phase discussion. The qa-tester reads this file, `dev.docs/api.md` and the other agents' status files, and reports progress in `status/tester.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `T<phase>.<number>`, for example `T6.1` is task 1 of phase 6. Each task lists what to test, which backend (`B`) and frontend (`F`) tasks it covers, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/testing/` and only in the shared files a task names. You may add `*_test.go` files in `app/backend/` when a task says so. Never change application code; report bugs with the task ID and owning agent.
+9	- **Keep the tests simple and few.** Write only the checks a task lists, table-driven where it fits. No extra cases, no clever abstractions, nothing already covered by the backend's own unit tests.
+10	- Indent with tabs. Few comments.
+11	- Tests must be deterministic: no fixed sleeps, wait on conditions.
+12	- Never copy cookie, token or secret values into reports or logs.
+13	
+14	## Phase 6a: Cart and payment page
+15	
+16	Two tasks. CI is still missing (D51).
+17	
+18	### T6.1 Cart integration tests
+19	- Covers: B6.1 to B6.3
+20	- What: three tests in `app/backend/internal/catalog/cart_integration_test.go`, next to the earlier integration tests so they can reuse `testPool`. Run against `TEST_DATABASE_URL` (skip with a clear message if unset), call the real router with `httptest`, and use a test-only secret.
+21	  1. **Guest cart:** add an offer, read it back with the cookie, change the quantity, remove it. Going over the stock is 409 `quantity_limit`.
+22	  2. **Merge:** an account with a cart, then a guest with the same offer and another one, then log in: one line each, the higher quantity, and the guest cookie cleared.
+23	  3. **Unavailable offer:** set an offer in the cart inactive; the line stays, `available` is false and it is not in the total.
+24	- Done when: the three tests pass against a real database.
+25	
+26	### T6.2 One browser run
+27	- Covers: F6.1 to F6.5
+28	- What: once, with the `playwright-cli` skill, against the running app: product page, "Add to cart", panel, "View cart", "Proceed to checkout", log in or register with a throwaway `@example.com` address, payment page with the same items and "Pay" disabled. No test files.
+29	- Done when: the result is in `status/tester.md`, with any bug named by task ID.
+30
+```
+
+### [2026-12-13T12:28:57.375Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md
+```
+
+### [2026-12-13T12:28:57.406Z] tool
+
+**tool_result**
+
+```
+1	# Backend tasks (backend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `B<phase>.<number>`, for example `B6.1` is task 1 of phase 6. Each task lists what to build, where, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
+9	- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
+10	- Indent with tabs. Write tests for new code. Run `gofmt -l .`, `go vet ./...`, `go build ./...` and `go test -count=1 -p 1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
+11	- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+12	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+13	- Never run git commands that change anything. Never print or log secrets, passwords or tokens.
+14	
+15	## Phase 6a: Cart
+16	
+17	Contract: `dev.docs/api.md` (the "Cart" section) and `api/openapi.yaml` (tag `cart`). Decisions D109–D117 apply. Payment, keys, orders and `/ws` are 6b: do not build them.
+18	
+19	Order: B6.1, B6.2, B6.3, B6.4.
+20	
+21	### B6.1 Tables and cookie name
+22	- What:
+23	  - Migration `0007_cart.sql` (with a down section). `carts`: `id`, `user_id` (unique, nullable, references `users`, cascade), `token_hash` (unique, nullable), `updated_at`. `cart_items`: `cart_id` (cascade), `offer_id` (references `offers`, **cascade**, because the seed command deletes offers), `quantity` (> 0), `added_at`; primary key `(cart_id, offer_id)`. Extend the migration test.
+24	  - The cart cookie name `eia_cart` in `app/shared/constants.json` and `internal/platform/constants`, like the sign-in cookie.
+25	- Done when: the migration runs on a fresh database and seeding still works with a filled cart.
+26	
+27	### B6.2 `cart` package
+28	- What: a new `internal/cart` package with repository, service and handler for the four endpoints.
+29	  - No price or total is stored. A read joins the current offers, products and sellers.
+30	  - Limits: 10 per offer or the stock if lower, 20 lines. Check them inside the same transaction as the write, so two quick clicks cannot pass them.
+31	  - Guest identifier: 32 random bytes in the cookie, its SHA-256 in `token_hash`. Cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, max age 30 days, `Secure` in production; renewed on each change.
+32	  - A cart is created only by adding an item. Every change updates `updated_at`.
+33	  - A valid sign-in cookie means the account's cart; an invalid or missing one means guest, never 401. Reuse the token check of `auth`.
+34	  - Writes check `Origin` (move `sameOrigin` to `httpx` and share it); bodies are JSON with the same content type and size checks as `auth`.
+35	- Where: `internal/cart/`, `internal/auth/`, `internal/platform/httpx/`, `internal/platform/server/`, `cmd/server/main.go`. Update the `NewRouter` calls in the existing tests.
+36	- Done when: the endpoints behave as documented against a real database.
+37	
+38	### B6.3 Merge and cleanup
+39	- What:
+40	  - After a successful register or login with a guest cart cookie: give the cart to the account, or merge it into the account's cart (higher quantity wins, all lines kept even past 20), delete the guest cart and clear the cookie. If the merge fails, log it and sign in anyway, keeping the cookie.
+41	  - `auth` should not depend on the `cart` package's details: pass in a small function or interface.
+42	  - At server start, delete guest carts not changed for 30 days.
+43	- Where: `internal/cart/`, `internal/auth/`, `cmd/server/main.go`.
+44	- Done when: both merge cases and the cleanup work against a real database.
+45	
+46	### B6.4 Unit tests
+47	- What: handler and service tests with a fake repository: input validation, foreign `Origin`, wrong content type, the error codes, the cookie attributes, and availability and totals.
+48	  - Do not repeat T6.1's cases.
+49	- Done when: the tests pass with `go test -count=1 -p 1 ./...`.
+50
+```
+
+### [2026-12-13T12:28:57.848Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+limit: 20
+```
+
+### [2026-12-13T12:28:57.882Z] tool
+
+**tool_result**
+
+```
+1	# Frontend tasks (frontend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The frontend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/frontend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `F<phase>.<number>`, for example `F6.1` is task 1 of phase 6. Each task lists what to build, where, which endpoints it uses, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/frontend/` and only in the files a task names. npm commands run inside `app/frontend/`.
+9	- React, TypeScript (strict), Tailwind CSS with the design tokens, React Router, Redux Toolkit with RTK Query for server data. No TanStack Query, no form library.
+10	- Indent with tabs. Few comments: only where the logic is confusing. Write tests for new components. Run lint, typecheck, tests and the build, and report the results in `status/frontend.md`.
+11	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+12	- Never run git commands that change anything.
+13	- Until the backend endpoints exist (B6.2), mock `fetch` in tests.
+14	- Feature folders follow the `organizing-frontend-features` skill: outside code imports a feature only through its `index.ts`, and a feature never imports another feature's files. Code used by two features goes to `src/shared/`.
+15	
+16	## Phase 6a: Cart and payment page
+17	
+18	Contract: `dev.docs/api.md` (the "Cart" section) and `api/openapi.yaml` (tag `cart`). Decisions D109–D116 apply. Paying, keys and the orders page are 6b.
+19	
+20	**Look:** the owner gave screenshots of Eneba's cart panel, cart page and payment page; D115 and the task text below describe them. Use the `replicating-reference-page` skill where the live site lets you (`https://www.eneba.com`), and report what you could not see. Build none of: cashback, service fee, donation, discount code, wishlist heart, marketing checkboxes, legal or terms text, wallet, seller or payment logos, help "?" icons, language selector (D115).
+```
+
+### [2026-12-13T12:28:58.561Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: ws|invalidated
+path: c:\Users\user\Desktop\eneba
+glob: **/{vite.config.ts,constants.json}
+output_mode: content
+```
+
+### [2026-12-13T12:28:58.616Z] tool
+
+**tool_result**
+
+```
+app\frontend\vite.config.ts:20:			'/ws': { ...backend, ws: true },
+app\shared\constants.json:3:		"cartInvalidated": "cart.invalidated",
+app\shared\constants.json:4:		"ordersInvalidated": "orders.invalidated"
+```
+
+### [2026-12-13T12:29:08.458Z] assistant
+
+**tool_use: Edit**
+
+````
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+old_string:
+- Used by: remove buttons
+- Tasks: B6.2, F6.2, T6.1
+
+<!--
+new_string:
+- Used by: remove buttons
+- Tasks: B6.2, F6.2, T6.1
+
+### Checkout, orders and live updates (Phase 6b)
+
+Payment is simulated: no money moves and no card details are ever sent. An order keeps its own copy of names, prices and keys, so it does not change when the catalog is reseeded:
+
+```json
+{
+	"id": 7,
+	"created_at": "2026-12-13T12:00:00Z",
+	"method": "card",
+	"total_cents": 1198,
+	"currency": "EUR",
+	"items": [
+		{
+			"product_slug": "the-witcher-3-wild-hunt-steam",
+			"name": "The Witcher 3: Wild Hunt",
+			"platform": "Steam",
+			"region": "Global",
+			"cover_url": null,
+			"seller_name": "KeyVault",
+			"price_cents": 599,
+			"quantity": 2,
+			"keys": ["DEMO-1A2B3-4C5D6-7E8F9", "DEMO-0F1E2-D3C4B-5A697"]
+		}
+	]
+}
+```
+
+### POST /api/checkout
+- Phase: 6
+- Status: planned
+- Auth: signed-in
+- Body (`application/json`): `{ "method": "card" | "paypal" | "bank", "test_card": "success" | "declined", "expected_total_cents": 1198 }`. `test_card` is required for `card` and ignored otherwise. `expected_total_cents` is the cart total the user saw.
+- Buys the available lines of the account's cart. In one transaction it takes the keys, runs the simulated payment, writes the order and removes the bought lines. Unavailable lines stay in the cart. A failure changes nothing.
+- Response 201: the order.
+- Errors: 400 `invalid_parameter`, 401, 403 `bad_origin`, 415, 402 `payment_declined`, 409 `cart_empty` (no available line), 409 `cart_changed` (the total differs, or a line can no longer be filled).
+- Used by: "Pay" on `/payment`
+- Tasks: B6.6, F6.7, T6.3
+
+### GET /api/orders
+- Phase: 6
+- Status: planned
+- Auth: signed-in
+- Response 200: `{ "items": [Order] }`, the user's orders, newest first. Not paginated.
+- Used by: `/orders`
+- Tasks: B6.7, F6.9, T6.3
+
+### GET /api/orders/{id}
+- Phase: 6
+- Status: planned
+- Auth: signed-in
+- Response 200: the order.
+- Errors: 401, 404 `not_found` (unknown id, or another user's order).
+- Used by: "Get your product" page (`/orders/{id}`)
+- Tasks: B6.7, F6.8, T6.3
+
+### GET /ws
+- Phase: 6
+- Status: planned
+- Auth: signed-in (the sign-in cookie on the handshake, otherwise 401); a foreign `Origin` is 403.
+- WebSocket, server to client only. Messages are `{ "type": "cart.invalidated" }` or `{ "type": "orders.invalidated" }` (names from `app/shared/constants.json`), sent after the change is committed to every open connection of that user. They carry no data: the client refetches.
+- The server pings to drop dead connections. Messages missed while disconnected are not resent, so the client refetches after each reconnect.
+- Used by: cart and orders live updates
+- Tasks: B6.8, F6.10, T6.4
+
+<!--
+````
+
+### [2026-12-13T12:29:18.806Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-backend.md
+content:
+# Backend tasks (backend-developer)
+
+Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `B<phase>.<number>`, for example `B6.5` is task 5 of phase 6. Each task lists what to build, where, and when it is done.
+
+General rules for every task:
+- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
+- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
+- Indent with tabs. Write tests for new code. Run `gofmt -l .`, `go vet ./...`, `go build ./...` and `go test -count=1 -p 1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
+- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+- Never run git commands that change anything. Never print or log secrets, passwords or tokens. Never log license keys.
+
+## Phase 6b: Payment, keys, orders, live updates
+
+Contract: `dev.docs/api.md` (the "Checkout, orders and live updates" section). `api/openapi.yaml` is yours this phase: add the three endpoints as described there. Decisions D9, D109, D113 and D121 apply.
+
+The `license_keys` table already exists (`0008_license_keys.sql`): `offers.stock_count` follows the number of `available` keys through triggers. **Never write `stock_count` yourself.**
+
+Order: B6.5, B6.6, B6.7, B6.8, B6.9.
+
+### B6.5 Order tables
+- What: migration `0009_orders.sql` (with a down section). `orders`: `id`, `user_id` (references `users`, cascade), `method`, `total_cents`, `currency`, `created_at`. `order_items`: `id`, `order_id` (cascade), `product_slug`, `name`, `platform`, `region`, `cover_url`, `seller_name`, `price_cents`, `quantity`, `keys` (`text[]`). No reference to `offers` or `products`: the seed command deletes them and orders must survive. Extend the migration test.
+- Done when: the migration runs, and `seed -reset` leaves existing orders in place.
+
+### B6.6 Payment and checkout
+- What:
+  - `internal/payment`: a `PaymentProvider` interface and a simulated implementation; the `declined` test card fails, everything else succeeds.
+  - `POST /api/checkout` in `internal/orders`, in one transaction:
+    1. Lock the user's cart, so a double click cannot buy twice.
+    2. Take the available lines; compare their total with `expected_total_cents`.
+    3. Take the keys with `SELECT … FOR UPDATE SKIP LOCKED`, **offer by offer in `offer_id` order** (the stock trigger locks the offer row, and a fixed order avoids deadlocks). Too few keys is `cart_changed`.
+    4. Run the payment; a decline rolls everything back.
+    5. Mark the keys `sold` with `sold_at`, write the order with copies of the keys, add a `sales` row per line (D82), remove the bought lines.
+  - Sign-in required (`RequireAuth`), `Origin` and content type checks as for the cart.
+- Where: `internal/payment/`, `internal/orders/`, `internal/platform/server/`, `cmd/server/main.go`.
+- Done when: the endpoint behaves as documented against a real database.
+
+### B6.7 Reading orders
+- What: `GET /api/orders` and `GET /api/orders/{id}`. A user only ever sees their own; anything else is 404.
+- Where: `internal/orders/`.
+- Done when: both work against a real database.
+
+### B6.8 Live updates
+- What:
+  - `internal/realtime`: a hub and `GET /ws` using `github.com/coder/websocket`. Sign-in cookie and `Origin` checked on the handshake, ping/pong, a slow or dead client is dropped, several connections per user. The server's shutdown closes them.
+  - Send `cart.invalidated` after a signed-in user's cart changes (including the merge at sign-in), and `cart.invalidated` plus `orders.invalidated` after a checkout. Only after the commit. Guests get nothing.
+  - Domain packages see the hub through a small interface.
+- Where: `internal/realtime/`, `internal/cart/`, `internal/orders/`, `internal/platform/server/`, `internal/platform/httpx/` (the request logger must not break the upgrade), `cmd/server/main.go`.
+- Done when: two connections of one user both get the event and another user's gets none.
+
+### B6.9 Unit tests
+- What: handler and service tests with fakes: validation, the error codes, the payment provider, the hub's delivery and the handshake rejections.
+  - Do not repeat T6.3's cases.
+- Done when: the tests pass with `go test -count=1 -p 1 ./...`.
+
+```
+
+### [2026-12-13T12:29:28.174Z] assistant
+
+**tool_use: Write**
+
+```
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md
+content:
+# Frontend tasks (frontend-developer)
+
+Written by the team-lead after each phase discussion. The frontend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/frontend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `F<phase>.<number>`, for example `F6.6` is task 6 of phase 6. Each task lists what to build, where, which endpoints it uses, and when it is done.
+
+General rules for every task:
+- Work in `app/frontend/` and only in the files a task names. npm commands run inside `app/frontend/`.
+- React, TypeScript (strict), Tailwind CSS with the design tokens, React Router, Redux Toolkit with RTK Query for server data. No TanStack Query, no form library.
+- Indent with tabs. Few comments: only where the logic is confusing. Write tests for new components. Run lint, typecheck, tests and the build, and report the results in `status/frontend.md`.
+- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+- Never run git commands that change anything.
+- Until the backend endpoints exist (B6.6 to B6.8), mock `fetch` and the socket in tests.
+- Feature folders follow the `organizing-frontend-features` skill: outside code imports a feature only through its `index.ts`, and a feature never imports another feature's files. Code used by two features goes to `src/shared/`.
+
+## Phase 6b: Payment, keys, orders, live updates
+
+Contract: `dev.docs/api.md` (the "Checkout, orders and live updates" section). Decisions D109, D116, D120 and D121 apply. The cart page is `/checkout`, the payment page `/payment`.
+
+There are no reference screenshots for the success and orders pages: use the look of the cart and payment pages.
+
+Order: F6.6, then F6.7 to F6.10.
+
+### F6.6 Checkout and order endpoints
+- What: RTK Query `checkout`, `getOrders`, `getOrder` in `src/api/` with an `Order` type. A successful checkout refetches the cart and the orders. Log out empties both.
+- Where: `src/api/`, `src/test/mockApi.ts`.
+- Done when: tests check the request body and the refetches.
+
+### F6.7 Paying
+- What: on `/payment`, "Pay" works.
+  - With "Credit or debit card" chosen, show two radios: "Test card: payment succeeds" (default) and "Test card: payment is declined". **No card fields or other inputs** (D116). The demo notice stays.
+  - "Pay" is disabled until a method is chosen, while sending, and when no line is available. Send the total on screen as `expected_total_cents`.
+  - `payment_declined`: say so and stay. `cart_changed` or `cart_empty`: refetch the cart and say what happened. Errors are announced.
+  - On success go to `/orders/<id>`. The emptied cart must not send the user to `/checkout` first.
+- Where: `src/pages/`, `src/features/cart/` or a new feature for paying.
+- Done when: tests cover success, decline and a changed cart.
+
+### F6.8 "Get your product" page
+- What: route `/orders/:id`, behind sign-in. The step header on step 3, then per line the cover, name, seller, price and its keys, each with a "Copy" button that announces "Copied". A link to "My orders". Loading, not found and error states.
+- Where: `src/features/orders/`, `src/pages/`, `src/router/routes.tsx`, the step header.
+- Done when: tests cover the keys, copying and not found; checked by hand at 1280 px and 390 px.
+
+### F6.9 Orders page
+- What: `/orders` replaces "Coming soon", with the site header. Orders newest first: date, total, and per line the same content as in F6.8. Empty, loading and error states.
+- Where: `src/features/orders/`, `src/pages/`, `src/router/routes.tsx`.
+- Done when: tests cover a filled and an empty list; checked by hand at 1280 px and 390 px.
+
+### F6.10 Live updates
+- What: a socket middleware for `/ws`, connected only while signed in.
+  - `cart.invalidated` and `orders.invalidated` (names from `@shared/constants`) invalidate the matching RTK Query tags.
+  - Reconnect with a growing delay, and invalidate both after every reconnect. Log out closes the socket for good.
+- Where: `src/store/`, `src/api/`. The Vite proxy already forwards `/ws`.
+- Done when: tests with a fake socket cover the events, the reconnect and log out.
+
+```
+
+### [2026-12-13T12:29:31.680Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\dev.docs\task-tester.md
+old_string:
+- Done when: the result is in `status/tester.md`, with any bug named by task ID.
+
+new_string:
+- Done when: the result is in `status/tester.md`, with any bug named by task ID.
+
+## Phase 6b: Payment, keys, orders, live updates
+
+Two tasks, after B6.5 to B6.9 and F6.6 to F6.10. CI is still missing (D51).
+
+### T6.3 Checkout integration tests
+- Covers: B6.5 to B6.7
+- What: three tests in `app/backend/internal/catalog/checkout_integration_test.go`, set up as in T6.1. A keyless test offer can be bought only after its `license_keys` rows are added.
+  1. **Purchase:** buy two of an offer: the order has two different keys, the stock drops by two, the cart is empty and `GET /api/orders` lists the order.
+  2. **Declined card:** 402; keys, stock, cart and orders are unchanged.
+  3. **Last key:** two users buy the last key at the same time: one gets 201, the other 409, and one order exists.
+- Done when: the three tests pass against a real database.
+
+### T6.4 One browser run
+- Covers: B6.8, F6.7 to F6.10
+- What: once, with the `playwright-cli` skill, two tabs signed in as the same throwaway `@example.com` user, against a temporary database (not the dev one). Add an item in one tab and see the other update; pay with the succeeding test card; see the keys, then the order in "My orders" in the other tab without a reload. No test files.
+- Done when: the result is in `status/tester.md`, with any bug named by task ID.
+
+```
+
+### [2026-12-13T12:29:32.485Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\api.md has been updated successfully.
+```
+
+### [2026-12-13T12:29:33.315Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-backend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T12:29:34.165Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-frontend.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T12:29:34.251Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\dev.docs\task-tester.md has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T12:29:38.925Z] assistant
+
+The 6b tasks are written: B6.5–B6.9 for the backend, F6.6–F6.10 for the frontend and T6.3–T6.4 for the tester. I added the endpoints to [api.md](dev.docs/api.md) as "planned", and kept the 6a tester tasks, since that agent is still working on them.
+
+**Check these, because you only answered the key question.** The tasks assume the rest of my proposal:
+- **Paying:** "Card" offers a successful or a declined test card; PayPal and bank transfer always succeed.
+- **Changed cart:** if the total or stock changed, payment is refused and the page refreshes.
+- **Pages:** "Get your product" is `/orders/{id}`, and "My orders" is `/orders`. Both show the keys.
+- **Orders:** they keep their own copy of names, prices and keys, so reseeding doesn't erase them.
+- **Live updates:** only for signed-in users, and built last.
+
+I gave the backend agent the job of adding the three endpoints to `api/openapi.yaml`, so I didn't edit that file.
+
+Start the 6b agents after the tester finishes, since they share the same files. If the points above are right, I can also record them in `DECISIONS.md`.
+
+### [2026-12-13T12:30:56.290Z] assistant
+
+The tester finished: T6.1 and T6.2 both pass, with no bugs found.
+
+- **Cart tests:** three new tests in `cart_integration_test.go` (guest cart, merge at login, unavailable item) pass on a temporary database, along with the rest of the backend suite. Frontend lint, typecheck and 177 tests pass too, with a longer timeout than the default.
+- **Browser run:** product page → cart → register → payment page worked, with the same item and total and "Pay" disabled.
+
+Not covered: logging in (rather than registering) in the browser, the merge where the guest has the higher quantity, narrow screens, Firefox and Safari. I didn't rerun the new tests myself.
+
+So 6a is tested, and the 6b tasks are ready. It's a good point to commit, including the new key table, before starting the 6b backend agent.
+
+Should I mark the cart endpoints "verified" in `dev.docs/api.md` and record the 6b choices from my last message in `DECISIONS.md`?
+
+### [2026-12-13T12:30:56.968Z] user
+
+<task-notification>
+<task-id>a6f1dcd27afbb6102</task-id>
+<tool-use-id>toolu_01MjQQGbnKkZVNxChEpVDmht</tool-use-id>
+<output-file>C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\a6f1dcd27afbb6102.output</output-file>
+<status>completed</status>
+<summary>Agent "Run Phase 6a tests T6.1, T6.2" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>This agent's report was delivered to you as a message from "a6f1dcd27afbb6102" (its SubagentHandback call). Read it there; it is not repeated here.
+</result>
+<usage><subagent_tokens>104918</subagent_tokens><tool_uses>28</tool_uses><duration_ms>242001</duration_ms></usage>
+</task-notification>
+
+### [2026-12-13T12:36:18.400Z] user
+
+Pages: display only the orders page when the user clicks on its icon in the header. On the orders page, a list of orders will be displayed, and each order will have a details link which will navigate the user to the exact order page. With everything else, I agree with your suggestions. Examples of orders and order page attached
+
+### [2026-12-13T12:36:33.622Z] assistant
+
+You've approved the rest, so I'll record it and mark the cart endpoints "verified". Your screenshots change the page plan to three pages, so I'm updating the frontend and tester tasks to match.
+
+### [2026-12-13T12:36:48.824Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs6b.js" <<'EOF'
+const fs = require('fs');
+const files = {};
+const load = (f) => (files[f] ??= fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'));
+function edit(file, from, to, times = 1) {
+	const parts = load(file).split(from);
+	if (parts.length !== times + 1) throw new Error(`${file}: found ${parts.length - 1} of "${from}"`);
+	files[file] = parts.join(to);
+}
+function between(file, start, end, to) {
+	const text = load(file);
+	const a = text.indexOf(start);
+	const b = end ? text.indexOf(end) : text.length;
+	if (a < 0 || b < a) throw new Error(`${file}: no block "${start}"`);
+	files[file] = text.slice(0, a) + to + text.slice(b);
+}
+
+const d = 'DECISIONS.md';
+files[d] = load(d).replace(/\n*$/, '\n') + [
+	'| D122 | 6 | Owner decision: payment is simulated. "Card" offers a test card that succeeds or one that is declined, with nothing to type; PayPal and bank transfer succeed. Checkout buys the available lines in one transaction and refuses if the total or stock changed | No card data is ever handled, and the user never pays a total they did not see. A decline changes nothing. |',
+	'| D123 | 6 | An order keeps its own copy of names, prices, sellers and keys. `GET /api/orders` returns all of a user\'s orders, not paginated. Purchases add `sales` rows | Orders survive `seed -reset`. Pagination can wait; a demo account has few orders. Best sellers follow real purchases (D82). |',
+	'| D124 | 6 | `/ws` is for signed-in users and sends only `cart.invalidated` and `orders.invalidated` after a commit; the client refetches. Built last | No data on the socket to protect or keep in step. A guest\'s other tabs update on reload. |',
+	'| D125 | 6 | Owner request: a header icon opens `/orders`, a list with a "Details" link to `/orders/{id}`; "View key" there, and a successful payment, open `/orders/{id}/keys` ("Get your product"). Layout follows Eneba screenshots. Cashback, seller rating, print as a gift, report a problem and the activation and region links are left out | Matches the reference. There is nothing behind the omitted parts. Keys show on one page only. |',
+].join('\n') + '\n';
+
+const api = 'dev.docs/api.md';
+const cart = load(api).indexOf('### GET /api/cart');
+const checkout = load(api).indexOf('### Checkout, orders');
+let section = files[api].slice(cart, checkout).replace(/- Status: built/g, '- Status: verified (T6.1 and T6.2, 2026-12-13)');
+files[api] = files[api].slice(0, cart) + section + files[api].slice(checkout);
+edit(api, '- Used by: `/orders`\n- Tasks: B6.7, F6.9, T6.3', '- Used by: `/orders` (the list)\n- Tasks: B6.7, F6.9, T6.3');
+edit(api, '- Used by: "Get your product" page (`/orders/{id}`)\n- Tasks: B6.7, F6.8, T6.3', '- Used by: order page (`/orders/{id}`) and "Get your product" (`/orders/{id}/keys`)\n- Tasks: B6.7, F6.8, F6.11, T6.3');
+
+const f = 'dev.docs/task-frontend.md';
+edit(f, 'Decisions D109, D116, D120 and D121 apply.', 'Decisions D109, D116 and D120–D125 apply.');
+edit(f, 'There are no reference screenshots for the success and orders pages: use the look of the cart and payment pages.\n\nOrder: F6.6, then F6.7 to F6.10.',
+	'**Look:** the owner gave screenshots of Eneba\'s orders list, order page and "Get your product" page; F6.8, F6.9 and F6.11 describe them. The orders list and order page are **light** (white panels on a pale background, dark purple text); "Get your product" is dark like the cart. Build only what the tasks list (D125).\n\nOrder: F6.6, F6.7, F6.8, F6.9, F6.11, F6.10.');
+edit(f, 'On success go to `/orders/<id>`.', 'On success go to `/orders/<id>/keys`.');
+between(f, '### F6.8', '### F6.10', `### F6.8 "Get your product" page
+- What: route \`/orders/:id/keys\`, behind sign-in. The step header on step 3, the title "Get your product", then one card per line: cover, name, Region, Platform (skip if empty), "Product type: Digital key", and "Digital product key:" with each key large and centred, with a copy button that announces "Copied". Below the keys, "You can always find the code in My orders." with a "My orders" button. Loading, not found and error states.
+- Where: \`src/features/orders/\`, \`src/pages/\`, \`src/router/routes.tsx\`, the step header.
+- Done when: tests cover the keys, copying and not found; checked by hand at 1280 px and 390 px.
+
+### F6.9 Orders list
+- What: \`/orders\` replaces "Coming soon", with the site header. Title "Orders", a "Search by order ID" field with "Reset filters" (filters the loaded list), and a table, newest first: Date, Status ("Order fulfilled", green), Order title (first product, plus "+N more"), Order ID, Payment method, Total amount, and a "Details" link to \`/orders/<id>\`. **No keys here.** On mobile each order is a card. Empty, no-match, loading and error states.
+- Where: \`src/features/orders/\`, \`src/pages/\`, \`src/router/routes.tsx\`.
+- Done when: tests cover a filled list, the search and an empty list; checked by hand at 1280 px and 390 px.
+
+### F6.11 Order page and header icon
+- What:
+  - Route \`/orders/:id\`, behind sign-in, with the site header. "Ordered products / Delivery status": per line the cover, name, unit price and quantity, "Vendor: <seller>", "Order fulfilled" and a yellow "View key" to \`/orders/<id>/keys\`. "Payment details": "Payment complete", method and date. "Order summary": "Total amount". Loading, not found and error states.
+  - A "My orders" icon link in the header next to the cart, shown when signed in. The account menu keeps its "My orders" entry.
+- Where: \`src/features/orders/\`, \`src/pages/\`, \`src/router/routes.tsx\`, \`src/components/layout/Header.tsx\`.
+- Done when: tests cover the page, the "View key" link and the icon (signed in and out); checked by hand at 1280 px and 390 px.
+
+`);
+
+const t = 'dev.docs/task-tester.md';
+edit(t, '- Covers: B6.8, F6.7 to F6.10', '- Covers: B6.8, F6.7 to F6.11');
+edit(t, 'see the keys, then the order in "My orders" in the other tab without a reload.', 'see the keys on "Get your product". In the other tab, open the orders icon before paying and see the new order appear without a reload, then "Details" and "View key".');
+
+for (const [file, text] of Object.entries(files)) fs.writeFileSync(file, text);
+EOF
+node "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs6b.js" && git diff --stat -- DECISIONS.md dev.docs && grep -c "Status: verified (T6.1" dev.docs/api.md
+description: Record the 6b decisions and update the tasks
+```
+
+### [2026-12-13T12:36:51.948Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md              | 10 ++++--
+ dev.docs/api.md           | 76 ++++++++++++++++++++++++++++++++++++++++----
+ dev.docs/task-backend.md  | 69 ++++++++++++++++++++++------------------
+ dev.docs/task-frontend.md | 81 ++++++++++++++++++++++++-----------------------
+ dev.docs/task-tester.md   | 17 ++++++++++
+ 5 files changed, 174 insertions(+), 79 deletions(-)
+4
+```
+
+### [2026-12-13T12:36:56.571Z] assistant
+
+The tasks now follow your screenshots, the 6b choices are recorded in [DECISIONS.md](DECISIONS.md) (D122–D125), and the cart endpoints are marked "verified".
+
+**The pages:**
+
+| Page | Address | Shows |
+|---|---|---|
+| Orders list | `/orders` | Date, status, title, order ID, payment method, total, "Details" and search by order ID. No keys. |
+| Order page | `/orders/{id}` | Products, payment details, total and "View key" |
+| Get your product | `/orders/{id}/keys` | The keys, with copy buttons. You also land here right after paying. |
+
+**How I read "its icon in the header":** a new orders icon next to the cart, shown when you're signed in, that opens the list. "My orders" stays in the account menu too. If you meant only the menu entry, I'll remove the icon from the tasks.
+
+**Left out, since there's nothing behind them:** cashback, seller rating, "Print as a gift", "Report a problem", and the activation and region links.
+
+The backend tasks didn't need changes. These were document edits only, so I ran no tests.
+
+Next I'd commit what you have, then run the backend-developer agent on B6.5–B6.9. The frontend agent can run alongside it, and I'll give it your screenshots. Should I start both?
+
+### [2026-12-13T12:40:04.490Z] user
+
+yes, start both agents
+
+### [2026-12-13T12:40:11.088Z] assistant
+
+**tool_use: Agent**
+
+```
+description: Implement Phase 6b backend tasks
+subagent_type: backend-developer
+prompt:
+Please implement your Phase 6b tasks, B6.5 to B6.9, from dev.docs/task-backend.md, in that order. The contract is dev.docs/api.md (the "Checkout, orders and live updates" section); add its three endpoints to api/openapi.yaml, which is yours this phase. Decisions D9, D109, D113 and D121-D124 in DECISIONS.md apply. This is a student demo marketplace with simulated payment that the owner is building.
+
+The license_keys table already exists (app/backend/internal/platform/database/migrations/0008_license_keys.sql). The frontend agent is working at the same time in app/frontend; do not touch that folder. Branch feature/phase-6-cart-checkout is checked out. Existing uncommitted changes are expected; leave them. Do not run git commands that change anything, and do not read or edit .env. Do not use the owner's dev database or any backend the owner has running: use a temporary local PostgreSQL (C:\Program Files\PostgreSQL\16\bin) for database tests and checks. Stop and remove only what you started.
+
+Indent with tabs, write tests for new code, run gofmt, go vet, go build and go test, and report in status/backend.md. Only touch what your tasks name, plus your status and log files; if something else needs a change, report it.
+
+Logging: add only a short summary of your work to ai-logs/backend-developer.md.
+
+Finish with a short summary: what was built, check results, deviations from the contract, what you could not verify, and shortcuts worth recording.
+```
+
+### [2026-12-13T12:40:14.586Z] assistant
+
+**tool_use: Agent**
+
+```
+description: Implement Phase 6b frontend tasks
+subagent_type: frontend-developer
+prompt:
+Please implement your Phase 6b tasks, F6.6 to F6.11, from dev.docs/task-frontend.md, in the order it gives. The contract is dev.docs/api.md (the "Checkout, orders and live updates" section); decisions D109, D116 and D120-D125 in DECISIONS.md apply. This is a student demo marketplace with simulated payment that the owner is building.
+
+The owner's layout screenshots are in C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\ : 5.png (orders list), 6.png (order page), 7.png ("Get your product"). Use them for layout only; do not copy logos or images, and build only what the tasks list.
+
+The backend agent is building the endpoints at the same time in app/backend; do not touch that folder or api/openapi.yaml. Check your work with mocked fetch and socket, and for the browser use route mocks. Do not use the owner's dev database or any backend the owner has running. Branch feature/phase-6-cart-checkout is checked out. Existing uncommitted changes are expected; leave them. Do not run git commands that change anything, and do not read or edit .env. Put screenshots in the scratchpad, not in the repo. Stop only processes you started.
+
+Indent with tabs, use npm, write tests for new code, run lint, typecheck, tests and the build, and report in status/frontend.md. Only touch what your tasks name, plus your status and log files; if something else needs a change, report it.
+
+Logging: add only a short summary of your work to ai-logs/frontend-developer.md.
+
+Finish with a short summary: what was built, check results, what you could not verify, and shortcuts worth recording.
+```
+
+### [2026-12-13T12:40:14.700Z] tool
+
+**tool_result**
+
+```
+Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: ac2ce5d3653b5e155 (internal ID - do not mention to user. Use SendMessage with to: 'ac2ce5d3653b5e155', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.
+Do not duplicate this agent's work — avoid working with the same files or topics it is using.
+output_file: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\ac2ce5d3653b5e155.output
+Do NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.
+```
+
+### [2026-12-13T12:40:14.702Z] tool
+
+**tool_result**
+
+```
+Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a56d828ef1d482686 (internal ID - do not mention to user. Use SendMessage with to: 'a56d828ef1d482686', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.
+Do not duplicate this agent's work — avoid working with the same files or topics it is using.
+output_file: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\a56d828ef1d482686.output
+Do NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.
+```
+
+### [2026-12-13T12:40:16.530Z] assistant
+
+The backend agent (B6.5–B6.9) and the frontend agent (F6.6–F6.11) are now running in the background. The frontend one has your three new screenshots. Both are told to stay away from your dev database.
+
+I'll report when they finish, after checking their work together. Then the tester runs T6.3 and T6.4.
+
+### [2026-12-13T12:48:44.208Z] assistant
+
+The backend (B6.5–B6.9) is done. The agent reports that build and tests pass on a temporary database, and a smoke test of checkout and live updates worked. I haven't checked it myself yet. I'll do that together with the frontend, which is still running.
+
+### [2026-12-13T12:48:44.910Z] user
+
+<task-notification>
+<task-id>ac2ce5d3653b5e155</task-id>
+<tool-use-id>toolu_01QVYaKmUromnt3ZJCVNn74Z</tool-use-id>
+<output-file>C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\ac2ce5d3653b5e155.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement Phase 6b backend tasks" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>This agent's report was delivered to you as a message from "ac2ce5d3653b5e155" (its SubagentHandback call). Read it there; it is not repeated here.
+</result>
+<usage><subagent_tokens>152768</subagent_tokens><tool_uses>24</tool_uses><duration_ms>508195</duration_ms></usage>
+</task-notification>
+
+### [2026-12-13T12:50:38.663Z] assistant
+
+Both are finished. Now I'll run all checks on the combined code, with the database tests on a temporary database of mine.
+
+### [2026-12-13T12:50:41.983Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+S="C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad"
+PG="/c/Program Files/PostgreSQL/16/bin"
+ROOT=/c/Users/user/Desktop/eneba
+"$PG/initdb" -D "$S/pgv" -U t -A trust -E UTF8 >/dev/null && "$PG/pg_ctl" -D "$S/pgv" -l "$S/pgv.log" -o "-p 55441 -c listen_addresses=localhost" -w start >/dev/null && "$PG/createdb" -h localhost -p 55441 -U t tests
+cd $ROOT/app/backend
+echo "gofmt:"; gofmt -l .
+go vet ./... && echo vet ok
+TEST_DATABASE_URL="postgres://t@localhost:55441/tests?sslmode=disable" go test -count=1 -p 1 ./... 2>&1 | tail -25
+"$PG/pg_ctl" -D "$S/pgv" -w stop >/dev/null && rm -rf "$S/pgv" "$S/pgv.log"
+cd "$S/yamlcheck" && cp $ROOT/api/openapi.yaml o.yaml && go run .
+cd $ROOT/app/frontend
+npm run lint >/dev/null && echo lint ok
+npm run typecheck >/dev/null && echo typecheck ok
+npx vitest run 2>&1 | grep -E "Test Files|Tests |FAIL|✗" | head -15
+npm run build 2>&1 | tail -2
+cd $ROOT && git status --short
+description: Run all backend, contract and frontend checks
+timeout: 600000
+```
+
+### [2026-12-13T12:52:43.575Z] tool
+
+**tool_result**
+
+```
+gofmt:
+vet ok
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth	6.265s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/cart	4.288s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	8.481s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	2.479s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/orders	13.466s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/payment	1.406s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.511s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.874s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.570s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	2.282s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	2.412s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.816s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	2.201s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	3.327s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	2.528s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/realtime	3.569s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	2.422s
+/usr/bin/bash: line 25: cd: C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/yamlcheck: No such file or directory
+lint ok
+typecheck ok
+ Test Files  36 passed (36)
+      Tests  204 passed (204)
+
+[32m✓ built in 339ms[39m
+ M DECISIONS.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/backend-developer.md
+ M ai-logs/frontend-developer.md
+ M ai-logs/qa-tester.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M ai-logs/raw/backend-developer.full.md
+ M ai-logs/raw/frontend-developer.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/go.mod
+ M app/backend/go.sum
+ M app/backend/internal/cart/handler_test.go
+ M app/backend/internal/cart/repository.go
+ M app/backend/internal/cart/repository_test.go
+ M app/backend/internal/cart/service.go
+ M app/backend/internal/catalog/auth_integration_test.go
+ M app/backend/internal/catalog/home_integration_test.go
+ M app/backend/internal/catalog/product_integration_test.go
+ M app/backend/internal/catalog/repository_test.go
+ M app/backend/internal/catalog/search_integration_test.go
+ M app/backend/internal/catalog/seed.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M app/frontend/src/api/api.ts
+ M app/frontend/src/components/layout/Header.tsx
+ M app/frontend/src/features/auth/AccountMenu.test.tsx
+ M app/frontend/src/features/cart/components/CheckoutHeader.tsx
+ M app/frontend/src/index.css
+ M app/frontend/src/pages/AuthPage.test.tsx
+ M app/frontend/src/pages/CheckoutLayout.tsx
+ D app/frontend/src/pages/ComingSoonPage.tsx
+ M app/frontend/src/pages/PaymentPage.test.tsx
+ M app/frontend/src/pages/PaymentPage.tsx
+ M app/frontend/src/router/RequireAuth.test.tsx
+ M app/frontend/src/router/routes.tsx
+ M app/frontend/src/store/store.ts
+ M app/frontend/src/test/mockApi.ts
+ M app/frontend/src/test/setup.ts
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+ M status/frontend.md
+ M status/tester.md
+?? ai-logs/raw/qa-tester.full.md
+?? app/backend/internal/catalog/cart_integration_test.go
+?? app/backend/internal/catalog/license_keys_test.go
+?? app/backend/internal/orders/
+?? app/backend/internal/payment/
+?? app/backend/internal/platform/database/migrations/0008_license_keys.sql
+?? app/backend/internal/platform/database/migrations/0009_orders.sql
+?? app/backend/internal/realtime/
+?? app/frontend/src/api/orders.test.ts
+?? app/frontend/src/api/orders.ts
+?? app/frontend/src/features/orders/
+?? app/frontend/src/pages/OrderKeysPage.test.tsx
+?? app/frontend/src/pages/OrderKeysPage.tsx
+?? app/frontend/src/pages/OrderPage.test.tsx
+?? app/frontend/src/pages/OrderPage.tsx
+?? app/frontend/src/pages/OrdersPage.test.tsx
+?? app/frontend/src/pages/OrdersPage.tsx
+?? app/frontend/src/store/socketMiddleware.test.ts
+?? app/frontend/src/store/socketMiddleware.ts
+```
+
+### [2026-12-13T12:52:48.711Z] assistant
+
+Phase 6b is built on both sides, and the combined code passes: all backend tests including the database ones, frontend lint, typecheck, 204 tests and the build. Nothing is committed.
+
+**What works:** paying with the test cards or the other methods, "Get your product" with copyable keys, the orders list and order page, the header orders icon, and live updates between tabs.
+
+**Not yet proven:** the frontend has only run against fake data, never against the real backend. The tester's browser run (T6.4) is where that gets checked, so treat 6b as unfinished until then. It also tests two people buying the last key at once.
+
+**To try it yourself:** restart your backend. It will apply the two new migrations to your dev database (keys and orders).
+
+**Additions you didn't ask for:**
+- A change to cart removal, so it can't deadlock with a payment happening at the same moment.
+- A new Go library for live updates (`coder/websocket`).
+- A deleted "Coming soon" page, which nothing used anymore.
+
+I didn't re-check that the edited API file parses; the backend agent reports that it does.
+
+Should I run the qa-tester on T6.3 and T6.4, mark the new endpoints "built" in `dev.docs/api.md`, and record the agents' shortcuts in `DECISIONS.md`?
+
+### [2026-12-13T13:12:06.152Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\ai-logs\raw\qa-tester.full.md in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+I checked manually, everything works, but I want you to remove separate orders icon next to user icon, in user dropdown menu is enough
+
+### [2026-12-13T13:12:10.046Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: My orders|OrdersLink|OrdersButton|OrdersIcon
+path: c:\Users\user\Desktop\eneba\app\frontend\src
+output_mode: content
+-n: true
+```
+
+### [2026-12-13T13:12:10.110Z] tool
+
+**tool_result**
+
+```
+app\frontend\src\components\layout\Header.tsx:21:							<Link to="/orders" aria-label="My orders" title="My orders" className="flex size-10 shrink-0 items-center justify-center hover:text-accent">
+app\frontend\src\features\auth\AccountMenu.test.tsx:42:	expect(within(menu()!).getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+app\frontend\src\features\auth\AccountMenu.tsx:95:								My orders
+app\frontend\src\features\orders\components\OrderState.tsx:19:					Back to My orders
+app\frontend\src\pages\OrderKeysPage.test.tsx:22:	expect(screen.getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+app\frontend\src\pages\OrderKeysPage.tsx:22:						<p>You can always find the code in My orders.</p>
+app\frontend\src\pages\OrderKeysPage.tsx:24:							My orders
+app\frontend\src\pages\OrderPage.test.tsx:34:test('the header has a "My orders" icon when signed in', async () => {
+app\frontend\src\pages\OrderPage.test.tsx:37:	expect(await screen.findByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+app\frontend\src\pages\OrderPage.test.tsx:40:test('the header has no "My orders" icon when signed out', async () => {
+app\frontend\src\pages\OrderPage.test.tsx:44:	expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();
+app\frontend\src\pages\PaymentPage.tsx:117:							{ERRORS[cartErrorCode(error) ?? ''] ?? 'Could not complete the payment. Check My orders before trying again.'}
+```
+
+### [2026-12-13T13:12:10.440Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+```
+
+### [2026-12-13T13:12:10.483Z] tool
+
+**tool_result**
+
+```
+1	import { Link } from 'react-router';
+2	import logo from '../../assets/eneba-logo.svg';
+3	import { AccountMenu, useUser } from '../../features/auth';
+4	import { CartButton } from '../../features/cart';
+5	import { CategoriesMenu } from '../../features/categories';
+6	import { SearchBar } from '../../features/search';
+7	
+8	export default function Header() {
+9		const { user } = useUser();
+10	
+11		return (
+12			<header className="relative border-b border-line">
+13				<div className="mx-auto flex h-(--header-height) max-w-page items-center gap-4 px-4">
+14					<Link to="/">
+15						<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
+16					</Link>
+17					<div className="flex min-w-0 flex-1 items-center justify-end gap-2 lg:justify-between lg:gap-4">
+18						<SearchBar />
+19						<div className="flex items-center gap-1 lg:ml-auto lg:gap-3">
+20							{user && (
+21								<Link to="/orders" aria-label="My orders" title="My orders" className="flex size-10 shrink-0 items-center justify-center hover:text-accent">
+22									<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-[1.5625rem]">
+23										<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21z" />
+24										<path d="M8.5 8h7M8.5 12h7" />
+25									</svg>
+26								</Link>
+27							)}
+28							<CartButton />
+29							<AccountMenu />
+30						</div>
+31					</div>
+32				</div>
+33				<nav aria-label="Main" className="bg-black/25">
+34					<div className="mx-auto flex h-10 max-w-page items-center gap-6 px-4">
+35						<CategoriesMenu />
+36					</div>
+37				</nav>
+38			</header>
+39		);
+40	}
+41
+```
+
+### [2026-12-13T13:12:11.467Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git diff -- app/frontend/src/features/auth/AccountMenu.test.tsx app/frontend/src/pages/AuthPage.test.tsx app/frontend/src/router/RequireAuth.test.tsx app/frontend/src/components/layout/Header.tsx; ls app/frontend/src/features/orders app/frontend/src/features/orders/*
+description: Show what the icon changed in header and tests
+```
+
+### [2026-12-13T13:12:12.218Z] tool
+
+**tool_result**
+
+```
+diff --git a/app/frontend/src/components/layout/Header.tsx b/app/frontend/src/components/layout/Header.tsx
+index 72a7c07..c6f648c 100644
+--- a/app/frontend/src/components/layout/Header.tsx
++++ b/app/frontend/src/components/layout/Header.tsx
+@@ -1,11 +1,13 @@
+ import { Link } from 'react-router';
+ import logo from '../../assets/eneba-logo.svg';
+-import { AccountMenu } from '../../features/auth';
++import { AccountMenu, useUser } from '../../features/auth';
+ import { CartButton } from '../../features/cart';
+ import { CategoriesMenu } from '../../features/categories';
+ import { SearchBar } from '../../features/search';
+ 
+ export default function Header() {
++	const { user } = useUser();
++
+ 	return (
+ 		<header className="relative border-b border-line">
+ 			<div className="mx-auto flex h-(--header-height) max-w-page items-center gap-4 px-4">
+@@ -15,6 +17,14 @@ export default function Header() {
+ 				<div className="flex min-w-0 flex-1 items-center justify-end gap-2 lg:justify-between lg:gap-4">
+ 					<SearchBar />
+ 					<div className="flex items-center gap-1 lg:ml-auto lg:gap-3">
++						{user && (
++							<Link to="/orders" aria-label="My orders" title="My orders" className="flex size-10 shrink-0 items-center justify-center hover:text-accent">
++								<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-[1.5625rem]">
++									<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21z" />
++									<path d="M8.5 8h7M8.5 12h7" />
++								</svg>
++							</Link>
++						)}
+ 						<CartButton />
+ 						<AccountMenu />
+ 					</div>
+diff --git a/app/frontend/src/features/auth/AccountMenu.test.tsx b/app/frontend/src/features/auth/AccountMenu.test.tsx
+index 1b5fb0b..85512e3 100644
+--- a/app/frontend/src/features/auth/AccountMenu.test.tsx
++++ b/app/frontend/src/features/auth/AccountMenu.test.tsx
+@@ -1,4 +1,4 @@
+-import { screen } from '@testing-library/react';
++import { screen, within } from '@testing-library/react';
+ import userEvent from '@testing-library/user-event';
+ import { expect, test, vi } from 'vitest';
+ import { mockAuth, user } from '../../test/mockApi';
+@@ -38,9 +38,10 @@ test('signed in: the menu closes with Escape and an outside click', async () =>
+ 	const button = await screen.findByRole('button', account);
+ 
+ 	await userEvent.click(button);
+-	expect(screen.getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
++	const menu = () => document.getElementById(button.getAttribute('aria-controls') ?? '');
++	expect(within(menu()!).getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+ 	await userEvent.keyboard('{Escape}');
+-	expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();
++	expect(button).toHaveAttribute('aria-expanded', 'false');
+ 	expect(button).toHaveFocus();
+ 
+ 	await userEvent.click(button);
+diff --git a/app/frontend/src/pages/AuthPage.test.tsx b/app/frontend/src/pages/AuthPage.test.tsx
+index 3f3b9cb..2b87446 100644
+--- a/app/frontend/src/pages/AuthPage.test.tsx
++++ b/app/frontend/src/pages/AuthPage.test.tsx
+@@ -18,7 +18,7 @@ test('log in posts the credentials and returns to ref; no site header', async ()
+ 
+ 	await submit('Log in', `  ${user.email} `);
+ 
+-	expect(await screen.findByRole('heading', { name: 'My orders' })).toBeInTheDocument();
++	expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();
+ 	expect(router.state.location.pathname).toBe('/orders');
+ 	expect(posts).toEqual([{ path: '/api/auth/login', body: { email: user.email, password: 'long enough' } }]);
+ });
+@@ -32,7 +32,7 @@ test('the link to the other page keeps ref, and register returns to it', async (
+ 
+ 	await submit('Create account');
+ 
+-	expect(await screen.findByRole('heading', { name: 'My orders' })).toBeInTheDocument();
++	expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();
+ 	expect(posts[0].path).toBe('/api/auth/register');
+ });
+ 
+diff --git a/app/frontend/src/router/RequireAuth.test.tsx b/app/frontend/src/router/RequireAuth.test.tsx
+index 88f0b82..633c5a9 100644
+--- a/app/frontend/src/router/RequireAuth.test.tsx
++++ b/app/frontend/src/router/RequireAuth.test.tsx
+@@ -27,5 +27,5 @@ test('a failed check offers a retry instead of redirecting', async () => {
+ test('a signed-in visitor sees the page', async () => {
+ 	mockAuth({ signedIn: true });
+ 	renderRoute('/orders');
+-	expect(await screen.findByText('Coming soon.')).toBeInTheDocument();
++	expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();
+ });
+app/frontend/src/features/orders/index.ts
+
+app/frontend/src/features/orders:
+components
+index.ts
+utils
+
+app/frontend/src/features/orders/components:
+CopyKey.tsx
+KeyCard.tsx
+LightPage.tsx
+OrderDetails.tsx
+OrderList.tsx
+OrderState.tsx
+
+app/frontend/src/features/orders/utils:
+formatDate.ts
+```
+
+### [2026-12-13T13:12:15.652Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\pages\OrderPage.test.tsx
+```
+
+### [2026-12-13T13:12:15.696Z] tool
+
+**tool_result**
+
+```
+1	import { screen, within } from '@testing-library/react';
+2	import userEvent from '@testing-library/user-event';
+3	import { expect, test } from 'vitest';
+4	import { mockShop, order } from '../test/mockApi';
+5	import { renderRoute } from '../test/render';
+6	
+7	test('shows the products, the payment and the total, and no keys', async () => {
+8		mockShop({ orders: [order()] });
+9		const { router } = renderRoute('/orders/7');
+10	
+11		const products = await screen.findByRole('region', { name: 'Ordered products' });
+12		for (const text of ['Star Farm', '€5.99 × 2', 'Vendor: KeyVault', 'Order fulfilled']) {
+13			expect(products).toHaveTextContent(text);
+14		}
+15		const payment = screen.getByRole('region', { name: 'Payment details' });
+16		expect(payment).toHaveTextContent('Payment complete');
+17		expect(payment).toHaveTextContent('Payment method: Credit or debit card');
+18		expect(payment).toHaveTextContent('Payment date: 13/12/2026');
+19		expect(screen.getByRole('region', { name: 'Order summary' })).toHaveTextContent('Total amount:€11.98');
+20		expect(document.body).not.toHaveTextContent('DEMO-');
+21	
+22		const link = within(products).getByRole('link', { name: 'View key for Star Farm' });
+23		expect(link).toHaveAttribute('href', '/orders/7/keys');
+24		await userEvent.click(link);
+25		expect(router.state.location.pathname).toBe('/orders/7/keys');
+26	});
+27	
+28	test('an unknown order is not found', async () => {
+29		mockShop();
+30		renderRoute('/orders/999');
+31		expect(await screen.findByText('Order not found')).toBeInTheDocument();
+32	});
+33	
+34	test('the header has a "My orders" icon when signed in', async () => {
+35		mockShop();
+36		renderRoute('/store');
+37		expect(await screen.findByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+38	});
+39	
+40	test('the header has no "My orders" icon when signed out', async () => {
+41		mockShop({ signedIn: false });
+42		renderRoute('/store');
+43		await screen.findByRole('link', { name: 'Log in' });
+44		expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();
+45	});
+46
+```
+
+### [2026-12-13T13:12:16.128Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\features\auth\AccountMenu.test.tsx
+limit: 50
+```
+
+### [2026-12-13T13:12:16.168Z] tool
+
+**tool_result**
+
+```
+1	import { screen, within } from '@testing-library/react';
+2	import userEvent from '@testing-library/user-event';
+3	import { expect, test, vi } from 'vitest';
+4	import { mockAuth, user } from '../../test/mockApi';
+5	import { renderRoute } from '../../test/render';
+6	
+7	const account = { name: `Account: ${user.email}` };
+8	
+9	test('signed out: Log in and Register carry the current page in ref', async () => {
+10		mockAuth();
+11		renderRoute('/store?genre=RPG');
+12		const ref = '?ref=%2Fstore%3Fgenre%3DRPG';
+13		expect(await screen.findByRole('link', { name: 'Log in' })).toHaveAttribute('href', `/login${ref}`);
+14		expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', `/register${ref}`);
+15	});
+16	
+17	test('signed out on mobile: the account icon opens Log in and Register', async () => {
+18		mockAuth();
+19		renderRoute('/');
+20		await userEvent.click(await screen.findByRole('button', { name: 'Account' }));
+21		// The desktop pair plus the panel's pair; CSS shows one of them.
+22		expect(screen.getAllByRole('link', { name: 'Log in' })).toHaveLength(2);
+23		expect(screen.getAllByRole('link', { name: 'Register' })).toHaveLength(2);
+24		await userEvent.keyboard('{Escape}');
+25		expect(screen.getAllByRole('link', { name: 'Log in' })).toHaveLength(1);
+26	});
+27	
+28	test('shows nothing in the account spot while getMe is loading', () => {
+29		vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
+30		renderRoute('/');
+31		expect(screen.queryByRole('link', { name: 'Log in' })).not.toBeInTheDocument();
+32		expect(screen.queryByRole('button', { name: /Account/ })).not.toBeInTheDocument();
+33	});
+34	
+35	test('signed in: the menu closes with Escape and an outside click', async () => {
+36		mockAuth({ signedIn: true });
+37		renderRoute('/');
+38		const button = await screen.findByRole('button', account);
+39	
+40		await userEvent.click(button);
+41		const menu = () => document.getElementById(button.getAttribute('aria-controls') ?? '');
+42		expect(within(menu()!).getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+43		await userEvent.keyboard('{Escape}');
+44		expect(button).toHaveAttribute('aria-expanded', 'false');
+45		expect(button).toHaveFocus();
+46	
+47		await userEvent.click(button);
+48		await userEvent.click(screen.getByRole('main'));
+49		expect(button).toHaveAttribute('aria-expanded', 'false');
+50	});
+```
+
+### [2026-12-13T13:12:18.884Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+old_string:
+						{user && (
+							<Link to="/orders" aria-label="My orders" title="My orders" className="flex size-10 shrink-0 items-center justify-center hover:text-accent">
+								<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-[1.5625rem]">
+									<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21z" />
+									<path d="M8.5 8h7M8.5 12h7" />
+								</svg>
+							</Link>
+						)}
+
+new_string: 
+```
+
+### [2026-12-13T13:12:19.718Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+old_string: import { AccountMenu, useUser } from '../../features/auth';
+new_string: import { AccountMenu } from '../../features/auth';
+```
+
+### [2026-12-13T13:12:20.499Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx
+old_string:
+export default function Header() {
+	const { user } = useUser();
+
+	return (
+new_string:
+export default function Header() {
+	return (
+```
+
+### [2026-12-13T13:12:22.112Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\pages\OrderPage.test.tsx
+old_string:
+
+test('the header has a "My orders" icon when signed in', async () => {
+	mockShop();
+	renderRoute('/store');
+	expect(await screen.findByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+});
+
+test('the header has no "My orders" icon when signed out', async () => {
+	mockShop({ signedIn: false });
+	renderRoute('/store');
+	await screen.findByRole('link', { name: 'Log in' });
+	expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();
+});
+
+new_string: 
+```
+
+### [2026-12-13T13:12:23.844Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\features\auth\AccountMenu.test.tsx
+old_string:
+	const menu = () => document.getElementById(button.getAttribute('aria-controls') ?? '');
+	expect(within(menu()!).getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+	await userEvent.keyboard('{Escape}');
+	expect(button).toHaveAttribute('aria-expanded', 'false');
+new_string:
+	expect(screen.getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+	await userEvent.keyboard('{Escape}');
+	expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();
+```
+
+### [2026-12-13T13:12:24.689Z] assistant
+
+**tool_use: Edit**
+
+```
+replace_all: false
+file_path: c:\Users\user\Desktop\eneba\app\frontend\src\features\auth\AccountMenu.test.tsx
+old_string: import { screen, within } from '@testing-library/react';
+new_string: import { screen } from '@testing-library/react';
+```
+
+### [2026-12-13T13:12:25.849Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: Set-Location app/frontend; npm run lint; "lint exit $LASTEXITCODE"; npm run typecheck; "typecheck exit $LASTEXITCODE"; npx vitest run --testTimeout=30000 2>$null | Select-String "Test Files|Tests |FAIL"; "test exit $LASTEXITCODE"; npm run build | Select-Object -Last 2; "build exit $LASTEXITCODE"
+description: Run frontend lint, typecheck, tests and build
+timeout: 600000
+```
+
+### [2026-12-13T13:12:26.829Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T13:12:27.684Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T13:12:27.751Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\app\frontend\src\components\layout\Header.tsx has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T13:12:27.847Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\app\frontend\src\pages\OrderPage.test.tsx has been updated successfully. (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T13:12:27.915Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\app\frontend\src\features\auth\AccountMenu.test.tsx has been updated successfully.
+```
+
+### [2026-12-13T13:12:27.967Z] tool
+
+**tool_result**
+
+```
+The file c:\Users\user\Desktop\eneba\app\frontend\src\features\auth\AccountMenu.test.tsx has been updated successfully.
+```
+
+### [2026-12-13T13:12:55.969Z] tool
+
+**tool_result**
+
+```
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+lint exit 0
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+typecheck exit 0
+
+ Test Files  36 passed (36)
+      Tests  202 passed (202)
+   Duration  16.75s (environment 65%, tests 20%, setup 8%, import 5%, transform 2%)
+test exit 0
+
+✓ built in 350ms
+build exit 0
+```
+
+### [2026-12-13T13:12:59.509Z] assistant
+
+The separate orders icon is gone, and "My orders" is now only in the account dropdown. I removed its two tests; lint, typecheck, 202 tests and the build pass.
+
+The docs still mention the icon (D125 in [DECISIONS.md](../../DECISIONS.md), task F6.11 and the T6.4 browser run), so they're now out of date.
+
+Since you've checked it by hand, I'd finish 6b with these:
+1. Fix those three mentions of the icon.
+2. Mark the new endpoints "built" in `dev.docs/api.md` and record the agents' shortcuts in `DECISIONS.md`.
+3. Run the qa-tester on T6.3 and T6.4. I'd still do this: two people buying the last key at once is hard to check by hand.
+
+Should I do all three?
+
+### [2026-12-13T13:13:29.614Z] user
+
+yes, do all three
+
+### [2026-12-13T13:13:42.504Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba && cat > "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs6c.js" <<'EOF'
+const fs = require('fs');
+const files = {};
+const load = (f) => (files[f] ??= fs.readFileSync(f, 'utf8'));
+function edit(file, from, to, times = 1) {
+	const parts = load(file).split(from);
+	if (parts.length !== times + 1) throw new Error(`${file}: found ${parts.length - 1} of "${from}"`);
+	files[file] = parts.join(to);
+}
+
+const d = 'DECISIONS.md';
+edit(d, '| D125 | 6 |', '| D125 | 6 (header icon removed by D126) |');
+files[d] = files[d].replace(/\n*$/, '\n') + [
+	'| D126 | 6 | Owner request: there is no orders icon in the header; `/orders` opens from "My orders" in the account menu | One way in is enough. |',
+	'| D127 | 6 | Backend shortcuts: the simulated payment runs inside the database transaction; `/ws` checks sign-in only at the handshake, has no connection limit and works for one server instance; only the buyer is notified after a checkout; responses with keys send `Cache-Control: no-store` | A real payment provider would need reserved keys and a second transaction. The socket carries no data. Others see a stock change on their next fetch. Keys are not cached. |',
+	'| D128 | 6 | Frontend shortcuts: the light order pages keep their colours outside `tokens.css`; the socket refetches on every open and retries every 30 s while the session is expired; the order ID search filters only the loaded list; on "Get your product" the Cart and Payment steps are not links | Small and contained. `GET /api/orders` returns everything (D123), so the search sees all orders. |',
+].join('\n') + '\n';
+
+const api = 'dev.docs/api.md';
+const start = load(api).indexOf('### Checkout, orders');
+const end = files[api].indexOf('<!--\nTemplate') >= 0 ? files[api].indexOf('<!--\nTemplate') : files[api].indexOf('<!--\r\nTemplate');
+if (start < 0 || end < start) throw new Error('api.md: section not found');
+const section = files[api].slice(start, end);
+if (section.split('- Status: planned').length !== 5) throw new Error('api.md: expected 4 planned endpoints');
+files[api] = files[api].slice(0, start) + section.replace(/- Status: planned/g, '- Status: built') + files[api].slice(end);
+
+const f = 'dev.docs/task-frontend.md';
+edit(f, '### F6.11 Order page and header icon', '### F6.11 Order page');
+edit(f, '  - A "My orders" icon link in the header next to the cart, shown when signed in. The account menu keeps its "My orders" entry.\n', '  - The page is reached from the orders list; `/orders` opens from the account menu. No header icon (D126).\n');
+edit(f, ', `src/router/routes.tsx`, `src/components/layout/Header.tsx`.\n- Done when: tests cover the page, the "View key" link and the icon (signed in and out)', ', `src/router/routes.tsx`.\n- Done when: tests cover the page and the "View key" link');
+
+edit('dev.docs/task-tester.md', 'open the orders icon before paying', 'open "My orders" from the account menu before paying');
+
+for (const [file, text] of Object.entries(files)) fs.writeFileSync(file, text);
+EOF
+node "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/docs6c.js" && git diff --stat -- DECISIONS.md dev.docs && grep -c "Status: built" dev.docs/api.md && grep -n "icon" dev.docs/task-frontend.md dev.docs/task-tester.md
+description: Update the icon mentions, endpoint statuses and shortcuts
+```
+
+### [2026-12-13T13:13:44.094Z] tool
+
+**tool_result**
+
+```
+DECISIONS.md              | 13 ++++++--
+ dev.docs/api.md           | 76 ++++++++++++++++++++++++++++++++++++++++----
+ dev.docs/task-backend.md  | 69 ++++++++++++++++++++++------------------
+ dev.docs/task-frontend.md | 81 ++++++++++++++++++++++++-----------------------
+ dev.docs/task-tester.md   | 17 ++++++++++
+ 5 files changed, 177 insertions(+), 79 deletions(-)
+15
+dev.docs/task-frontend.md:51:  - The page is reached from the orders list; `/orders` opens from the account menu. No header icon (D126).
+```
+
+### [2026-12-13T13:13:47.592Z] assistant
+
+**tool_use: Agent**
+
+```
+description: Run Phase 6b tests T6.3, T6.4
+subagent_type: qa-tester
+prompt:
+Please do your Phase 6b tasks, T6.3 and T6.4, from dev.docs/task-tester.md. The contract is dev.docs/api.md (the "Checkout, orders and live updates" section) and api/openapi.yaml; decisions D109-D128 in DECISIONS.md apply. This is a student demo marketplace with simulated payment that the owner is building.
+
+Note D126: there is no orders icon in the header; "My orders" is in the account menu.
+
+Branch feature/phase-6-cart-checkout is checked out. Existing uncommitted changes are expected; leave them. Do not run git commands that change anything, and do not read or edit .env. Do not use the owner's dev database or any backend or dev server the owner has running: for both tasks use a temporary local PostgreSQL (C:\Program Files\PostgreSQL\16\bin), seed it, run your own servers on free ports, and stop and remove only what you started.
+
+Report in status/tester.md as your task file describes. Do not fix application bugs; report them. Add only a short summary of your work to ai-logs/qa-tester.md.
+```
+
+### [2026-12-13T13:13:47.759Z] tool
+
+**tool_result**
+
+```
+Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: ac2334633ae2222a6 (internal ID - do not mention to user. Use SendMessage with to: 'ac2334633ae2222a6', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.
+Do not duplicate this agent's work — avoid working with the same files or topics it is using.
+output_file: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\ac2334633ae2222a6.output
+Do NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.
+```
+
+### [2026-12-13T13:13:50.117Z] assistant
+
+The docs are updated: the icon mentions are fixed (D126), the four new endpoints are marked "built", and the agents' shortcuts are recorded (D127 and D128).
+
+The qa-tester is now running T6.3 and T6.4 in the background, on a temporary database so your data isn't touched. I'll report when it finishes. After that, what's left for Phase 6 is the handoff note, `README.md` and the timeline, if you want them as in earlier phases.
+
+### [2026-12-13T13:19:30.027Z] assistant
+
+The tester finished: **T6.3 and T6.4 both pass, with no bugs found.** Phase 6 is built and tested.
+
+- **Buying:** two different keys, stock goes down by two, and the cart empties.
+- **Declined card:** nothing changes.
+- **Last key bought by two people at once:** one gets it, the other is refused, and only one order exists.
+- **Two tabs:** adding to the cart and the new order both showed up in the other tab without a reload.
+
+The full backend tests, frontend lint, typecheck and 202 tests pass. The browser run didn't cover a declined card, reconnecting after a dropped connection, narrow screens, Firefox or Safari. I didn't rerun the new tests myself.
+
+**Before you deploy:** the two new migrations run when the server starts, and they create a key for every unit of stock in your production database.
+
+To close Phase 6 as you did earlier phases, I'd write `docs/phase-notes/phase-6-cart-checkout.md` (with a suggested commit message and PR description), update `README.md` and `ai-logs/timeline.md`, and mark the 6b endpoints "verified" in `dev.docs/api.md`.
+
+Should I write those?
+
+### [2026-12-13T13:19:30.729Z] user
+
+<task-notification>
+<task-id>ac2334633ae2222a6</task-id>
+<tool-use-id>toolu_01SmcXVVmrKm4AbKdhSUzoAS</tool-use-id>
+<output-file>C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\ac2334633ae2222a6.output</output-file>
+<status>completed</status>
+<summary>Agent "Run Phase 6b tests T6.3, T6.4" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>This agent's report was delivered to you as a message from "ac2334633ae2222a6" (its SubagentHandback call). Read it there; it is not repeated here.
+</result>
+<usage><subagent_tokens>105488</subagent_tokens><tool_uses>27</tool_uses><duration_ms>338684</duration_ms></usage>
+</task-notification>
+
+### [2026-12-13T14:33:29.712Z] user
+
+<ide_opened_file>The user opened the file c:\Users\user\Desktop\eneba\app\frontend\src\api\api.ts in the IDE. This may or may not be related to the current task.</ide_opened_file>
+
+yes, write them
+
+### [2026-12-13T14:14:03.443Z] user
+
+This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
+
+
+Summary:
+1. Primary Request and Intent:
+The user runs a multi-phase student course project (Eneba-style game-key marketplace demo; Go backend, React frontend, Postgres) with agents (team-lead, backend-developer, frontend-developer, qa-tester). This session covered: Phase 4 review/close, Phase 5 discuss/check/close, then Phase 6 split into 6a (cart, cart page, payment page) and 6b (fake payment, user receiving key, orders page, live sync). 6a and 6b are now both implemented and tested. The last thing I did was report the QA results and ask whether to write the Phase 6 close-out files (not yet answered).
+
+Phase 6 requests in order: discussed user's cart plan; "Summary and payment method layout with Pay disabled; the rest is fine."; "yes, write them up" (with screenshots); run backend-developer and frontend-developer agents (several retries due to safeguard interrupts); approved fixing the logging line in agent files; "cart implementation of phase 6 is finished, check what was done and lets move to second part of 6 phase"; "Create the key table, update the docs and run the qa-tester. ... it should have the offer id inside, and in the offers table the attribute stock_count should have a functional dependency on the number of keys which hold the same offer id inside."; "update tasks for agents in dev.docs for this part"; gave screenshots of orders/order/get-your-product pages and agreed to all 6b suggestions; "yes, start both agents"; "I checked manually, everything works, but I want you to remove separate orders icon next to user icon, in user dropdown menu is enough"; "yes, do all three" (fix icon mentions in docs; mark new endpoints built + record agent shortcuts; run qa-tester on T6.3/T6.4) — all done.
+
+2. Key Technical Concepts:
+- Go (chi, pgx, goose, golang-jwt HS256, bcrypt, github.com/coder/websocket), React + TypeScript + Vite + RTK Query + Tailwind (5px spacing), Vitest.
+- 6a: server-side cart, guest cookie `eia_cart` (hash stored), merge on login/register, limits 10 per offer/20 lines, unavailable lines kept and excluded.
+- 6b: `license_keys` table with DB triggers keeping `offers.stock_count` = count of available keys; simulated PaymentProvider (test card succeeds/declines; PayPal/bank succeed); POST /api/checkout in one transaction with FOR UPDATE SKIP LOCKED in offer_id order; orders keep copies of names/prices/keys; /ws sends cart.invalidated / orders.invalidated to signed-in users.
+- Routes (D120/D125/D126): cart page `/checkout` (guests), payment `/payment` (sign-in), `/orders` list (from account menu "My orders" only, no header icon), `/orders/{id}` order page, `/orders/{id}/keys` "Get your product". Header cart icon opens a dropdown.
+- Project conventions: DECISIONS.md rows `| D<n> | <phase> | decision | why. |`, superseded entries annotated in Phase column; docs/phase-notes/phase-N-*.md handoff note per phase (with suggested commit message and draft PR into `development`); ai-logs/timeline.md task lines; README is a per-phase status page; api/openapi.yaml is the contract, dev.docs/api.md the summary; dev.docs/task-*.md briefs; status/*.md by agents.
+- User's global CLAUDE.md: answer in English; after any change explain what was done and why; ALWAYS ASK before editing/creating/deleting files without explicit permission; only touch files the user names (suggest others and wait); git actions only when explicitly asked; indent with tabs; npm; after changes run lint, typecheck, tests and report; write tests for new code; Windows, prefer PowerShell.
+- Ponytail mode (full): smallest complete change; end replies with a line or two on what was skipped/not checked and risks. Auto mode was active earlier: when asking approval, end with the question in its own paragraph, naming actions and targets in plain words. Stop only programs I started.
+
+3. Files and Code Sections:
+6a (committed by user as ab10917): app/backend/internal/cart/*, migration 0007_cart.sql, frontend features/cart, pages etc.
+
+Uncommitted now (everything after ab10917):
+- app/backend/internal/platform/database/migrations/0008_license_keys.sql (written by me): function new_license_key() (DEMO-XXXXX-XXXXX-XXXXX from gen_random_uuid); table license_keys(id, offer_id FK cascade, key_value UNIQUE default, status available|reserved|sold, sold_at), index (offer_id,status); backfill one key per stock unit; sync_offer_stock() locks offer row FOR NO KEY UPDATE then recounts; AFTER INSERT/UPDATE/DELETE trigger on license_keys; BEFORE UPDATE OF stock_count guard on offers (only overrides for offers that have key rows); down section.
+- app/backend/internal/catalog/seed.go (me): `INSERT INTO license_keys (offer_id) SELECT id FROM offers, generate_series(1, stock_count)` after offers insert.
+- app/backend/internal/catalog/license_keys_test.go (me, new), repository_test.go (me: stock/keys consistency assert), platform/database/database_test.go (table list includes license_keys, orders, order_items).
+- Backend agent (6b): migration 0009_orders.sql, internal/payment, internal/orders, internal/realtime, api/openapi.yaml (3 endpoints), go.mod/go.sum (coder/websocket), cart remove now locks cart before line, server.NewRouter and cart.NewService new args, `Cache-Control: no-store` on key responses, main.go.
+- Frontend agent (6b): api/orders.ts(+test), features/orders/*, pages OrderKeysPage/OrderPage/OrdersPage(+tests), store/socketMiddleware.ts(+test), PaymentPage (Pay works), index.css pale background, test/setup.ts WebSocket stub, pages/ComingSoonPage.tsx deleted, mockApi, routes.
+- Me, last round: app/frontend/src/components/layout/Header.tsx restored to no orders icon; removed two icon tests from pages/OrderPage.test.tsx; reverted the `within` change in features/auth/AccountMenu.test.tsx.
+- QA agent: catalog/cart_integration_test.go (new; later edited to wire real orders handler), catalog/checkout_integration_test.go (new), status/tester.md, ai-logs/qa-tester.md.
+- DECISIONS.md: D109–D118 (6a, by me), D119 (guest cookie reuse risk), D120 (routes /checkout,/payment, dropdown, card "Add to cart" adds cheapest offer), D121 (keys pre-created; stock_count = available keys; deleting offer deletes keys), D122 (payment simulated/test cards/refuse on changed total), D123 (orders keep copies, not paginated, sales rows), D124 (/ws signed-in only), D125 (pages; annotated "header icon removed by D126"), D126 (no header orders icon), D127 (backend shortcuts), D128 (frontend shortcuts). D58 annotated "buttons enabled by D114"; D114/D115 annotated replaced by D120.
+- dev.docs/api.md: cart endpoints "verified (T6.1 and T6.2, 2026-12-13)"; new section "Checkout, orders and live updates (Phase 6b)" with POST /api/checkout, GET /api/orders, GET /api/orders/{id}, GET /ws now "built"; note that stock_count = unsold keys; Used-by lines updated.
+- dev.docs/task-backend.md (B6.5–B6.9), task-frontend.md (F6.6–F6.11; F6.11 now "Order page", no header icon), task-tester.md (T6.1–T6.4).
+- app/shared/README.md mentions cart cookie (done earlier, committed).
+- .claude/agents/{backend-developer,frontend-developer,qa-tester,team-lead}.md: logging line changed (with user approval) from "append the full task prompt ... verbatim ... Do not summarise" to "append a short, timestamped summary of what you did". PROJECT_PLAN.md:161 still states the old verbatim rule (not changed; not approved).
+- ai-logs/* and ai-logs/raw/* are changed by agents/hooks.
+- Screenshots: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\1–7.png.
+- Scratchpad: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad (docs6.js, docs6b.js, docs6c.js; the yamlcheck folder no longer exists).
+
+4. Errors and fixes:
+- Safeguard interrupts: frontend-developer agent once failed with `reasoning_extraction` (request req_011ChxjNUkrH2JeG56taFm29); likely cause was the verbatim-transcript logging rule in agent files. I passed the message on, did not do the agent's work, got approval to change the line, and later runs succeeded. User also had said backend-developer runs often get interrupted.
+- User said first backend run "not working"; stopped it (it had changed no files) and relaunched; succeeded.
+- A Bash command with `git branch --show-current` was blocked earlier by a hook; use `git status`.
+- Earlier in the session the user rejected a command that sourced TEST_DATABASE_URL from .env; do not load .env without asking.
+- I corrected myself to the user that the suggested guest-cookie fix protected little (attacker can plant a real cart token); left as is (D119).
+- yamlcheck folder missing on last combined check, so I did not re-validate openapi.yaml (backend agent reported it parses; its refs resolve).
+
+5. Problem Solving (check results):
+- 6a after backend: gofmt/vet/go test pass (DB tests skipped in my run; agent ran them on temp Postgres). After frontend: lint, typecheck, 174 tests, build pass. After user's design fixes: all Go tests, lint, typecheck, 177/177, build pass.
+- Key table: on my temp Postgres (port 55439) all Go tests incl. DB tests passed, TestStockFollowsLicenseKeys and TestRepository/seed passed; seeded DB: 778 offers/19466 keys consistent after seed, after down+backfill, and after reseed (~2–3 s); cluster stopped and deleted.
+- QA T6.1/T6.2: pass, no bugs.
+- After 6b agents: my combined run: gofmt clean, vet ok, all Go packages ok on temp Postgres (port 55441, removed), lint ok, typecheck ok, 36 files/204 tests, build ok.
+- After icon removal: lint 0, typecheck 0, 36 files/202 tests pass, build pass.
+- QA T6.3/T6.4: pass, no application bugs. Full backend tests no skips, gofmt/vet clean, lint/typecheck clean, 202/202. I did not rerun the new tests. Harmless server 500 logs with `context canceled` when navigating away. Not checked in browser: declined card, reconnect refetch, narrow screens, Firefox, Safari.
+- User manually checked 6b and said "everything works".
+- Servers on 8080/5173 belong to the user; left alone. Earlier frontend (6a) agent used the dev database (applied 0007, left an `f6-check-…@example.com` account and test carts); an `f5-check-…@example.com` user is also there.
+- Deploy note: migrations 0008/0009 run on server start and create a key per unit of stock in production; JWT_SECRET must be set on Render (from Phase 5); rate-limit X-Forwarded-For risk (D106) still unverified on live site. CI still missing (D51).
+
+6. All user messages (user-role; earlier session first):
+- "Phase 4 backend and frontend are implemented. Check which decisions were made and how they were implemented"
+- "yes, update DECISIONS.md and mark the endpoints built in api.md"
+- "Qa-tester finished its job, all tests passed"
+- "do not commit anything just update files which you need to finish phase 4"
+- "Lets discuss phase 5"
+- "A, make it like Eneba's"
+- "A, keep your greeting"
+- "yes, approved, update those files (note: do not give a lot tasks for tester agent, keep tests simple and not in big amount )"
+- "phase 5 finished"
+- "yes, write them"
+- "Let's discuss phase 6. I want to split it into creating the cart, with the cart and payment pages. After that is implemented, we will talk again about the fake payment method, the user receiving the key, and displaying the order on the order page. Here is my researched plan for cart - " (pasted cart plan: server holds cart, browser keeps identifier; prices calculated on read; merge on login; logout keeps account cart; inactive guest carts deleted)
+- "Summary and payment method layout with Pay disabled; the rest is fine."
+- "yes, write them up, photos of cart and checkout pages attached" (4 screenshots)
+- "can you run backend-developer agent that it implemented its tasks, because do not why but when I run it I often face with antropic safeguard interupt for it"
+- "it is not working, so try run him again"
+- "then stop it and run your backend agent"
+- "I do not understand what you mean, can you explain again - [quoted my guest-cookie explanation]"
+- "yes, do all three"
+- "yes, run the frontend-developer agent"
+- "yes, replace that line in all four files"
+- "try to run frontend agent again"
+- "cart implementation of phase 6 is finished, check what was done and lets move to second part of 6 phase"
+- "Create the key table, update the docs and run the qa-tester. My point of view on how the key table should be developed: it should have the offer id inside, and in the offers table the attribute stock_count should have a functional dependency on the number of keys which hold the same offer id inside."
+- "update tasks for agents in dev.docs for this part"
+- "Pages: display only the orders page when the user clicks on its icon in the header. On the orders page, a list of orders will be displayed, and each order will have a details link which will navigate the user to the exact order page. With everything else, I agree with your suggestions. Examples of orders and order page attached" (3 screenshots)
+- "yes, start both agents"
+- "I checked manually, everything works, but I want you to remove separate orders icon next to user icon, in user dropdown menu is enough"
+- "yes, do all three"
+
+Security-relevant constraints (verbatim): "Always ask before making any change. Do not edit, create, or delete files without explicit permission." / "Only touch the files the user names for the task." / "Perform git actions (commit, push, branch, merge, stash, reset, etc.) only when explicitly asked." / Task files: "Never run git commands that change anything. Never print or log secrets, passwords or tokens." (6b backend adds: "Never log license keys.") / Tester: "Never copy cookie, token or secret values into reports or logs." / The user's email is private; never include it in requests to outside services without approval.
+
+7. Pending Tasks:
+None explicitly requested and unfinished. I offered Phase 6 close-out and am awaiting the user's answer.
+
+8. Current Work:
+Just reported QA T6.3/T6.4 passing (Phase 6 built and tested; nothing committed; branch feature/phase-6-cart-checkout). My last message ended: "To close Phase 6 as you did earlier phases, I'd write `docs/phase-notes/phase-6-cart-checkout.md` (with a suggested commit message and PR description), update `README.md` and `ai-logs/timeline.md`, and mark the 6b endpoints "verified" in `dev.docs/api.md`.
+
+Should I write those?"
+
+9. Optional Next Step:
+Wait for the user's answer. Only if they say yes: write docs/phase-notes/phase-6-cart-checkout.md (suggested commit message ending with the attribution line "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>", PR description into `development` ending with "🤖 Generated with [Claude Code](https://claude.com/claude-code)"), update README.md (check its encoding/BOM first and preserve it) and ai-logs/timeline.md, and mark the 6b endpoints "verified" in dev.docs/api.md. No git commands that change anything.
+
+If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: C:\Users\user\.claude\projects\c--Users-user-Desktop-eneba\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b.jsonl
+Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
+
+The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
+
+### [2026-12-13T14:33:35.464Z] assistant
+
+Writing the four close-out files. First I'll read the previous phase note and the files I'm updating, so the format matches.
+
+### [2026-12-13T14:33:36.609Z] assistant
+
+**tool_use: Bash**
+
+```
+command: ls docs/phase-notes && git status --short && wc -l README.md ai-logs/timeline.md dev.docs/api.md docs/phase-notes/*.md && head -c 3 README.md | od -An -tx1 && head -c 3 ai-logs/timeline.md | od -An -tx1 && grep -c $'\r' README.md ai-logs/timeline.md dev.docs/api.md docs/phase-notes/*.md
+description: List phase notes, changed files, sizes and line endings
+```
+
+### [2026-12-13T14:33:38.038Z] tool
+
+**tool_result**
+
+```
+phase-0-foundation.md
+phase-1-catalog-store.md
+phase-2-product-page.md
+phase-3-search.md
+phase-4-homepage.md
+phase-5-auth.md
+ M DECISIONS.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/backend-developer.md
+ M ai-logs/frontend-developer.md
+ M ai-logs/qa-tester.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M ai-logs/raw/backend-developer.full.md
+ M ai-logs/raw/frontend-developer.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/go.mod
+ M app/backend/go.sum
+ M app/backend/internal/cart/handler_test.go
+ M app/backend/internal/cart/repository.go
+ M app/backend/internal/cart/repository_test.go
+ M app/backend/internal/cart/service.go
+ M app/backend/internal/catalog/auth_integration_test.go
+ M app/backend/internal/catalog/home_integration_test.go
+ M app/backend/internal/catalog/product_integration_test.go
+ M app/backend/internal/catalog/repository_test.go
+ M app/backend/internal/catalog/search_integration_test.go
+ M app/backend/internal/catalog/seed.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M app/frontend/src/api/api.ts
+ M app/frontend/src/features/cart/components/CheckoutHeader.tsx
+ M app/frontend/src/index.css
+ M app/frontend/src/pages/AuthPage.test.tsx
+ M app/frontend/src/pages/CheckoutLayout.tsx
+ D app/frontend/src/pages/ComingSoonPage.tsx
+ M app/frontend/src/pages/PaymentPage.test.tsx
+ M app/frontend/src/pages/PaymentPage.tsx
+ M app/frontend/src/router/RequireAuth.test.tsx
+ M app/frontend/src/router/routes.tsx
+ M app/frontend/src/store/store.ts
+ M app/frontend/src/test/mockApi.ts
+ M app/frontend/src/test/setup.ts
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+ M status/frontend.md
+ M status/tester.md
+?? ai-logs/raw/qa-tester.full.md
+?? app/backend/internal/catalog/cart_integration_test.go
+?? app/backend/internal/catalog/checkout_integration_test.go
+?? app/backend/internal/catalog/license_keys_test.go
+?? app/backend/internal/orders/
+?? app/backend/internal/payment/
+?? app/backend/internal/platform/database/migrations/0008_license_keys.sql
+?? app/backend/internal/platform/database/migrations/0009_orders.sql
+?? app/backend/internal/realtime/
+?? app/frontend/src/api/orders.test.ts
+?? app/frontend/src/api/orders.ts
+?? app/frontend/src/features/orders/
+?? app/frontend/src/pages/OrderKeysPage.test.tsx
+?? app/frontend/src/pages/OrderKeysPage.tsx
+?? app/frontend/src/pages/OrderPage.test.tsx
+?? app/frontend/src/pages/OrderPage.tsx
+?? app/frontend/src/pages/OrdersPage.test.tsx
+?? app/frontend/src/pages/OrdersPage.tsx
+?? app/frontend/src/store/socketMiddleware.test.ts
+?? app/frontend/src/store/socketMiddleware.ts
+   56 README.md
+   36 ai-logs/timeline.md
+  427 dev.docs/api.md
+   69 docs/phase-notes/phase-0-foundation.md
+   86 docs/phase-notes/phase-1-catalog-store.md
+   77 docs/phase-notes/phase-2-product-page.md
+   78 docs/phase-notes/phase-3-search.md
+   79 docs/phase-notes/phase-4-homepage.md
+   75 docs/phase-notes/phase-5-auth.md
+  983 total
+ ef bb bf
+ 23 20 54
+README.md:0
+ai-logs/timeline.md:0
+dev.docs/api.md:0
+docs/phase-notes/phase-0-foundation.md:0
+docs/phase-notes/phase-1-catalog-store.md:0
+docs/phase-notes/phase-2-product-page.md:0
+docs/phase-notes/phase-3-search.md:0
+docs/phase-notes/phase-4-homepage.md:0
+docs/phase-notes/phase-5-auth.md:0
+```
+
+### [2026-12-13T14:33:39.395Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\docs\phase-notes\phase-5-auth.md
+```
+
+### [2026-12-13T14:33:39.450Z] tool
+
+**tool_result**
+
+````
+1	# Phase 5: Authentication: handoff note
+2	
+3	Branch `feature/phase-5-auth`. Written on 2026-12-12.
+4	
+5	## Goal
+6	
+7	People can create an account, sign in and sign out, and `/checkout` and `/orders` are closed to signed-out visitors.
+8	
+9	## What changed
+10	
+11	- **Backend** (`app/backend`): migration `0006` (`users`); new `internal/auth` package with `POST /api/auth/register`, `/login`, `/logout` and `GET /api/me`; bcrypt passwords; a 24 h HS256 JWT in the `eia_session` cookie; `Origin`, content type and body size checks; a limit of 10 attempts per minute per IP. `JWT_SECRET` is now required.
+12	- **Frontend** (`app/frontend`): `/login` and `/register` in Eneba's layout, the header account area, a route guard, and "Coming soon" pages at `/checkout` and `/orders`.
+13	- **Docs:** `api/openapi.yaml` (auth endpoints; unquoted values that made it invalid YAML are fixed), `dev.docs/`, `DECISIONS.md` (D97–D108), `status/`, `README.md`.
+14	
+15	## Acceptance criteria
+16	
+17	| Criterion | Status |
+18	|---|---|
+19	| `/checkout` and `/orders` are inaccessible while signed out | Met. The frontend route guard redirects to `/login` and returns afterwards. |
+20	| Duplicate email, wrong password | Met. T5.1. |
+21	| Missing cookie, expired token, tampered signature, `alg: none` give 401 | Met. T5.1. |
+22	| Rate limiting on register and login | Met locally. **Probably bypassable in production** (D106). |
+23	| `/ws` uses the same token check | Moved to Phase 6 (D102). |
+24	| Playwright: register, log in, protected redirect, log out | **Not run.** Playwright is omitted for this phase (D103). |
+25	| CI pipeline | **Not met.** CI is still missing (D51). |
+26	
+27	## Test results
+28	
+29	- **T5.1** (`auth_integration_test.go`): the QA tester reports 3 of 3 tests passing on a temporary local PostgreSQL. No bugs found.
+30	- **Backend,** rerun without `TEST_DATABASE_URL`: `gofmt`, `go vet` and `go test -count=1 -p 1 ./...` pass. Database tests are skipped.
+31	- **Frontend,** rerun: lint, typecheck, 148 tests and the build pass. Some earlier runs had 5 s timeouts on a busy machine.
+32	- **Browser:** the frontend agent checked register, log in, log out, wrong password and the return path against the running backend at 1280 and 390 px. Not checked in Firefox, Safari or with a screen reader.
+33	
+34	## Changes from the plan
+35	
+36	- `Secure` is set on the cookie in production only (D99).
+37	- The greeting and the signed-out header follow Eneba, at the owner's request (D104, D105).
+38	
+39	## Open items
+40	
+41	1. **Attempt limit and `X-Forwarded-For`** (D106). Verify on the live site and fix if confirmed.
+42	2. **A signed-out token stays valid until it expires** (D7).
+43	3. **Copied Eneba wording:** now also on the sign-in pages (D104). Revisit before any wider release.
+44	4. **CI is still missing** (D51).
+45	5. **Test user in the dev database:** delete the leftover `f5-check-…@example.com` account.
+46	6. **Live check after deploy:** not done yet.
+47	
+48	## To do on deploy
+49	
+50	- Set `JWT_SECRET` (at least 32 random bytes) on Render **before** deploying, or the server will not start.
+51	- The migration runs at server start.
+52	
+53	## Suggested commit message
+54	
+55	Part of the phase is already committed on this branch. This covers the remaining changes.
+56	
+57	```
+58	Phase 5: auth integration tests and phase close
+59	
+60	Add integration tests for register, login, logout and bad tokens
+61	(T5.1), mark the auth endpoints built, record D104-D108, and add the
+62	Phase 5 handoff note.
+63	
+64	Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+65	```
+66	
+67	## Draft PR description
+68	
+69	**Phase 5: Authentication** (`feature/phase-5-auth` into `development`)
+70	
+71	Adds accounts: register, log in and log out with a JWT in an httpOnly cookie, sign-in pages in Eneba's layout, and protected `/checkout` and `/orders` placeholders.
+72	
+73	Needs `JWT_SECRET` on the host before deploy. Known risk: the attempt limit reads the first `X-Forwarded-For` entry and can probably be bypassed (D106). Not done: CI (D51). Playwright is omitted (D103). See `DECISIONS.md` D97–D108 and `docs/phase-notes/phase-5-auth.md`.
+74	
+75	🤖 Generated with [Claude Code](https://claude.com/claude-code)
+76
+````
+
+### [2026-12-13T14:33:39.723Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\README.md
+```
+
+### [2026-12-13T14:33:39.781Z] tool
+
+**tool_result**
+
+```
+1	믯⎿攠慩愭灰㜭㑣㩤倠慨敳㔠‬畁桴湥楴慣楴湯ਊ牂湡档怠敦瑡牵⽥桰獡ⵥⴵ畡桴⹠䄠朠浡ⵥ敫⁹慭歲瑥汰捡⁥湩䔠敮慢猧猠祴敬⠠潇䄠䥐‬敒捡⁴灡Ɒ倠獯杴敲兓⥌‮楌敶›瑨灴㩳⼯楥ⵡ灡⵰挷搴漮牮湥敤⹲潣⽭ਊ桐獡⁥‵摡獤愠捣畯瑮⹳倠慨敳㐠⠠潨敭慰敧獩挠潬敳㩤嬠潤獣瀯慨敳渭瑯獥瀯慨敳㐭栭浯灥条⹥摭⡝潤獣瀯慨敳渭瑯獥瀯慨敳㐭栭浯灥条⹥摭⸩ਊ⨪潇污⨺‪数灯敬挠湡爠来獩整Ⱳ氠杯椠⁮湡⁤潬⁧畯ⱴ愠摮怠振敨正畯恴愠摮怠漯摲牥恳愠敲挠潬敳⁤潴猠杩敮ⵤ畯⁴楶楳潴獲ਮ⨊匪慴畴㩳⨪挠潬敳Ɽ猠敥嬠潤獣瀯慨敳渭瑯獥瀯慨敳㔭愭瑵⹨摭⡝潤獣瀯慨敳渭瑯獥瀯慨敳㔭愭瑵⹨摭⸩倠慬睹楲桧⁴獩漠業瑴摥映牯琠楨⁳桰獡⁥䐨〱⤳‬湡⁤䥃椠⁳瑳汩⁬業獳湩⁧䐨ㄵ⸩吠敨氠癩⁥楳整椠⁳潮⁴档捥敫⁤敹ⱴ愠摮琠敨愠瑴浥瑰氠浩瑩栠獡愠欠潮湷爠獩⁫桴牥⁥䐨〱⤶ਮ⌊‣楓湧椭⁮敳牣瑥ਊ桔⁥敳癲牥搠敯⁳潮⁴瑳牡⁴楷桴畯⁴䩠呗卟䍅䕒恔⠠瑡氠慥瑳㌠′祢整⥳‬桷捩⁨楳湧⁳桴⁥楳湧椭⁮潣歯敩‮敇敮慲整漠敮眠瑩㩨ਊ恠੠灯湥獳⁬慲摮ⴠ慢敳㐶㐠ਸ恠੠倊瑵椠⁴湩怠攮癮⁠獡怠坊彔䕓剃呅⸽⸮⁠潦⁲潬慣⁬敤敶潬浰湥ⱴ愠摮猠瑥椠⁴湩琠敨攠癮物湯敭瑮漠⁦桴⁥楬敶猠瑩⹥丠癥牥挠浯業⁴瑩ਮ⌊‣桗瑡眠獡戠極瑬ਊ‭⨪捁潣湵獴⨺‪浥楡⁬湡⁤慰獳潷摲⠠换祲瑰⸩删来獩整楲杮猠杩獮礠畯椠⁮䐨㜹‬ㅄ〰⸩ⴊ⨠匪杩⵮湩⨺‪⁡㐲栭畯⁲楳湧摥琠歯湥椠⁮湡栠瑴佰汮⁹潣歯敩琠慨⁴慊慶捓楲瑰挠湡潮⁴敲摡⠠㝄‬㥄⤹ਮ‭⨪牐瑯捥楴湯⨺‪湡怠牏杩湩⁠档捥⁫湡⁤〱愠瑴浥瑰⁳数⁲業畮整瀠牥䤠⁐䐨㤹‬ㅄ㄰⸩ⴊ⨠倪条獥⨺‪⽠潬楧恮愠摮怠爯来獩整恲椠⁮湅扥❡⁳慬潹瑵‬桴⁥敨摡牥愠捣畯瑮愠敲ⱡ愠摮∠潃業杮猠潯≮瀠条獥愠⁴⽠档捥潫瑵⁠湡⁤⽠牯敤獲⁠䐨〱ⰲ䐠〱ⰴ䐠〱⤵ਮ吊敨攠摮潰湩獴愠敲椠⁮摛癥搮捯⽳灡⹩摭⡝敤⹶潤獣愯楰洮⥤ਮ⌊‣慔歳ੳ吊獡⁫敤慴汩⁳牡⁥湩怠敤⹶潤獣怯‮敒畳瑬⁳牡⁥敲潰瑲摥椠⁮獠慴畴⽳⹠ਊ⌣‣慂正湥⁤嬨慴歳戭捡敫摮洮嵤搨癥搮捯⽳慴歳戭捡敫摮洮⥤਩簊吠獡⁫⁼桗瑡簠匠慴畴⁳੼⵼ⴭ⵼ⴭ⵼ⴭ੼⁼㕂ㄮ簠䴠杩慲楴湯怠〰㘰㩠怠獵牥恳‬湡⁤䩠呗卟䍅䕒恔簠搠湯⁥੼⁼㕂㈮簠怠湩整湲污愯瑵恨›敲楧瑳牥‬潬楧Ɱ氠杯畯ⱴ洠⁥⁼潤敮簠簊䈠⸵″⁼楓湧椭⁮業摤敬慷敲‬你楲楧恮挠敨正‬慲整氠浩瑩簠搠湯⁥੼⁼㕂㐮簠唠楮⁴整瑳⁳湡⁤潤畣敭瑮瑡潩⁮⁼潤敮簠ਊ⌣‣牆湯整摮⠠瑛獡⵫牦湯整摮洮嵤搨癥搮捯⽳慴歳昭潲瑮湥⹤摭⤩ਊ⁼慔歳簠圠慨⁴⁼瑓瑡獵簠簊ⴭ簭ⴭ簭ⴭ簭簊䘠⸵‱⁼湅灤楯瑮⁳湡⁤畡桴猠慴整簠搠湯⁥੼⁼㕆㈮簠䰠杯椠⁮湡⁤敲楧瑳牥瀠条獥簠搠湯⁥੼⁼㕆㌮簠䠠慥敤⁲捡潣湵⁴⁼潤敮簠簊䘠⸵‴⁼牐瑯捥整⁤慰敧⁳⁼潤敮簠ਊ⌣‣敔瑳牥⠠瑛獡⵫整瑳牥洮嵤搨癥搮捯⽳慴歳琭獥整⹲摭⤩ਊ⁼慔歳簠圠慨⁴⁼瑓瑡獵簠簊ⴭ簭ⴭ簭ⴭ簭簊吠⸵‱⁼桔敲⁥畡桴椠瑮来慲楴湯琠獥獴簠搠湯⁥੼
+```
+
+### [2026-12-13T14:33:40.077Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: c:\Users\user\Desktop\eneba\ai-logs\timeline.md
+```
+
+### [2026-12-13T14:33:40.104Z] tool
+
+**tool_result**
+
+```
+1	# Timeline
+2	
+3	One line per task. Label tasks `Task #N -> agent` so they match the logs.
+4	
+5	| Time | Task | Agent | Description | Outcome |
+6	|---|---|---|---|---|
+7	| 2026-12-09 | Task #0 | team-lead | Agent setup, logging, skills, Phase 0 discussion and briefs (`api/openapi.yaml`, `dev.docs/*`, `DECISIONS.md`) | done |
+8	| 2026-12-09 | Task #1 | backend-developer | Phase 0 backend, B0.1–B0.6 | done (`.env.example` not committed, D33) |
+9	| 2026-12-10 | Task #2 | frontend-developer | Phase 0 frontend, F0.1–F0.4, plus three owner requests (Eneba branding, Metropolis font, 404 page) | done |
+10	| 2026-12-10 | Task #3 | team-lead | Phase 0 review, live-site check, `DECISIONS.md` D25–D35, handoff note | done |
+11	| 2026-12-10 | Task #4 | team-lead | Phase 1 discussion, contract, `dev.docs/*`, `DECISIONS.md` D36–D46, README | done |
+12	| 2026-12-10 | Task #5 | backend-developer | Phase 1 backend, B1.1–B1.6, plus owner request B1.7 (`country`, `product_type`, `os` filters, 30 non-game products) | done |
+13	| 2026-12-11 | Task #6 | frontend-developer | Phase 1 frontend, F1.1–F1.5, plus owner requests (country dropdown, Eneba-style sidebar, categories menu) | done (header "Store" link missing, see handoff note) |
+14	| 2026-12-11 | Task #7 | team-lead | Phase 1 review, `DECISIONS.md` D47–D55, README, tester note (QA skipped, D51), handoff note | done |
+15	| 2026-12-11 | Task #8 | team-lead | Phase 2 discussion, owner decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D56–D62 | done |
+16	| 2026-12-11 | Task #9 | backend-developer | Phase 2 backend, B2.1–B2.2 (`GET /api/products/{slug}`, handler tests) | done (T2.1 not run) |
+17	| 2026-12-11 | Task #10 | frontend-developer | Phase 2 frontend, F2.1–F2.4, plus owner layout requests (recommended offers, Buy now, hero, info rows) | done (info-row copy open, D65) |
+18	| 2026-12-11 | Task #11 | team-lead | Phase 2 review, `api.md` status, `DECISIONS.md` D63–D67, README | done |
+19	| 2026-12-11 | Task #12 | team-lead | Phase 3 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D68–D73 | done |
+20	| 2026-12-11 | Task #13 | qa-tester | Phase 2 QA, T2.1 product detail integration tests (4 of 4 subtests pass against the dev Postgres, no bugs) | done |
+21	| 2026-12-11 | Task #14 | team-lead | Phase 2 close: `api.md` verified, handoff note, README, timeline | done (D65 copy open) |
+22	| 2026-12-11 | Task #15 | backend-developer | Phase 3 backend: B3.1–B3.2, then owner requests B3.3 (shared helpers) and B3.4 (search merged into products and filters, `/api/search` removed) | done |
+23	| 2026-12-12 | Task #16 | frontend-developer | Phase 3 frontend: F3.1–F3.4, then owner requests (Eneba-style search, search moved into the Store, chips, no-match message) | done |
+24	| 2026-12-12 | Task #17 | team-lead | Phase 3 review after owner changes: `api/openapi.yaml`, `dev.docs/api.md`, task notes, `DECISIONS.md` D74–D79 (D70 and D71 superseded), README | done (T3.1 pending) |
+25	| 2026-12-12 | Task #18 | qa-tester | Phase 3 QA, T3.1 search integration tests (6 of 6 subtests pass against the dev Postgres, no product bugs); test-only harness fix in `repository_test.go` (D80) | done |
+26	| 2026-12-12 | Task #19 | team-lead | Phase 3 close: `api.md` verified, handoff note, README, D80 | done |
+27	| 2026-12-12 | Task #20 | team-lead | Phase 4 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D81–D88 | done |
+28	| 2026-12-12 | Task #21 | backend-developer | Phase 4 backend: B4.1–B4.4, then B4.5–B4.8 (banner images hosted by the backend) | done |
+29	| 2026-12-12 | Task #22 | frontend-developer | Phase 4 frontend: F4.1–F4.8, plus owner requests (Eneba-style sliders, banners and genre tiles; banners link to `/store`) | done |
+30	| 2026-12-12 | Task #23 | qa-tester | Phase 4 QA, T4.1 home endpoint integration tests (all pass, as reported by the owner) | done |
+31	| 2026-12-12 | Task #24 | team-lead | Phase 4 close: `api.md` status, `DECISIONS.md` D89–D96, handoff note, README, timeline | done (live check pending) |
+32	| 2026-12-12 | Task #25 | team-lead | Phase 5 discussion and decisions, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D97–D103 | done |
+33	| 2026-12-12 | Task #26 | backend-developer | Phase 5 backend: B5.1–B5.4 (`auth` package, request protection, rate limit) | done |
+34	| 2026-12-12 | Task #27 | frontend-developer | Phase 5 frontend: F5.1–F5.4, plus owner request (Eneba-style signed-out header and greeting) | done |
+35	| 2026-12-12 | Task #28 | qa-tester | Phase 5 QA, T5.1 auth integration tests (3 of 3 pass on a temporary local PostgreSQL, no bugs) | done |
+36	| 2026-12-12 | Task #29 | team-lead | Phase 5 close: `api.md` status, `DECISIONS.md` D104–D108, handoff note, README, timeline | done (live check pending, D106 open) |
+37
+```
+
+### [2026-12-13T14:33:40.879Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: Phase 6|verified|built|^#
+path: c:\Users\user\Desktop\eneba\dev.docs\api.md
+output_mode: content
+```
+
+### [2026-12-13T14:33:40.952Z] tool
+
+**tool_result**
+
+```
+1:# API overview
+5:## Conventions
+22:## Endpoints
+24:Status values: `planned` (agreed, not built), `built` (backend done), `verified` (tested by QA).
+26:### GET /healthz
+28:- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+35:### GET /api/products
+37:- Status: verified (T1.2 not run; `q` checked by T3.1 on 2026-12-12; the rest built, B1.6)
+79:### GET /api/filters
+81:- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+104:### GET /api/products/{slug}
+106:- Status: verified (T2.1 passed against the dev Postgres, 2026-12-11; frontend F2.1–F2.4 done)
+140:### GET /api/search/suggest
+142:- Status: verified (T3.1 passed against the dev Postgres, 2026-12-12)
+161:### Homepage blocks (Phase 4)
+165:### GET /api/home/banners
+167:- Status: built
+185:### GET /api/home/categories
+187:- Status: built
+204:### GET /api/home/best-sellers
+206:- Status: built
+214:### GET /api/home/popular
+216:- Status: built
+224:### GET /api/home/genres
+226:- Status: built
+237:### Authentication (Phase 5)
+241:### POST /api/auth/register
+243:- Status: built
+251:### POST /api/auth/login
+253:- Status: built
+261:### POST /api/auth/logout
+263:- Status: built
+270:### GET /api/me
+272:- Status: built
+279:### Cart (Phase 6a)
+314:### GET /api/cart
+316:- Status: verified (T6.1 and T6.2, 2026-12-13)
+322:### POST /api/cart/items
+324:- Status: verified (T6.1 and T6.2, 2026-12-13)
+332:### PATCH /api/cart/items/{offer_id}
+334:- Status: verified (T6.1 and T6.2, 2026-12-13)
+342:### DELETE /api/cart/items/{offer_id}
+344:- Status: verified (T6.1 and T6.2, 2026-12-13)
+351:### Checkout, orders and live updates (Phase 6b)
+378:### POST /api/checkout
+380:- Status: built
+389:### GET /api/orders
+391:- Status: built
+397:### GET /api/orders/{id}
+399:- Status: built
+406:### GET /ws
+408:- Status: built
+418:### GET /api/example
+```
+
+### [2026-12-13T14:33:41.921Z] assistant
+
+**tool_use: Bash**
+
+```
+command: sed -n '/D109 /,$p' DECISIONS.md; cat status/tester.md | head -60; git diff --stat | tail -3
+description: Show Phase 6 decisions and tester status
+```
+
+### [2026-12-13T14:33:42.965Z] tool
+
+**tool_result**
+
+```
+| D109 | 6 | Owner decision: Phase 6 is built in two parts. 6a: the cart, the cart page and the payment page. 6b: simulated payment, key delivery, the orders page and live sync (`/ws`) | Each part can be checked on its own. Moves the `/ws` work of D102 to 6b. |
+| D110 | 6 | Owner decision: the server holds the cart and stores only offer ids and quantities. Prices, availability and totals are calculated on every read | A stored price or total could go stale. An offer id means the same as product plus seller. |
+| D111 | 6 | A guest's cart is found by a random value in the httpOnly cookie `eia_cart`; only its hash is stored. Guest carts unchanged for 30 days are deleted when the server starts. An account's cart is kept | JavaScript cannot read the identifier. Startup cleanup needs no scheduler. |
+| D112 | 6 | At most 10 of one offer (or the stock, if lower) and 20 lines per cart. Login and registration merge the guest cart into the account's: the higher quantity wins and all lines are kept, even past 20. A failed merge does not stop the sign-in | Nothing doubles or disappears at sign-in. The line limit only blocks adding. |
+| D113 | 6 | A line whose offer is inactive or short of stock stays in the cart, marked unavailable and left out of the total. The cart reserves nothing | The user sees what happened. Keys are reserved at payment, in 6b. |
+| D114 | 6 (routes and panel replaced by D120) | `/cart` is open to guests and `/checkout` needs sign-in. "Add to cart" opens a cart panel; "Buy now" adds the item and opens `/cart` | Guests can collect items; only paying needs an account. |
+| D115 | 6 (side panel replaced by D120) | Owner request: the cart panel, cart page and payment page follow Eneba's screenshots, including the three-step header. Cashback, service fee, donation, discount code, wishlist, marketing checkboxes, legal text, wallet and language selector are left out | Matches the reference. There is no data or feature behind the omitted parts. |
+| D116 | 6 | In 6a the payment page has three method choices (card, PayPal, bank transfer) without brand logos or card fields, a disabled "Pay" button and the demo notice | A look-alike page must not collect card numbers or suggest that real providers are connected. |
+| D117 | 6 | Known risk: the cart endpoints have no rate limit, so someone can create many guest carts | Accepted for a demo; the 30-day cleanup removes them. |
+| D118 | 6 | QA for 6a is three Go integration tests and one browser run. CI is still missing (D51) | The owner asks for few, simple tests. |
+| D119 | 6 | Known risk: a guest's `eia_cart` value that matches no cart is reused for the new cart, so someone who plants a cookie in a browser could see and change that guest cart until login | Accepted: planting a cookie is hard, and a cart holds no personal or payment data. Always issuing a new value would not stop a planted cookie of a real cart. |
+| D120 | 6 | Owner request: the cart page is `/checkout` (open to guests) and the payment page `/payment` (sign-in). The header cart icon opens a dropdown under it, not a side panel. Product cards have "Add to cart", which adds the product's cheapest offer in stock | Follows Eneba. There is no redirect from the old `/cart`. |
+| D121 | 6 | Owner decision: keys are created in advance in `license_keys` (with `offer_id`), and `offers.stock_count` is the number of the offer's available keys, kept by database triggers. Seeding and migration `0008` create one DEMO key per unit of stock | One source for stock. A hand-written `stock_count` is overwritten for offers with keys; an offer with no key rows keeps what was written. Deleting an offer deletes its keys, so 6b must copy sold keys into the order. |
+| D122 | 6 | Owner decision: payment is simulated. "Card" offers a test card that succeeds or one that is declined, with nothing to type; PayPal and bank transfer succeed. Checkout buys the available lines in one transaction and refuses if the total or stock changed | No card data is ever handled, and the user never pays a total they did not see. A decline changes nothing. |
+| D123 | 6 | An order keeps its own copy of names, prices, sellers and keys. `GET /api/orders` returns all of a user's orders, not paginated. Purchases add `sales` rows | Orders survive `seed -reset`. Pagination can wait; a demo account has few orders. Best sellers follow real purchases (D82). |
+| D124 | 6 | `/ws` is for signed-in users and sends only `cart.invalidated` and `orders.invalidated` after a commit; the client refetches. Built last | No data on the socket to protect or keep in step. A guest's other tabs update on reload. |
+| D125 | 6 (header icon removed by D126) | Owner request: a header icon opens `/orders`, a list with a "Details" link to `/orders/{id}`; "View key" there, and a successful payment, open `/orders/{id}/keys` ("Get your product"). Layout follows Eneba screenshots. Cashback, seller rating, print as a gift, report a problem and the activation and region links are left out | Matches the reference. There is nothing behind the omitted parts. Keys show on one page only. |
+| D126 | 6 | Owner request: there is no orders icon in the header; `/orders` opens from "My orders" in the account menu | One way in is enough. |
+| D127 | 6 | Backend shortcuts: the simulated payment runs inside the database transaction; `/ws` checks sign-in only at the handshake, has no connection limit and works for one server instance; only the buyer is notified after a checkout; responses with keys send `Cache-Control: no-store` | A real payment provider would need reserved keys and a second transaction. The socket carries no data. Others see a stock change on their next fetch. Keys are not cached. |
+| D128 | 6 | Frontend shortcuts: the light order pages keep their colours outside `tokens.css`; the socket refetches on every open and retries every 30 s while the session is expired; the order ID search filters only the loaded list; on "Get your product" the Cart and Payment steps are not links | Small and contained. `GET /api/orders` returns everything (D123), so the search sees all orders. |
+# Tester status
+
+Written by the qa-tester. Add one row per task from `dev.docs/task-tester.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| T6.1 | done | Cart integration tests (guest add, read, change, over a stock of 3, remove; merge on login; inactive offer) in `app/backend/internal/catalog/cart_integration_test.go`, through the real router with the real cart and auth handlers. | 2026-12-13 | 3 of 3 pass (also 5 repeated runs) on a temporary local PostgreSQL 16, removed afterwards. Full backend `go test -count=1 -p 1 ./...` passes with no skips; `gofmt` and `go vet` clean. Frontend lint and typecheck clean, 177 of 177 unit tests pass with `--testTimeout=20000` (default timeout not run). Not run in CI (D51). Bugs found: none. |
+| T6.2 | done | One `playwright-cli` run in Chromium at 1280 px: product page, "Add to cart", cart dropdown, "View cart" (`/checkout`), "Proceed to checkout" (to `/login`), register a throwaway `@example.com` account, `/payment`. | 2026-12-13 | Pass. Same item, seller, quantity and total on `/payment` as before sign-up; "Pay" disabled, demo notice shown. `eia_session` is httpOnly, `SameSite=Lax` (not `Secure`: local HTTP, development); `eia_cart` gone after sign-up. Only console errors: the expected 401 from `/api/me` while signed out. Run against the built frontend served by the Go server (temporary database and port). Not checked: log in instead of register, narrow screens, Firefox, Safari. Bugs found: none. |
+| T6.3 | done | Checkout integration tests (buy two of an offer, declined card, two users and the last key) in `app/backend/internal/catalog/checkout_integration_test.go`, through the real router; `cartAPI` in `cart_integration_test.go` now wires the real orders handler. | 2026-12-13 | 3 of 3 pass (last key also 10 repeated runs) on a temporary local PostgreSQL 16, removed afterwards. Full backend `go test -count=1 -p 1 ./...` passes with no skips; `gofmt` and `go vet` clean. Frontend lint and typecheck clean, 202 of 202 unit tests pass. Not run in CI (D51). Bugs found: none. |
+| T6.4 | done | One `playwright-cli` run in Chromium, two tabs as one throwaway `@example.com` user: add in one tab, the other updates; open "My orders" from the account menu; pay with the succeeding test card; keys on "Get your product"; the new order appears in the other tab; "Details", then "View key". | 2026-12-13 | Pass. Cart count and the order list updated in the second tab without a reload, the cart emptied, and both tabs showed the same key. No console errors on the final pages. Built frontend served by the Go server (temporary database and port). The only server 500s were home and cart requests cancelled by the script navigating away (`context canceled`). Not checked: declined card in the browser, reconnect, narrow screens, Firefox, Safari. Bugs found: none. |
+| T5.1 | done | Auth integration tests (happy path, rejected sign-up and logins, bad tokens) in `app/backend/internal/catalog/auth_integration_test.go`, through the real router with the real auth handler. | 2026-12-12 | 3 of 3 tests (7 subtests) pass against a temporary local PostgreSQL 16 cluster (not the dev database), stopped afterwards. Full backend `go test -count=1 -p 1 ./...` passes; `gofmt` and `go vet` clean. Frontend lint and typecheck clean, 148 of 148 unit tests pass. Playwright omitted (D103). Not run in CI (D51). Bugs found: none. |
+| T4.1 | done | Home endpoint integration tests (banners, best sellers, popular, categories, genres; nine subtests) in `app/backend/internal/catalog/home_integration_test.go`, through the real router. | 2026-12-12 | All tests pass, as reported by the owner; row added at phase close. Not CI-run (D51). |
+| T3.1 | done | Search integration tests (typo, partial word, no match, offer scope, suggest limits) in `app/backend/internal/catalog/search_integration_test.go`, through the real router. Five checks, six subtests. | 2026-12-12 | Pass 6 of 6 against the dev Postgres (`TEST_DATABASE_URL` loaded into the process only). Full backend `go test -count=1 -p 1 ./...` passes; `gofmt` and `go vet` clean. Fixed a test-harness bug with owner permission: `testPool` in `app/backend/internal/catalog/repository_test.go` now sets `search_path` to `catalog_test,public`, because migration `0004_search.sql` needs the `pg_trgm` operator class in `public`. This also unblocked T2.1 (still 4 of 4). No product bugs found. Not run in CI (D51). |
+| T2.1 | done | Product detail integration tests in `app/backend/internal/catalog/product_integration_test.go`: unknown slug 404 (`not_found`), offer order (500, 700, 900; `price_from_cents` 500), inactive and sold-out offers left out, and a product with no offers gives `offers: []` and `price_from_cents: null`. Runs through the real router (`server.NewRouter`) on the shared `testPool` helper. | 2026-12-11 | Ran against the dev Postgres from `.env` (`TEST_DATABASE_URL` loaded into the process only): 4 of 4 subtests pass (1 top-level test). Full backend `go test -count=1 -p 1 ./...` passes; `gofmt -l` clean; `go vet` clean. Without `TEST_DATABASE_URL` the test skips with a clear message. Bugs found: none. Not CI-run (D51). |
+
+Notes column: pass/fail counts, bugs found (with the owning agent and the task ID, for example `bug in B1.2`), blockers.
+ status/frontend.md                                 |    6 +
+ status/tester.md                                   |    4 +
+ 46 files changed, 16550 insertions(+), 145 deletions(-)
+```
+
+### [2026-12-13T14:33:45.358Z] assistant
+
+The Read tool mis-decodes the README's byte-order mark, so I'll print it through the shell and keep the mark when editing.
+
+### [2026-12-13T14:33:45.822Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat README.md; sed -n 315,427p dev.docs/api.md
+description: Print README and the Phase 6 API sections
+```
+
+### [2026-12-13T14:33:46.307Z] tool
+
+**tool_result**
+
+````
+��﻿# eia-app-7c4d: Phase 5, Authentication
+
+Branch `feature/phase-5-auth`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+
+Phase 5 adds accounts. Phase 4 (homepageis closed: [docs/phase-notes/phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md).
+
+**Goal:** people can register, log in and log out, and `/checkout` and `/orders` are closed to signed-out visitors.
+
+**Status:** closed, see [docs/phase-notes/phase-5-auth.md](docs/phase-notes/phase-5-auth.md). Playwright is omitted for this phase (D103), and CI is still missing (D51). The live site is not checked yet, and the attempt limit has a known risk there (D106).
+
+## Sign-in secret
+
+The server does not start without `JWT_SECRET` (at least 32 bytes), which signs the sign-in cookie. Generate one with:
+
+```
+openssl rand -base64 48
+```
+
+Put it in `.env` as `JWT_SECRET=...` for local development, and set it in the environment of the live site. Never commit it.
+
+## What was built
+
+- **Accounts:** email and password (bcrypt). Registering signs you in (D97, D100).
+- **Sign-in:** a 24-hour signed token in an httpOnly cookie that JavaScript cannot read (D7, D99).
+- **Protection:** an `Origin` check and 10 attempts per minute per IP (D99, D101).
+- **Pages:** `/login` and `/register` in Eneba's layout, the header account area, and "Coming soon" pages at `/checkout` and `/orders` (D102, D104, D105).
+
+The endpoints are in [dev.docs/api.md](dev.docs/api.md).
+
+## Tasks
+
+Task details are in `dev.docs/`. Results are reported in `status/`.
+
+### Backend ([task-backend.md](dev.docs/task-backend.md))
+
+| Task | What | Status |
+|---|---|---|
+| B5.1 | Migration `0006`: `users`, and `JWT_SECRET` | done |
+| B5.2 | `internal/auth`: register, login, logout, me | done |
+| B5.3 | Sign-in middleware, `Origin` check, rate limit | done |
+| B5.4 | Unit tests and documentation | done |
+
+### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+
+| Task | What | Status |
+|---|---|---|
+| F5.1 | Endpoints and auth state | done |
+| F5.2 | Log in and register pages | done |
+| F5.3 | Header account | done |
+| F5.4 | Protected pages | done |
+
+### Tester ([task-tester.md](dev.docs/task-tester.md))
+
+| Task | What | Status |
+|---|---|---|
+| T5.1 | Three auth integration tests | done |
+- Phase: 6
+- Status: verified (T6.1 and T6.2, 2026-12-13)
+- Auth: public
+- Response 200: the cart. With no cart yet: `items` `[]`, `count` 0, `total_cents` 0, `currency` `"EUR"`; nothing is created.
+- Used by: header cart icon and its dropdown, `/checkout` (cart page), `/payment`
+- Tasks: B6.1, B6.2, F6.1, F6.2, T6.1
+
+### POST /api/cart/items
+- Phase: 6
+- Status: verified (T6.1 and T6.2, 2026-12-13)
+- Auth: public
+- Body: `{ "offer_id": 31 }`. Adds one; a new line starts at 1.
+- Response 200: the cart.
+- Errors: 400 `invalid_parameter`, 403, 404 `not_found` (no such offer), 409 `out_of_stock` (inactive or sold out), 409 `quantity_limit`, 409 `cart_full` (20 lines), 415.
+- Used by: "Add to cart" and "Buy now" on the product page, "+" in the cart
+- Tasks: B6.2, F6.3, T6.1, T6.2
+
+### PATCH /api/cart/items/{offer_id}
+- Phase: 6
+- Status: verified (T6.1 and T6.2, 2026-12-13)
+- Auth: public
+- Body: `{ "quantity": 3 }` (1 or more; removing is `DELETE`).
+- Response 200: the cart.
+- Errors: 400, 403, 404 `not_found` (not in the cart), 409 `out_of_stock`, 409 `quantity_limit`, 415.
+- Used by: quantity controls
+- Tasks: B6.2, F6.2, T6.1
+
+### DELETE /api/cart/items/{offer_id}
+- Phase: 6
+- Status: verified (T6.1 and T6.2, 2026-12-13)
+- Auth: public
+- Response 200: the cart, also when the line was not there.
+- Errors: 400, 403.
+- Used by: remove buttons
+- Tasks: B6.2, F6.2, T6.1
+
+### Checkout, orders and live updates (Phase 6b)
+
+Payment is simulated: no money moves and no card details are ever sent. An order keeps its own copy of names, prices and keys, so it does not change when the catalog is reseeded:
+
+```json
+{
+	"id": 7,
+	"created_at": "2026-12-13T12:00:00Z",
+	"method": "card",
+	"total_cents": 1198,
+	"currency": "EUR",
+	"items": [
+		{
+			"product_slug": "the-witcher-3-wild-hunt-steam",
+			"name": "The Witcher 3: Wild Hunt",
+			"platform": "Steam",
+			"region": "Global",
+			"cover_url": null,
+			"seller_name": "KeyVault",
+			"price_cents": 599,
+			"quantity": 2,
+			"keys": ["DEMO-1A2B3-4C5D6-7E8F9", "DEMO-0F1E2-D3C4B-5A697"]
+		}
+	]
+}
+```
+
+### POST /api/checkout
+- Phase: 6
+- Status: built
+- Auth: signed-in
+- Body (`application/json`): `{ "method": "card" | "paypal" | "bank", "test_card": "success" | "declined", "expected_total_cents": 1198 }`. `test_card` is required for `card` and ignored otherwise. `expected_total_cents` is the cart total the user saw.
+- Buys the available lines of the account's cart. In one transaction it takes the keys, runs the simulated payment, writes the order and removes the bought lines. Unavailable lines stay in the cart. A failure changes nothing.
+- Response 201: the order.
+- Errors: 400 `invalid_parameter`, 401, 403 `bad_origin`, 415, 402 `payment_declined`, 409 `cart_empty` (no available line), 409 `cart_changed` (the total differs, or a line can no longer be filled).
+- Used by: "Pay" on `/payment`
+- Tasks: B6.6, F6.7, T6.3
+
+### GET /api/orders
+- Phase: 6
+- Status: built
+- Auth: signed-in
+- Response 200: `{ "items": [Order] }`, the user's orders, newest first. Not paginated.
+- Used by: `/orders` (the list)
+- Tasks: B6.7, F6.9, T6.3
+
+### GET /api/orders/{id}
+- Phase: 6
+- Status: built
+- Auth: signed-in
+- Response 200: the order.
+- Errors: 401, 404 `not_found` (unknown id, or another user's order).
+- Used by: order page (`/orders/{id}`) and "Get your product" (`/orders/{id}/keys`)
+- Tasks: B6.7, F6.8, F6.11, T6.3
+
+### GET /ws
+- Phase: 6
+- Status: built
+- Auth: signed-in (the sign-in cookie on the handshake, otherwise 401); a foreign `Origin` is 403.
+- WebSocket, server to client only. Messages are `{ "type": "cart.invalidated" }` or `{ "type": "orders.invalidated" }` (names from `app/shared/constants.json`), sent after the change is committed to every open connection of that user. They carry no data: the client refetches.
+- The server pings to drop dead connections. Messages missed while disconnected are not resent, so the client refetches after each reconnect.
+- Used by: cart and orders live updates
+- Tasks: B6.8, F6.10, T6.4
+
+<!--
+Template for each endpoint:
+
+### GET /api/example
+- Phase: N
+- Status: planned
+- Auth: public | signed-in
+- Query: `name` (type, required/optional), ...
+- Response 200: `{ "field": "type" }`
+- Errors: 400, 404, ...
+- Used by: page or component that fetches it
+- Tasks: B1.2, F1.3
+-->
+````
+
+### [2026-12-13T14:33:49.688Z] assistant
+
+**tool_use: Grep**
+
+```
+pattern: Phase 6
+path: c:\Users\user\Desktop\eneba\PROJECT_PLAN.md
+output_mode: content
+-A: 25
+```
+
+### [2026-12-13T14:33:49.775Z] tool
+
+**tool_result**
+
+```
+202:- **Frontend:** product page with cover, description, platform/region badges, offers comparison list, and "add to cart" buttons (inert until Phase 6).
+203-- **QA:** unknown product → 404, offer ordering, out-of-stock rendering.
+204-- **Done when:** any product opens from the Store and sellers can be compared.
+205-
+206-### Phase 3 — Search (`feature/phase-3-search`)
+207-
+208-- **Backend:** `search` package; `pg_trgm` extension + GIN index; `GET /api/search?q=` ranked (prefix match first, then trigram similarity); `GET /api/search/suggest?q=` for autocomplete.
+209-- **Frontend:** header search bar on every page with debounced suggestions dropdown and keyboard navigation; search results page; Store name search reuses the same endpoint.
+210-- **QA:** typo cases (e.g. "wtcher" finds "The Witcher"), partial names, empty results; Playwright: type → pick suggestion → land on product.
+211-- **Done when:** a typo in the header search still finds the right product.
+212-
+213-### Phase 4 — Homepage blocks (`feature/phase-4-homepage`)
+214-
+215-- **Backend:** `home` package with independent modules and endpoints: `/api/home/banners`, `/api/home/best-sellers` (computed from sales, seeded fake sales plus fallback), `/api/home/deals` (discounted offers), optionally `/api/home/new-releases`.
+216-- **Frontend:** homepage composed of independent blocks, each fetching its own data with its own loading, error and empty states; nothing hardcoded.
+217-- **QA:** endpoint shape tests; Playwright: make one block's endpoint fail and verify the rest of the page still renders.
+218-- **Done when:** the landing page is built entirely from API data.
+219-
+220-### Phase 5 — Authentication with JWT (`feature/phase-5-auth`)
+221-
+222-- **Backend (`auth` package):**
+223-  - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`.
+224-  - Passwords hashed with bcrypt; generic "invalid credentials" error (no user enumeration).
+225-  - On login, issue a **JWT** (HS256, library `golang-jwt/jwt/v5`) with claims `sub` (user id), `iat`, `exp` (24 h). Signed with `JWT_SECRET` from the environment (at least 32 random bytes, never committed).
+226-  - The token is delivered in an **httpOnly, `Secure`, `SameSite=Lax` cookie**. Why a cookie and not an `Authorization` header in JS: the app is single-origin, JavaScript cannot read the token (XSS-resistant), and browsers cannot set custom headers on a WebSocket handshake.
+227-  - Auth middleware: reads the cookie, **pins the signing algorithm to HS256** (rejects `none` and any other algorithm), verifies signature and expiry, puts the user id in the request context. The same validation protects `/ws`.
+--
+235:### Phase 6 — Cart, checkout, key delivery, live sync (`feature/phase-6-cart-checkout`) — the deep phase
+236-
+237-- **Backend:**
+238-  - `cart` package: cart endpoints (get, add, update quantity, remove).
+239-  - `payment` package: `PaymentProvider` interface with a simulated implementation (including a "failing test card" case).
+240-  - `orders` package: `POST /api/checkout` runs one transaction that reserves keys with `SELECT … FOR UPDATE SKIP LOCKED`, runs the payment, marks keys sold and writes the order; rolls back and releases keys on payment failure. `GET /api/orders` and `GET /api/orders/{id}` return delivered keys.
+241-  - `realtime` package: WebSocket hub, `/ws` endpoint (JWT-cookie-authenticated, origin-checked, ping/pong), `cart.invalidated` / `orders.invalidated` events emitted after commits.
+242-- **Frontend:** cart drawer/page; checkout page with simulated payment form; success page revealing keys (copy buttons); order history; socket middleware that invalidates RTK Query tags on events and on every reconnect.
+243-- **QA:**
+244-  - Concurrent purchases of the last key never double-sell.
+245-  - Failed payment rolls back and releases keys.
+246-  - Out-of-stock at checkout shows a clean error.
+247-  - Two browser contexts: a change in one updates the other without reload.
+248-  - Reconnect triggers a refetch.
+249-  - Full Playwright journey: search → product → cart → pay → key shown → visible in order history.
+250-- **Done when:** a signed-in user can buy a game end to end, and see the key later in order history.
+251-
+252-### Phase 7 — Styling pass, hardening, delivery (`feature/phase-7-polish-delivery`)
+253-
+254-- **Frontend:** compare every page against eneba.com using Playwright screenshots; fix spacing, typography, hover/focus states and the mobile layout.
+255-- **Backend:** validation sweep, DB index check, structured error responses, rate limits reviewed.
+256-- **QA:** full regression run; basic accessibility checks (keyboard navigation, contrast, labels).
+257-- **Agent deliverables:** README (what it is, architecture diagram, how to run locally, seeded test account, known limitations), complete `DECISIONS.md`, complete `ai-logs/` including `raw/` transcripts, a final secrets check, the phase handoff note.
+258-- **Owner-only delivery checklist:**
+259-  - Production check of the full user journey on the live URL.
+260-  - Merge `development` → `main`, tag `v1.0`, point Heroku auto-deploy at `main`.
+```
+
+### [2026-12-13T14:33:50.822Z] assistant
+
+**tool_use: Bash**
+
+```
+command: od -An -tx1 -N16 README.md; git diff --stat ai-logs/timeline.md README.md; grep -nE "\b(shortcut|lock|deadlock)\b" status/backend.md | head; tail -5 status/frontend.md
+description: Check README first bytes and agent status notes
+```
+
+### [2026-12-13T14:33:51.564Z] tool
+
+**tool_result**
+
+```
+ff fe ef bb bf 23 20 65 69 61 2d 61 70 70 2d 37
+ README.md | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+14:| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+52:| B6.6 | done | `internal/payment` (`PaymentProvider`, simulated) and `POST /api/checkout` in `internal/orders`; the three endpoints added to `api/openapi.yaml`. `cart` remove now locks the cart before the line, so it cannot deadlock with a checkout. | 2026-12-13 | Shortcut: the payment runs inside the transaction, fine only for a simulation. A real provider needs key reservation (`reserved`) and a second transaction. |
+| F6.7 | done | "Pay" works on `/payment`: test card radios under the card method (no inputs), total sent as `expected_total_cents`, errors announced, success goes to `/orders/<id>/keys` without passing `/checkout`. | 2026-12-13 | RTL tests; full run under F6.6. Checked in Chromium at 1280 and 390 px with mocked API and socket, not against the backend. |
+| F6.8 | done | `/orders/:id/keys`: step 3 header (no links back), one card per line, copy button that announces "Copied", "My orders" button, loading / not found / error. | 2026-12-13 | RTL tests; full run under F6.6. Checked in Chromium at 1280 and 390 px with mocked API and socket, not against the backend. |
+| F6.9 | done | `/orders`: light page, search by order ID with reset, table (cards on mobile), empty / no match / loading / error. `ComingSoonPage` removed; `AuthPage` and `RequireAuth` tests updated. | 2026-12-13 | RTL tests; full run under F6.6. Checked in Chromium at 1280 and 390 px with mocked API and socket, not against the backend. |
+| F6.11 | done | `/orders/:id` order page and the header "My orders" icon when signed in. `AccountMenu` test now looks inside the menu. `index.css` paints `<main>` behind the light pages. | 2026-12-13 | RTL tests; full run under F6.6. Checked in Chromium at 1280 and 390 px with mocked API and socket, not against the backend. |
+| F6.10 | done | `store/socketMiddleware.ts`: socket only while signed in, events invalidate tags, reconnect 1 s doubling to 30 s, both tags invalidated on every open, log out closes it. `test/setup.ts` stubs `WebSocket`. | 2026-12-13 | RTL tests; full run under F6.6. Fake socket only, not tried against the backend. |
+```
+
+### [2026-12-13T14:33:55.064Z] assistant
+
+The README changed while I was reading it: it wasn't modified in my first status check and it is now. Checking what changed before I touch it.
+
+### [2026-12-13T14:33:55.856Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git status --short README.md docs ai-logs/timeline.md; git diff -- README.md | cat -v | head -40; ls -l --time-style=full-iso README.md; date
+description: Show the uncommitted README change and its time
+```
+
+### [2026-12-13T14:33:56.617Z] tool
+
+**tool_result**
+
+```
+M README.md
+diff --git a/README.md b/README.md
+index a09278a..cc1def1 100644
+--- a/README.md
++++ b/README.md
+@@ -1,8 +1,8 @@
+-M-oM-;M-?# eia-app-7c4d: Phase 5, Authentication
++M-^?M-~M-oM-;M-?# eia-app-7c4d: Phase 5, Authentication
+ 
+ Branch `feature/phase-5-auth`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+ 
+-Phase 5 adds accounts. Phase 4 (homepage) is closed: [docs/phase-notes/phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md).
++Phase 5 adds accounts. Phase 4 (homepageis closed: [docs/phase-notes/phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md).
+ 
+ **Goal:** people can register, log in and log out, and `/checkout` and `/orders` are closed to signed-out visitors.
+ 
+-rw-r--r-- 1 user 197121 2306 2026-12-13 16:33:39.737502900 +0200 README.md
+Sun Dec 13 16:33:56 FLEST 2026
+```
+
+### [2026-12-13T14:34:03.435Z] assistant
+
+**tool_use: Bash**
+
+```
+command: grep -hE "^#{2,4} [BFT]6\.|^\| [BFT]6\." dev.docs/task-backend.md dev.docs/task-frontend.md dev.docs/task-tester.md; grep -E "^\| [BF]6\." status/backend.md status/frontend.md | cut -c1-260
+description: List Phase 6 task names and statuses
+```
+
+### [2026-12-13T14:34:03.939Z] tool
+
+**tool_result**
+
+```
+### B6.5 Order tables
+### B6.6 Payment and checkout
+### B6.7 Reading orders
+### B6.8 Live updates
+### B6.9 Unit tests
+### F6.6 Checkout and order endpoints
+### F6.7 Paying
+### F6.8 "Get your product" page
+### F6.9 Orders list
+### F6.11 Order page
+### F6.10 Live updates
+### T6.1 Cart integration tests
+### T6.2 One browser run
+### T6.3 Checkout integration tests
+### T6.4 One browser run
+status/backend.md:| B6.1 | done | Tables and cookie name. Migration `0007_cart.sql` (down section), migration test extended, `eia_cart` in `app/shared/constants.json` and `internal/platform/constants`. | 2026-12-13 | Seeding with `-reset` over a filled cart is
+status/backend.md:| B6.2 | done | New `internal/cart` package with the four endpoints, registered in `server` (`server.Cart`) and `main.go`. `SameOrigin`, `RequireJSON` and `DecodeJSON` moved to `httpx` and used by `auth` too. | 2026-12-13 | Checked with the b
+status/backend.md:| B6.3 | done | Guest cart moves into the account cart on register and login (`auth.SignInHook`, filled by `cart.Handler.MergeOnSignIn`); guest carts older than 30 days are deleted at server start. | 2026-12-13 | Merge into no cart, merge pas
+status/backend.md:| B6.4 | done | Handler and service tests with a fake repository, database tests in `internal/cart/repository_test.go`, a hook test in `auth`; fakes added to the existing router tests. | 2026-12-13 | `gofmt -l .` clean; `go vet ./...`, `go bu
+status/backend.md:| B6.5 | done | Migration `0009_orders.sql` (`orders`, `order_items`, down section), migration test extended. | 2026-12-13 | A database test checks that orders survive `seed -reset`. The down section was not run. |
+status/backend.md:| B6.6 | done | `internal/payment` (`PaymentProvider`, simulated) and `POST /api/checkout` in `internal/orders`; the three endpoints added to `api/openapi.yaml`. `cart` remove now locks the cart before the line, so it cannot deadlock with a c
+status/backend.md:| B6.7 | done | `GET /api/orders` and `GET /api/orders/{id}`, scoped to the user; responses with keys carry `Cache-Control: no-store` (not in the contract). | 2026-12-13 | Checked with the built server against a temporary database. |
+status/backend.md:| B6.8 | done | `internal/realtime` (hub, `GET /ws`), events from `cart` and `orders` after commits, hub closed after the server shuts down. New dependency `github.com/coder/websocket`. The request logger needed no change. | 2026-12-13 | Shor
+status/backend.md:| B6.9 | done | Handler and service tests for payment, orders, realtime and cart events; database tests in `orders/repository_test.go`. Added `fakeOrders` and the new `NewRouter` and `NewService` arguments to existing tests (also in `catalog/
+status/frontend.md:| F6.1 | done | `getCart`, `addCartItem`, `setCartQuantity`, `removeCartItem` and types in `src/api/`; a write's answer replaces the cached cart, a failed write and log in/register invalidate it. `mockApi.ts` answers `/api/cart` and has `moc
+status/frontend.md:| F6.2 | done | `features/cart`: header icon with badge and a modal `<dialog>` panel; open state in a `cartPanel` slice (registered in `store/store.ts`). | 2026-12-13 | RTL tests; focus in, Escape, backdrop click and focus return checked in 
+status/frontend.md:| F6.3 | done | "Add to cart" and "Buy now" work on the product page; a failed add is announced in a fixed alert. | 2026-12-13 | RTL tests for both buttons, the quantity limit and an error. |
+status/frontend.md:| F6.4 | done | `/cart` with the step header (`pages/CheckoutLayout.tsx`, no site header or footer). | 2026-12-13 | RTL tests; checked at 1280 and 390 px. |
+status/frontend.md:| F6.5 | done | `/checkout`: three radio methods, summary, disabled Pay, demo notice; empty cart goes to `/cart`. | 2026-12-13 | RTL tests; checked at 1280 and 390 px. Layout from the owner's screenshots only: the live cart was not viewed. |
+status/frontend.md:| F6.6 | done | `checkout`, `getOrders`, `getOrder` and the `Order` type (`api/orders.ts`), tag `Orders`. Checkout refetches cart and orders after success or failure; log in and register also refetch orders; log out drops the cache. | 2026-1
+status/frontend.md:| F6.7 | done | "Pay" works on `/payment`: test card radios under the card method (no inputs), total sent as `expected_total_cents`, errors announced, success goes to `/orders/<id>/keys` without passing `/checkout`. | 2026-12-13 | RTL tests;
+status/frontend.md:| F6.8 | done | `/orders/:id/keys`: step 3 header (no links back), one card per line, copy button that announces "Copied", "My orders" button, loading / not found / error. | 2026-12-13 | RTL tests; full run under F6.6. Checked in Chromium at
+status/frontend.md:| F6.9 | done | `/orders`: light page, search by order ID with reset, table (cards on mobile), empty / no match / loading / error. `ComingSoonPage` removed; `AuthPage` and `RequireAuth` tests updated. | 2026-12-13 | RTL tests; full run under
+status/frontend.md:| F6.11 | done | `/orders/:id` order page and the header "My orders" icon when signed in. `AccountMenu` test now looks inside the menu. `index.css` paints `<main>` behind the light pages. | 2026-12-13 | RTL tests; full run under F6.6. Checke
+status/frontend.md:| F6.10 | done | `store/socketMiddleware.ts`: socket only while signed in, events invalidate tags, reconnect 1 s doubling to 30 s, both tags invalidated on every open, log out closes it. `test/setup.ts` stubs `WebSocket`. | 2026-12-13 | RTL
+```
+
+### [2026-12-13T14:34:20.111Z] assistant
+
+Writing the four files now. The README goes through the shell so its encoding comes out right.
+
+### [2026-12-13T14:34:32.753Z] assistant
+
+**tool_use: Write**
+
+````
+file_path: C:\Users\user\Desktop\eneba\docs\phase-notes\phase-6-cart-checkout.md
+content:
+# Phase 6: Cart, checkout, key delivery, live sync: handoff note
+
+Branch `feature/phase-6-cart-checkout`. Written on 2026-12-13.
+
+## Goal
+
+A signed-in user can buy a game from start to finish and see the key later in their orders.
+
+The phase was built in two parts (D109): 6a is the cart, the cart page and the payment page; 6b is simulated payment, key delivery, orders and live updates.
+
+## What changed
+
+- **Backend** (`app/backend`):
+	- 6a: migration `0007` (carts); `internal/cart` with `GET /api/cart` and add, change and remove; a guest cart in the `eia_cart` cookie that moves into the account at sign-in.
+	- 6b: migration `0008` (`license_keys`; `offers.stock_count` follows the available keys) and `0009` (`orders`, `order_items`); `internal/payment` (simulated), `internal/orders` (`POST /api/checkout`, `GET /api/orders`, `GET /api/orders/{id}`) and `internal/realtime` (`GET /ws`). New dependency `github.com/coder/websocket`.
+- **Frontend** (`app/frontend`): the header cart icon and its dropdown; the cart page `/checkout` and the payment page `/payment`; `/orders`, `/orders/{id}` and `/orders/{id}/keys` ("Get your product"); a socket middleware that refetches the cart and orders.
+- **Docs:** `api/openapi.yaml`, `dev.docs/`, `DECISIONS.md` (D109–D128), `status/`, `README.md`.
+
+## Acceptance criteria
+
+| Criterion | Status |
+|---|---|
+| A signed-in user buys a game and sees the key later in order history | Met. T6.3, T6.4, and checked by hand by the owner. |
+| Two people buying the last key never both get it | Met. T6.3. |
+| A failed payment changes nothing | Met. T6.3. |
+| Out of stock at checkout shows a clean error | Met. T6.3. |
+| A change in one tab updates another without reload | Met. T6.4, two tabs of one browser. |
+| Reconnecting refetches | Met in frontend unit tests with a fake socket. **Not tried in a browser.** |
+| Full Playwright journey: search, product, cart, pay, key, history | **Partly.** T6.2 and T6.4 cover it from the product page. Search is not part of the run. |
+| CI pipeline | **Not met.** CI is still missing (D51). |
+
+## Test results
+
+- **T6.1** (`cart_integration_test.go`): 3 of 3 tests pass. No bugs found.
+- **T6.2** (one browser run, guest cart to payment page after sign-up): pass.
+- **T6.3** (`checkout_integration_test.go`): 3 of 3 tests pass; the last-key test also 10 times in a row. No bugs found.
+- **T6.4** (one browser run, two tabs): pass.
+- **Backend:** with a temporary local PostgreSQL, `gofmt`, `go vet` and `go test -count=1 -p 1 ./...` pass with no skips.
+- **Frontend:** lint, typecheck, 202 tests and the build pass.
+- **Not checked in a browser:** declined card, reconnect, narrow screens during T6.4, Firefox, Safari, screen readers.
+
+## Changes from the plan
+
+- The cart is a dropdown under the header icon instead of a drawer, and the cart page is `/checkout` with payment at `/payment` (D120).
+- There are no card fields: the card method offers a succeeding and a declined test card (D116, D122).
+- Keys are created in advance and the offer's stock is their number (D121).
+- Checkout marks keys sold inside one transaction; nothing is reserved beforehand (D127).
+- Orders open from the account menu only, with no header icon (D126).
+- Product cards gained "Add to cart" (D120).
+
+## Open items
+
+1. **Attempt limit and `X-Forwarded-For`** (D106, from Phase 5). Verify on the live site.
+2. **Cart endpoints have no rate limit** (D117).
+3. **A planted guest cookie** could expose a guest cart until login (D119).
+4. **A real payment provider** would need reserved keys and a second transaction (D127).
+5. **`/ws`** has no connection limit and works for one server instance (D127).
+6. **Copied Eneba layout and wording** (D104, D115, D125). Revisit before any wider release.
+7. **CI is still missing** (D51).
+8. **Test accounts in the dev database:** delete the leftover `f5-check-…@example.com` and `f6-check-…@example.com` accounts and their carts.
+9. **Live check after deploy:** not done.
+
+## To do on deploy
+
+- Migrations `0007`–`0009` run at server start. `0008` creates one DEMO key for every unit of stock already in the database.
+- `JWT_SECRET` must be set on the host (from Phase 5).
+
+## Suggested commit message
+
+Part of the phase is already committed on this branch. This covers the remaining changes.
+
+```
+Phase 6b: checkout, license keys, orders and live updates
+
+Add license keys that drive offer stock, a simulated payment and
+checkout, the orders pages and /ws cache invalidation. Add the checkout
+integration tests (T6.3), record D119-D128 and add the Phase 6 handoff
+note.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+```
+
+## Draft PR description
+
+**Phase 6: Cart, checkout, key delivery, live sync** (`feature/phase-6-cart-checkout` into `development`)
+
+Adds a server-side cart for guests and accounts, checkout with a simulated payment, delivery of demo keys, order pages, and live cart and order updates over a WebSocket.
+
+No money moves and no card details are entered. Migration `0008` creates a key for every unit of stock when the server starts. Not done: CI (D51), and a live check after deploy. Not checked in a browser: declined card, reconnect, Firefox, Safari. See `DECISIONS.md` D109–D128 and `docs/phase-notes/phase-6-cart-checkout.md`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+````
+
+### [2026-12-13T14:34:46.020Z] assistant
+
+**tool_use: Bash**
+
+````
+command:
+git diff --numstat README.md && { printf '\xef\xbb\xbf'; cat <<'EOF'
+# eia-app-7c4d: Phase 6, Cart, checkout and key delivery
+
+Branch `feature/phase-6-cart-checkout`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+
+Phase 6 adds buying. Phase 5 (accounts) is closed: [docs/phase-notes/phase-5-auth.md](docs/phase-notes/phase-5-auth.md).
+
+**Goal:** a signed-in user can buy a game from start to finish and see the key later in their orders.
+
+**Status:** closed, see [docs/phase-notes/phase-6-cart-checkout.md](docs/phase-notes/phase-6-cart-checkout.md). CI is still missing (D51), and the live site is not checked yet.
+
+**Payment is simulated.** No money moves, no card details are entered, and every key is a made-up `DEMO-` key.
+
+## Sign-in secret
+
+The server does not start without `JWT_SECRET` (at least 32 bytes), which signs the sign-in cookie. Generate one with:
+
+```
+openssl rand -base64 48
+```
+
+Put it in `.env` as `JWT_SECRET=...` for local development, and set it in the environment of the live site. Never commit it.
+
+## What was built
+
+- **Cart:** kept on the server for guests and accounts; a guest's cart moves into the account at sign-in (D110–D112).
+- **Checkout:** the cart page at `/checkout` and the payment page at `/payment`, with a test card that succeeds or is declined, PayPal and bank transfer (D120, D122).
+- **Keys:** created in advance, one per unit of stock (D121).
+- **Orders:** "My orders" in the account menu, an order page and "Get your product" with the keys (D123, D125, D126).
+- **Live updates:** the cart and orders in other tabs update over a WebSocket (D124).
+
+The endpoints are in [dev.docs/api.md](dev.docs/api.md).
+
+## Tasks
+
+Task details are in `dev.docs/`. Results are reported in `status/`.
+
+### Backend ([task-backend.md](dev.docs/task-backend.md))
+
+| Task | What | Status |
+|---|---|---|
+| B6.1 | Migration `0007`: carts | done |
+| B6.2 | `internal/cart` and its endpoints | done |
+| B6.3 | Merge at sign-in, guest cart cleanup | done |
+| B6.4 | Cart tests | done |
+| B6.5 | Migration `0009`: orders | done |
+| B6.6 | Simulated payment and checkout | done |
+| B6.7 | Reading orders | done |
+| B6.8 | Live updates (`/ws`) | done |
+| B6.9 | Checkout, order and socket tests | done |
+
+### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+
+| Task | What | Status |
+|---|---|---|
+| F6.1 | Cart endpoints and state | done |
+| F6.2 | Header cart | done |
+| F6.3 | "Add to cart" and "Buy now" | done |
+| F6.4 | Cart page | done |
+| F6.5 | Payment page | done |
+| F6.6 | Checkout and order endpoints | done |
+| F6.7 | Paying | done |
+| F6.8 | "Get your product" page | done |
+| F6.9 | Orders list | done |
+| F6.10 | Live updates | done |
+| F6.11 | Order page | done |
+
+### Tester ([task-tester.md](dev.docs/task-tester.md))
+
+| Task | What | Status |
+|---|---|---|
+| T6.1 | Cart integration tests | done |
+| T6.2 | One browser run, cart to payment page | done |
+| T6.3 | Checkout integration tests | done |
+| T6.4 | One browser run, buying in two tabs | done |
+EOF
+} > README.md && od -An -tx1 -N8 README.md
+
+sed -i '/^### Checkout, orders and live updates/,/^<!--/{
+/^### GET \/ws/,$s/^- Status: built$/- Status: verified (T6.4, 2026-12-13)/
+s/^- Status: built$/- Status: verified (T6.3 and T6.4, 2026-12-13)/
+}' dev.docs/api.md && grep -n "Status: verified (T6\.[34]" dev.docs/api.md
+
+cat >> ai-logs/timeline.md <<'EOF'
+| 2026-12-13 | Task #30 | orchestrator | Phase 6 discussion and split into 6a and 6b, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D109–D118 | done |
+| 2026-12-13 | Task #31 | backend-developer | Phase 6a backend: B6.1–B6.4 (`cart` package, merge at sign-in) | done |
+| 2026-12-13 | Task #32 | frontend-developer | Phase 6a frontend: F6.1–F6.5, plus owner requests (`/checkout` and `/payment`, cart dropdown, "Add to cart" on cards, D120) | done |
+| 2026-12-13 | Task #33 | qa-tester | Phase 6a QA, T6.1 cart integration tests (3 of 3 pass) and T6.2 browser run, no bugs | done |
+| 2026-12-13 | Task #34 | orchestrator | Migration `0008` (`license_keys`, stock follows keys), Phase 6b decisions D121–D125, task files | done |
+| 2026-12-13 | Task #35 | backend-developer | Phase 6b backend: B6.5–B6.9 (checkout, orders, `/ws`) | done |
+| 2026-12-13 | Task #36 | frontend-developer | Phase 6b frontend: F6.6–F6.11 (payment, keys, orders, live updates) | done |
+| 2026-12-13 | Task #37 | orchestrator | Header orders icon removed at the owner's request, `DECISIONS.md` D126–D128, `api.md` status | done |
+| 2026-12-13 | Task #38 | qa-tester | Phase 6b QA, T6.3 checkout integration tests (3 of 3 pass) and T6.4 two-tab browser run, no bugs | done |
+| 2026-12-13 | Task #39 | orchestrator | Phase 6 close: `api.md` verified, handoff note, README, timeline | done (live check pending) |
+EOF
+git status --short README.md docs ai-logs/timeline.md dev.docs/api.md; tail -c 300 ai-logs/timeline.md
+echo "--- possible secrets in files to be committed (file:count only)"
+grep -rcE 'postgres(ql)?://[^:/ "]+:[^@ "]+@|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}|JWT_SECRET=[A-Za-z0-9+/]{20,}' ai-logs status docs | grep -v ':0$'
+description: Write README, mark endpoints verified, append timeline, count possible secrets
+````
+
+### [2026-12-13T14:34:47.079Z] tool
+
+**tool_result**
+
+```
+File created successfully at: C:\Users\user\Desktop\eneba\docs\phase-notes\phase-6-cart-checkout.md (file state is current in your context — no need to Read it back)
+```
+
+### [2026-12-13T14:34:48.517Z] tool
+
+**tool_result**
+
+```
+2	2	README.md
+ ef bb bf 23 20 65 69 61
+380:- Status: verified (T6.3 and T6.4, 2026-12-13)
+391:- Status: verified (T6.3 and T6.4, 2026-12-13)
+399:- Status: verified (T6.3 and T6.4, 2026-12-13)
+408:- Status: verified (T6.4, 2026-12-13)
+ M README.md
+ M ai-logs/timeline.md
+ M dev.docs/api.md
+?? docs/phase-notes/phase-6-cart-checkout.md
+md` status | done |
+| 2026-12-13 | Task #38 | qa-tester | Phase 6b QA, T6.3 checkout integration tests (3 of 3 pass) and T6.4 two-tab browser run, no bugs | done |
+| 2026-12-13 | Task #39 | orchestrator | Phase 6 close: `api.md` verified, handoff note, README, timeline | done (live check pending) |
+--- possible secrets in files to be committed (file:count only)
+ai-logs/00-orchestrator.md:1
+ai-logs/raw/00-orchestrator.full.md:12
+ai-logs/raw/backend-developer.full.md:6
+ai-logs/raw/frontend-developer.full.md:3
+ai-logs/README.md:2
+[This command modified 3 files you've previously read: dev.docs\api.md, README.md, ai-logs\timeline.md. Call Read before editing.]
+```
+
+### [2026-12-13T14:34:51.199Z] assistant
+
+The pattern count hit some log files, which would matter if you commit them. Checking what kind of strings these are, with the passwords and tokens masked.
+
+### [2026-12-13T14:34:53.553Z] assistant
+
+**tool_use: Bash**
+
+```
+command: grep -rohE 'postgres(ql)?://[^:/ "]+:[^@ "]+@[^/ "`]+' ai-logs | sed -E 's#(//[^:]+:)[^@]+@#\1***@#' | sort | uniq -c; echo "jwt-like: $(grep -rohE 'eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}' ai-logs | sort -u | wc -l)"; echo "secret-like JWT_SECRET: $(grep -rohE 'JWT_SECRET=[A-Za-z0-9+/]{20,}' ai-logs | sort -u | wc -l)"; echo "--- already in HEAD:"; git grep -cE 'postgres(ql)?://[^:/ "]+:[^@ "]+@|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.' HEAD -- ai-logs
+description: Classify secret-like strings in logs with values masked
+```
+
+### [2026-12-13T14:34:54.610Z] tool
+
+**tool_result**
+
+```
+1 Binary file ai-logs/raw/00-orchestrator.full.md matches
+      1 Binary file ai-logs/raw/frontend-developer.full.md matches
+      3 postgres://postgres:***@localhost:5432
+      1 postgres://u:***@127.0.0.1:1
+      3 postgres://user:***@host
+      6 postgres://user:***@localhost
+jwt-like: 0
+secret-like JWT_SECRET: 0
+--- already in HEAD:
+HEAD:ai-logs/00-orchestrator.md:1
+HEAD:ai-logs/README.md:2
+HEAD:ai-logs/raw/00-orchestrator.full.md:12
+HEAD:ai-logs/raw/backend-developer.full.md:6
+HEAD:ai-logs/raw/frontend-developer.full.md:3
+```
+
+### [2026-12-13T14:34:59.633Z] assistant
+
+**tool_use: Bash**
+
+```
+command: grep -rahoE 'postgres(ql)?://postgres:[^@ "]+@localhost:5432' ai-logs | sed -E 's#.*//postgres:([^@]+)@.*#\1#' | awk '{ p=tolower($0); if (p ~ /^(postgres|password|secret|pass|changeme|\*+|<.*>|\.\.\.|…|\$.*)$/) print "placeholder or default"; else print "other value, length " length($0) }' | sort | uniq -c
+description: Check whether local database password in logs is a placeholder
+```
+
+### [2026-12-13T14:35:00.458Z] tool
+
+**tool_result**
+
+```
+3 placeholder or default
+```
+
+### [2026-12-13T14:35:03.910Z] assistant
+
+Only documents changed, but your rules ask for the checks after any change, so running them now.
+
+### [2026-12-13T14:35:05.051Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend && echo "gofmt:[$(gofmt -l .)]" && go vet ./... && go test -count=1 -p 1 ./... 2>&1 | tail -30; cd ../frontend && npm run lint 2>&1 | tail -5; npm run typecheck 2>&1 | tail -5; npm test -- --run 2>&1 | tail -12
+description: Run backend and frontend checks
+timeout: 600000
+```
+
+### [2026-12-13T14:38:14.406Z] tool
+
+**tool_result (error)**
+
+```
+The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands.
+```
+
+### [2026-12-13T14:38:14.407Z] user
+
+[Request interrupted by user for tool use]
+
+### [2026-12-13T14:38:57.369Z] user
+
+If you wrote the file, that's it, do not run tests or checks
+
+### [2026-12-13T14:39:02.179Z] assistant
+
+All four files are written, and I'm not running any tests or checks. The last run was stopped partway, so it gives no result.
+
+Written for: reviewers of the Phase 6 pull request and whoever picks up Phase 7.
+
+- **[phase-6-cart-checkout.md](docs/phase-notes/phase-6-cart-checkout.md):** new handoff note with acceptance criteria, test results, open items, a suggested commit message and a PR description, like earlier phases.
+- **[README.md](README.md):** now describes Phase 6 instead of Phase 5.
+- **[timeline.md](ai-logs/timeline.md):** added tasks #30–#39.
+- **[api.md](dev.docs/api.md):** marked the four 6b endpoints "verified", since T6.3 and T6.4 passed.
+
+Things to know:
+- **README:** just before I rewrote it, it had picked up two junk bytes at the start and lost a `) `. I didn't make that change, and the rewrite removes both. If it's still open in your editor with unsaved edits, reload it rather than save over it.
+- **Acceptance criteria:** the note marks the full browser journey "partly" (search isn't in it), reconnect as tested only with a fake socket, and CI as not met.
+- **Logs:** before writing this I checked `ai-logs/` for secret-like strings. The counts matched what's already committed, and the local database passwords found are placeholders or defaults. It was a pattern search, not a full review.
+
+Nothing is committed. The test figures in the note come from the earlier QA and frontend runs.
+

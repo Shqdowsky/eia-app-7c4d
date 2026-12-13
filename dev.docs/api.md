@@ -106,7 +106,7 @@ Status values: `planned` (agreed, not built), `built` (backend done), `verified`
 - Status: verified (T2.1 passed against the dev Postgres, 2026-12-11; frontend F2.1–F2.4 done)
 - Auth: public
 - Path: `slug`, the product's slug (as in `/api/products`). Any other value is a 404, never a 400.
-- What it lists: the product and its offers that are **active and in stock**. Inactive offers and offers with `stock_count` 0 are left out, not shown as sold out.
+- What it lists: the product and its offers that are **active and in stock**. Inactive offers and offers with `stock_count` 0 are left out, not shown as sold out. `stock_count` is the number of the offer's unsold license keys (D121).
 - Offers are sorted by `price_cents` (cheapest first), then by `seller_name`, then by `id`.
 - A product with no in-stock offer still opens: `offers` is `[]` and `price_from_cents` is `null`. The Store never lists such products, so this is reached only by a direct link.
 - Response 200:
@@ -313,15 +313,15 @@ The server holds the cart. A signed-in user gets the account's cart; a guest get
 
 ### GET /api/cart
 - Phase: 6
-- Status: built
+- Status: verified (T6.1 and T6.2, 2026-12-13)
 - Auth: public
 - Response 200: the cart. With no cart yet: `items` `[]`, `count` 0, `total_cents` 0, `currency` `"EUR"`; nothing is created.
-- Used by: header cart icon, cart panel, `/cart`, `/checkout`
+- Used by: header cart icon and its dropdown, `/checkout` (cart page), `/payment`
 - Tasks: B6.1, B6.2, F6.1, F6.2, T6.1
 
 ### POST /api/cart/items
 - Phase: 6
-- Status: built
+- Status: verified (T6.1 and T6.2, 2026-12-13)
 - Auth: public
 - Body: `{ "offer_id": 31 }`. Adds one; a new line starts at 1.
 - Response 200: the cart.
@@ -331,7 +331,7 @@ The server holds the cart. A signed-in user gets the account's cart; a guest get
 
 ### PATCH /api/cart/items/{offer_id}
 - Phase: 6
-- Status: built
+- Status: verified (T6.1 and T6.2, 2026-12-13)
 - Auth: public
 - Body: `{ "quantity": 3 }` (1 or more; removing is `DELETE`).
 - Response 200: the cart.
@@ -341,12 +341,76 @@ The server holds the cart. A signed-in user gets the account's cart; a guest get
 
 ### DELETE /api/cart/items/{offer_id}
 - Phase: 6
-- Status: built
+- Status: verified (T6.1 and T6.2, 2026-12-13)
 - Auth: public
 - Response 200: the cart, also when the line was not there.
 - Errors: 400, 403.
 - Used by: remove buttons
 - Tasks: B6.2, F6.2, T6.1
+
+### Checkout, orders and live updates (Phase 6b)
+
+Payment is simulated: no money moves and no card details are ever sent. An order keeps its own copy of names, prices and keys, so it does not change when the catalog is reseeded:
+
+```json
+{
+	"id": 7,
+	"created_at": "2026-12-13T12:00:00Z",
+	"method": "card",
+	"total_cents": 1198,
+	"currency": "EUR",
+	"items": [
+		{
+			"product_slug": "the-witcher-3-wild-hunt-steam",
+			"name": "The Witcher 3: Wild Hunt",
+			"platform": "Steam",
+			"region": "Global",
+			"cover_url": null,
+			"seller_name": "KeyVault",
+			"price_cents": 599,
+			"quantity": 2,
+			"keys": ["DEMO-1A2B3-4C5D6-7E8F9", "DEMO-0F1E2-D3C4B-5A697"]
+		}
+	]
+}
+```
+
+### POST /api/checkout
+- Phase: 6
+- Status: verified (T6.3 and T6.4, 2026-12-13)
+- Auth: signed-in
+- Body (`application/json`): `{ "method": "card" | "paypal" | "bank", "test_card": "success" | "declined", "expected_total_cents": 1198 }`. `test_card` is required for `card` and ignored otherwise. `expected_total_cents` is the cart total the user saw.
+- Buys the available lines of the account's cart. In one transaction it takes the keys, runs the simulated payment, writes the order and removes the bought lines. Unavailable lines stay in the cart. A failure changes nothing.
+- Response 201: the order.
+- Errors: 400 `invalid_parameter`, 401, 403 `bad_origin`, 415, 402 `payment_declined`, 409 `cart_empty` (no available line), 409 `cart_changed` (the total differs, or a line can no longer be filled).
+- Used by: "Pay" on `/payment`
+- Tasks: B6.6, F6.7, T6.3
+
+### GET /api/orders
+- Phase: 6
+- Status: verified (T6.3 and T6.4, 2026-12-13)
+- Auth: signed-in
+- Response 200: `{ "items": [Order] }`, the user's orders, newest first. Not paginated.
+- Used by: `/orders` (the list)
+- Tasks: B6.7, F6.9, T6.3
+
+### GET /api/orders/{id}
+- Phase: 6
+- Status: verified (T6.3 and T6.4, 2026-12-13)
+- Auth: signed-in
+- Response 200: the order.
+- Errors: 401, 404 `not_found` (unknown id, or another user's order).
+- Used by: order page (`/orders/{id}`) and "Get your product" (`/orders/{id}/keys`)
+- Tasks: B6.7, F6.8, F6.11, T6.3
+
+### GET /ws
+- Phase: 6
+- Status: verified (T6.4, 2026-12-13)
+- Auth: signed-in (the sign-in cookie on the handshake, otherwise 401); a foreign `Origin` is 403.
+- WebSocket, server to client only. Messages are `{ "type": "cart.invalidated" }` or `{ "type": "orders.invalidated" }` (names from `app/shared/constants.json`), sent after the change is committed to every open connection of that user. They carry no data: the client refetches.
+- The server pings to drop dead connections. Messages missed while disconnected are not resent, so the client refetches after each reconnect.
+- Used by: cart and orders live updates
+- Tasks: B6.8, F6.10, T6.4
 
 <!--
 Template for each endpoint:

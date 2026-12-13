@@ -2,6 +2,7 @@ import { createApi, fetchBaseQuery, type FetchBaseQueryError, type FetchBaseQuer
 import type { SerializedError } from '@reduxjs/toolkit';
 import type { Credentials, User } from './auth';
 import type { Cart } from './cart';
+import type { CheckoutRequest, Order } from './orders';
 import {
 	toSearchParams,
 	type FilterOptions,
@@ -23,7 +24,7 @@ export interface Health {
 export const api = createApi({
 	reducerPath: 'api',
 	baseQuery: fetchBaseQuery({ baseUrl: '/' }),
-	tagTypes: ['Cart'],
+	tagTypes: ['Cart', 'Orders'],
 	endpoints: (build) => ({
 		// A 401 means signed out. The token is an httpOnly cookie the frontend never sees.
 		getMe: build.query<User, void>({
@@ -35,7 +36,8 @@ export const api = createApi({
 			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
 				whenFulfilled(queryFulfilled, (user) => {
 					// Signing in merges the guest cart into the account's, so the cart is read again.
-					dispatch(api.util.invalidateTags(['Cart']));
+					// Cached orders may be another account's.
+					dispatch(api.util.invalidateTags(['Cart', 'Orders']));
 					dispatch(api.util.upsertQueryData('getMe', undefined, user));
 				}),
 		}),
@@ -45,7 +47,8 @@ export const api = createApi({
 			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
 				whenFulfilled(queryFulfilled, (user) => {
 					// Signing in merges the guest cart into the account's, so the cart is read again.
-					dispatch(api.util.invalidateTags(['Cart']));
+					// Cached orders may be another account's.
+					dispatch(api.util.invalidateTags(['Cart', 'Orders']));
 					dispatch(api.util.upsertQueryData('getMe', undefined, user));
 				}),
 		}),
@@ -84,6 +87,19 @@ export const api = createApi({
 			invalidatesTags: (_, error) => (error ? ['Cart'] : []),
 			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
 				whenFulfilled(queryFulfilled, (cart) => dispatch(api.util.upsertQueryData('getCart', undefined, cart))),
+		}),
+		// After a failure too: a changed cart is the usual reason, and a lost answer may mean the order exists.
+		checkout: build.mutation<Order, CheckoutRequest>({
+			query: (body) => ({ url: 'api/checkout', method: 'POST', body }),
+			invalidatesTags: ['Cart', 'Orders'],
+		}),
+		getOrders: build.query<{ items: Order[] }, void>({
+			query: () => 'api/orders',
+			providesTags: ['Orders'],
+		}),
+		getOrder: build.query<Order, string>({
+			query: (id) => `api/orders/${encodeURIComponent(id)}`,
+			providesTags: ['Orders'],
 		}),
 		getHealth: build.query<Health, void>({
 			query: () => 'healthz',
@@ -148,6 +164,9 @@ export const {
 	useAddCartItemMutation,
 	useSetCartQuantityMutation,
 	useRemoveCartItemMutation,
+	useCheckoutMutation,
+	useGetOrdersQuery,
+	useGetOrderQuery,
 	useGetHealthQuery,
 	useGetMeQuery,
 	useRegisterMutation,

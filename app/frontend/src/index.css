@@ -23,6 +23,13 @@
 }
 
 @layer components {
+	/* Pages wrapped in LightPage. The shadow and clip-path reach both edges of the window. */
+	main:has(> .light-page) {
+		background-color: #efeff9;
+		box-shadow: 0 0 0 100vmax #efeff9;
+		clip-path: inset(0 -100vmax);
+	}
+
 	/* Browsers without `base-select` keep `none`: same closed box, native list. */
 	.eneba-select {
 		appearance: none;

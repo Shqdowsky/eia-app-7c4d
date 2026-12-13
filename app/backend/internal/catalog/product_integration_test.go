@@ -32,6 +32,12 @@ type fakeAuth struct{ server.Auth }
 // RequireAuth is called while the router is built, so it cannot be left nil.
 func (fakeAuth) RequireAuth(next http.Handler) http.Handler { return next }
 
+type fakeOrders struct{}
+
+func (fakeOrders) Checkout(http.ResponseWriter, *http.Request) {}
+func (fakeOrders) List(http.ResponseWriter, *http.Request)     {}
+func (fakeOrders) Get(http.ResponseWriter, *http.Request)      {}
+
 type fakeCart struct{}
 
 func (fakeCart) Get(http.ResponseWriter, *http.Request)         {}
@@ -62,7 +68,7 @@ func TestProductDetailAPI(t *testing.T) {
 	}
 
 	handler := NewHandler(NewService(NewRepository(pool)), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, fakeHome{}, fakeAuth{}, fakeCart{}, http.NotFoundHandler(), http.NotFoundHandler())
+	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, fakeHome{}, fakeAuth{}, fakeCart{}, fakeOrders{}, http.NotFoundHandler(), http.NotFoundHandler(), http.NotFoundHandler())
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

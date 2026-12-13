@@ -27,3 +27,20 @@ Two tasks. CI is still missing (D51).
 - Covers: F6.1 to F6.5
 - What: once, with the `playwright-cli` skill, against the running app: product page, "Add to cart", panel, "View cart", "Proceed to checkout", log in or register with a throwaway `@example.com` address, payment page with the same items and "Pay" disabled. No test files.
 - Done when: the result is in `status/tester.md`, with any bug named by task ID.
+
+## Phase 6b: Payment, keys, orders, live updates
+
+Two tasks, after B6.5 to B6.9 and F6.6 to F6.10. CI is still missing (D51).
+
+### T6.3 Checkout integration tests
+- Covers: B6.5 to B6.7
+- What: three tests in `app/backend/internal/catalog/checkout_integration_test.go`, set up as in T6.1. A keyless test offer can be bought only after its `license_keys` rows are added.
+  1. **Purchase:** buy two of an offer: the order has two different keys, the stock drops by two, the cart is empty and `GET /api/orders` lists the order.
+  2. **Declined card:** 402; keys, stock, cart and orders are unchanged.
+  3. **Last key:** two users buy the last key at the same time: one gets 201, the other 409, and one order exists.
+- Done when: the three tests pass against a real database.
+
+### T6.4 One browser run
+- Covers: B6.8, F6.7 to F6.11
+- What: once, with the `playwright-cli` skill, two tabs signed in as the same throwaway `@example.com` user, against a temporary database (not the dev one). Add an item in one tab and see the other update; pay with the succeeding test card; see the keys on "Get your product". In the other tab, open "My orders" from the account menu before paying and see the new order appear without a reload, then "Details" and "View key". No test files.
+- Done when: the result is in `status/tester.md`, with any bug named by task ID.

@@ -18,7 +18,7 @@ test('log in posts the credentials and returns to ref; no site header', async ()
 
 	await submit('Log in', `  ${user.email} `);
 
-	expect(await screen.findByRole('heading', { name: 'My orders' })).toBeInTheDocument();
+	expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();
 	expect(router.state.location.pathname).toBe('/orders');
 	expect(posts).toEqual([{ path: '/api/auth/login', body: { email: user.email, password: 'long enough' } }]);
 });
@@ -32,7 +32,7 @@ test('the link to the other page keeps ref, and register returns to it', async (
 
 	await submit('Create account');
 
-	expect(await screen.findByRole('heading', { name: 'My orders' })).toBeInTheDocument();
+	expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();
 	expect(posts[0].path).toBe('/api/auth/register');
 });
 

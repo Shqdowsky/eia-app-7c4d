@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { CheckoutHeader } from '../features/cart';
 
-// The cart and payment pages have the step header instead of the site header.
+// The cart, payment and key pages have the step header instead of the site header.
 export default function CheckoutLayout() {
 	const { pathname } = useLocation();
 
@@ -12,7 +12,7 @@ export default function CheckoutLayout() {
 
 	return (
 		<div className="flex min-h-dvh flex-col">
-			<CheckoutHeader step={pathname.startsWith('/payment') ? 2 : 1} />
+			<CheckoutHeader step={pathname.startsWith('/orders') ? 3 : pathname.startsWith('/payment') ? 2 : 1} />
 			<main className="mx-auto w-full max-w-page flex-1 px-4 py-8">
 				<Outlet />
 			</main>

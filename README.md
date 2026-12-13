@@ -1,12 +1,14 @@
-﻿# eia-app-7c4d: Phase 5, Authentication
+﻿# eia-app-7c4d: Phase 6, Cart, checkout and key delivery
 
-Branch `feature/phase-5-auth`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+Branch `feature/phase-6-cart-checkout`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
 
-Phase 5 adds accounts. Phase 4 (homepage) is closed: [docs/phase-notes/phase-4-homepage.md](docs/phase-notes/phase-4-homepage.md).
+Phase 6 adds buying. Phase 5 (accounts) is closed: [docs/phase-notes/phase-5-auth.md](docs/phase-notes/phase-5-auth.md).
 
-**Goal:** people can register, log in and log out, and `/checkout` and `/orders` are closed to signed-out visitors.
+**Goal:** a signed-in user can buy a game from start to finish and see the key later in their orders.
 
-**Status:** closed, see [docs/phase-notes/phase-5-auth.md](docs/phase-notes/phase-5-auth.md). Playwright is omitted for this phase (D103), and CI is still missing (D51). The live site is not checked yet, and the attempt limit has a known risk there (D106).
+**Status:** closed, see [docs/phase-notes/phase-6-cart-checkout.md](docs/phase-notes/phase-6-cart-checkout.md). CI is still missing (D51), and the live site is not checked yet.
+
+**Payment is simulated.** No money moves, no card details are entered, and every key is a made-up `DEMO-` key.
 
 ## Sign-in secret
 
@@ -20,10 +22,11 @@ Put it in `.env` as `JWT_SECRET=...` for local development, and set it in the en
 
 ## What was built
 
-- **Accounts:** email and password (bcrypt). Registering signs you in (D97, D100).
-- **Sign-in:** a 24-hour signed token in an httpOnly cookie that JavaScript cannot read (D7, D99).
-- **Protection:** an `Origin` check and 10 attempts per minute per IP (D99, D101).
-- **Pages:** `/login` and `/register` in Eneba's layout, the header account area, and "Coming soon" pages at `/checkout` and `/orders` (D102, D104, D105).
+- **Cart:** kept on the server for guests and accounts; a guest's cart moves into the account at sign-in (D110–D112).
+- **Checkout:** the cart page at `/checkout` and the payment page at `/payment`, with a test card that succeeds or is declined, PayPal and bank transfer (D120, D122).
+- **Keys:** created in advance, one per unit of stock (D121).
+- **Orders:** "My orders" in the account menu, an order page and "Get your product" with the keys (D123, D125, D126).
+- **Live updates:** the cart and orders in other tabs update over a WebSocket (D124).
 
 The endpoints are in [dev.docs/api.md](dev.docs/api.md).
 
@@ -35,22 +38,37 @@ Task details are in `dev.docs/`. Results are reported in `status/`.
 
 | Task | What | Status |
 |---|---|---|
-| B5.1 | Migration `0006`: `users`, and `JWT_SECRET` | done |
-| B5.2 | `internal/auth`: register, login, logout, me | done |
-| B5.3 | Sign-in middleware, `Origin` check, rate limit | done |
-| B5.4 | Unit tests and documentation | done |
+| B6.1 | Migration `0007`: carts | done |
+| B6.2 | `internal/cart` and its endpoints | done |
+| B6.3 | Merge at sign-in, guest cart cleanup | done |
+| B6.4 | Cart tests | done |
+| B6.5 | Migration `0009`: orders | done |
+| B6.6 | Simulated payment and checkout | done |
+| B6.7 | Reading orders | done |
+| B6.8 | Live updates (`/ws`) | done |
+| B6.9 | Checkout, order and socket tests | done |
 
 ### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
 
 | Task | What | Status |
 |---|---|---|
-| F5.1 | Endpoints and auth state | done |
-| F5.2 | Log in and register pages | done |
-| F5.3 | Header account | done |
-| F5.4 | Protected pages | done |
+| F6.1 | Cart endpoints and state | done |
+| F6.2 | Header cart | done |
+| F6.3 | "Add to cart" and "Buy now" | done |
+| F6.4 | Cart page | done |
+| F6.5 | Payment page | done |
+| F6.6 | Checkout and order endpoints | done |
+| F6.7 | Paying | done |
+| F6.8 | "Get your product" page | done |
+| F6.9 | Orders list | done |
+| F6.10 | Live updates | done |
+| F6.11 | Order page | done |
 
 ### Tester ([task-tester.md](dev.docs/task-tester.md))
 
 | Task | What | Status |
 |---|---|---|
-| T5.1 | Three auth integration tests | done |
+| T6.1 | Cart integration tests | done |
+| T6.2 | One browser run, cart to payment page | done |
+| T6.3 | Checkout integration tests | done |
+| T6.4 | One browser run, buying in two tabs | done |

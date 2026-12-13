@@ -99,14 +99,14 @@ func lockCart(ctx context.Context, tx pgx.Tx, owner Owner) (int64, error) {
 }
 
 // Remove deletes a line. A line that is not there changes nothing.
+// The cart is locked before the line, as in checkout, so the two cannot deadlock.
 func (r *PostgresRepository) Remove(ctx context.Context, owner Owner, offerID int64) error {
 	_, err := r.pool.Exec(ctx, `
-		WITH removed AS (
-			DELETE FROM cart_items i USING carts c
-			WHERE i.cart_id = c.id AND i.offer_id = $3 AND `+ownerFilter+`
-			RETURNING i.cart_id
+		WITH cart AS (
+			UPDATE carts c SET updated_at = now() WHERE `+ownerFilter+`
+			RETURNING c.id
 		)
-		UPDATE carts SET updated_at = now() WHERE id IN (SELECT cart_id FROM removed)`,
+		DELETE FROM cart_items WHERE offer_id = $3 AND cart_id IN (SELECT id FROM cart)`,
 		owner.UserID, owner.TokenHash, offerID)
 	if err != nil {
 		return fmt.Errorf("remove cart line: %w", err)

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +73,7 @@ func (fakeTokens) ParseToken(token string) (int64, error) {
 }
 
 func newTestHandler(repo *fakeRepo, production bool) *Handler {
-	return NewHandler(NewService(repo), fakeTokens{}, slog.New(slog.NewTextHandler(io.Discard, nil)), production)
+	return NewHandler(NewService(repo, &fakeNotifier{}), fakeTokens{}, slog.New(slog.NewTextHandler(io.Discard, nil)), production)
 }
 
 var (
@@ -275,7 +276,7 @@ func TestAvailabilityAndTotals(t *testing.T) {
 		item(4, 800, 1, false, 9),
 		item(5, 900, 1, true, 0),
 	}}
-	cart, err := NewService(repo).Get(context.Background(), Owner{UserID: 1})
+	cart, err := NewService(repo, &fakeNotifier{}).Get(context.Background(), Owner{UserID: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,6 +342,42 @@ func TestMergeOnSignIn(t *testing.T) {
 			cookies := rec.Result().Cookies()
 			if cleared := len(cookies) == 1 && cookies[0].Value == "" && cookies[0].MaxAge < 0; cleared != tt.cleared {
 				t.Errorf("cookie cleared = %v, want %v", cleared, tt.cleared)
+			}
+		})
+	}
+}
+
+type fakeNotifier struct{ sent []string }
+
+func (f *fakeNotifier) Notify(userID int64, event string) {
+	f.sent = append(f.sent, fmt.Sprintf("%d %s", userID, event))
+}
+
+func TestNotifications(t *testing.T) {
+	ctx := context.Background()
+	user, guest := Owner{UserID: 7}, Owner{TokenHash: []byte("hash")}
+	inCart := Line{OfferExists: true, Active: true, Stock: 5, Quantity: 1, Lines: 1}
+	tests := []struct {
+		name string
+		repo *fakeRepo
+		do   func(*Service)
+		want []string
+	}{
+		{"add", &fakeRepo{line: inCart}, func(s *Service) { s.Add(ctx, user, 1) }, []string{"7 cart.invalidated"}},
+		{"set quantity", &fakeRepo{line: inCart}, func(s *Service) { s.SetQuantity(ctx, user, 1, 2) }, []string{"7 cart.invalidated"}},
+		{"remove", &fakeRepo{}, func(s *Service) { s.Remove(ctx, user, 1) }, []string{"7 cart.invalidated"}},
+		{"merge at sign-in", &fakeRepo{}, func(s *Service) { s.Merge(ctx, 7, "token") }, []string{"7 cart.invalidated"}},
+		{"guest", &fakeRepo{line: inCart}, func(s *Service) { s.Add(ctx, guest, 1) }, nil},
+		{"refused change", &fakeRepo{}, func(s *Service) { s.Add(ctx, user, 1) }, nil},
+		{"failed write", &fakeRepo{err: errors.New("down")}, func(s *Service) { s.Remove(ctx, user, 1) }, nil},
+		{"failed merge", &fakeRepo{err: errors.New("down")}, func(s *Service) { s.Merge(ctx, 7, "token") }, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			notifier := &fakeNotifier{}
+			tt.do(NewService(tt.repo, notifier))
+			if !slices.Equal(notifier.sent, tt.want) {
+				t.Errorf("sent %v, want %v", notifier.sent, tt.want)
 			}
 		})
 	}

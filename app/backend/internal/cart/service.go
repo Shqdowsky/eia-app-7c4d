@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"time"
 
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants"
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
 )
 
@@ -24,12 +25,25 @@ type Repository interface {
 	DeleteStaleGuests(ctx context.Context, before time.Time) (int64, error)
 }
 
-type Service struct {
-	repo Repository
+// Notifier tells a user's open tabs that something changed.
+type Notifier interface {
+	Notify(userID int64, event string)
 }
 
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+type Service struct {
+	repo     Repository
+	notifier Notifier
+}
+
+func NewService(repo Repository, notifier Notifier) *Service {
+	return &Service{repo: repo, notifier: notifier}
+}
+
+// changed is called after a committed write. Guests have no connection.
+func (s *Service) changed(userID int64) {
+	if userID != 0 {
+		s.notifier.Notify(userID, constants.EventCartInvalidated)
+	}
 }
 
 // Get returns the cart with availability and totals worked out from the current offers.
@@ -70,6 +84,7 @@ func (s *Service) Add(ctx context.Context, owner Owner, offerID int64) (Cart, er
 	if err != nil {
 		return Cart{}, err
 	}
+	s.changed(owner.UserID)
 	return s.Get(ctx, owner)
 }
 
@@ -92,6 +107,7 @@ func (s *Service) SetQuantity(ctx context.Context, owner Owner, offerID int64, q
 	if err != nil {
 		return Cart{}, err
 	}
+	s.changed(owner.UserID)
 	return s.Get(ctx, owner)
 }
 
@@ -99,12 +115,17 @@ func (s *Service) Remove(ctx context.Context, owner Owner, offerID int64) (Cart,
 	if err := s.repo.Remove(ctx, owner, offerID); err != nil {
 		return Cart{}, err
 	}
+	s.changed(owner.UserID)
 	return s.Get(ctx, owner)
 }
 
 // Merge moves the guest cart named by token into the user's cart.
 func (s *Service) Merge(ctx context.Context, userID int64, token string) error {
-	return s.repo.Merge(ctx, userID, hashToken(token))
+	if err := s.repo.Merge(ctx, userID, hashToken(token)); err != nil {
+		return err
+	}
+	s.changed(userID)
+	return nil
 }
 
 func (s *Service) DeleteStaleGuests(ctx context.Context) (int64, error) {

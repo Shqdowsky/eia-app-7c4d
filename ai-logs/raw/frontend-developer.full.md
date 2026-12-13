@@ -13193,3 +13193,4922 @@ Status rows are in `c:\Users\user\Desktop\eneba\status\frontend.md`, and the sho
 {"success":true,"message":"Report delivered to your caller."}
 ```
 
+## Transcript agent-a56d828ef1d482686.jsonl
+
+### [2026-12-13T12:40:14.693Z] user
+
+Please implement your Phase 6b tasks, F6.6 to F6.11, from dev.docs/task-frontend.md, in the order it gives. The contract is dev.docs/api.md (the "Checkout, orders and live updates" section); decisions D109, D116 and D120-D125 in DECISIONS.md apply. This is a student demo marketplace with simulated payment that the owner is building.
+
+The owner's layout screenshots are in C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\ : 5.png (orders list), 6.png (order page), 7.png ("Get your product"). Use them for layout only; do not copy logos or images, and build only what the tasks list.
+
+The backend agent is building the endpoints at the same time in app/backend; do not touch that folder or api/openapi.yaml. Check your work with mocked fetch and socket, and for the browser use route mocks. Do not use the owner's dev database or any backend the owner has running. Branch feature/phase-6-cart-checkout is checked out. Existing uncommitted changes are expected; leave them. Do not run git commands that change anything, and do not read or edit .env. Put screenshots in the scratchpad, not in the repo. Stop only processes you started.
+
+Indent with tabs, use npm, write tests for new code, run lint, typecheck, tests and the build, and report in status/frontend.md. Only touch what your tasks name, plus your status and log files; if something else needs a change, report it.
+
+Logging: add only a short summary of your work to ai-logs/frontend-developer.md.
+
+Finish with a short summary: what was built, check results, what you could not verify, and shortcuts worth recording.
+
+### [2026-12-13T12:40:17.191Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat dev.docs/task-frontend.md | sed -n '/6b/,$p'; echo ----; grep -nE '^\| *D(109|116|12[0-5])\b|D(109|116|12[0-5])' DECISIONS.md; echo; git status --short; cat status/frontend.md | tail -30
+```
+
+### [2026-12-13T12:40:17.857Z] assistant
+
+**tool_use: Bash**
+
+```
+command: grep -n '^#' dev.docs/api.md; sed -n '/Checkout, orders and live/,$p' dev.docs/api.md
+```
+
+### [2026-12-13T12:40:18.408Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app && find frontend/src shared -type f -not -path '*/node_modules/*' | sort; cat frontend/package.json; cat frontend/vite.config.ts
+```
+
+### [2026-12-13T12:40:19.025Z] tool
+
+**tool_result**
+
+```
+## Phase 6b: Payment, keys, orders, live updates
+
+Contract: `dev.docs/api.md` (the "Checkout, orders and live updates" section). Decisions D109, D116 and D120–D125 apply. The cart page is `/checkout`, the payment page `/payment`.
+
+**Look:** the owner gave screenshots of Eneba's orders list, order page and "Get your product" page; F6.8, F6.9 and F6.11 describe them. The orders list and order page are **light** (white panels on a pale background, dark purple text); "Get your product" is dark like the cart. Build only what the tasks list (D125).
+
+Order: F6.6, F6.7, F6.8, F6.9, F6.11, F6.10.
+
+### F6.6 Checkout and order endpoints
+- What: RTK Query `checkout`, `getOrders`, `getOrder` in `src/api/` with an `Order` type. A successful checkout refetches the cart and the orders. Log out empties both.
+- Where: `src/api/`, `src/test/mockApi.ts`.
+- Done when: tests check the request body and the refetches.
+
+### F6.7 Paying
+- What: on `/payment`, "Pay" works.
+  - With "Credit or debit card" chosen, show two radios: "Test card: payment succeeds" (default) and "Test card: payment is declined". **No card fields or other inputs** (D116). The demo notice stays.
+  - "Pay" is disabled until a method is chosen, while sending, and when no line is available. Send the total on screen as `expected_total_cents`.
+  - `payment_declined`: say so and stay. `cart_changed` or `cart_empty`: refetch the cart and say what happened. Errors are announced.
+  - On success go to `/orders/<id>/keys`. The emptied cart must not send the user to `/checkout` first.
+- Where: `src/pages/`, `src/features/cart/` or a new feature for paying.
+- Done when: tests cover success, decline and a changed cart.
+
+### F6.8 "Get your product" page
+- What: route `/orders/:id/keys`, behind sign-in. The step header on step 3, the title "Get your product", then one card per line: cover, name, Region, Platform (skip if empty), "Product type: Digital key", and "Digital product key:" with each key large and centred, with a copy button that announces "Copied". Below the keys, "You can always find the code in My orders." with a "My orders" button. Loading, not found and error states.
+- Where: `src/features/orders/`, `src/pages/`, `src/router/routes.tsx`, the step header.
+- Done when: tests cover the keys, copying and not found; checked by hand at 1280 px and 390 px.
+
+### F6.9 Orders list
+- What: `/orders` replaces "Coming soon", with the site header. Title "Orders", a "Search by order ID" field with "Reset filters" (filters the loaded list), and a table, newest first: Date, Status ("Order fulfilled", green), Order title (first product, plus "+N more"), Order ID, Payment method, Total amount, and a "Details" link to `/orders/<id>`. **No keys here.** On mobile each order is a card. Empty, no-match, loading and error states.
+- Where: `src/features/orders/`, `src/pages/`, `src/router/routes.tsx`.
+- Done when: tests cover a filled list, the search and an empty list; checked by hand at 1280 px and 390 px.
+
+### F6.11 Order page and header icon
+- What:
+  - Route `/orders/:id`, behind sign-in, with the site header. "Ordered products / Delivery status": per line the cover, name, unit price and quantity, "Vendor: <seller>", "Order fulfilled" and a yellow "View key" to `/orders/<id>/keys`. "Payment details": "Payment complete", method and date. "Order summary": "Total amount". Loading, not found and error states.
+  - A "My orders" icon link in the header next to the cart, shown when signed in. The account menu keeps its "My orders" entry.
+- Where: `src/features/orders/`, `src/pages/`, `src/router/routes.tsx`, `src/components/layout/Header.tsx`.
+- Done when: tests cover the page, the "View key" link and the icon (signed in and out); checked by hand at 1280 px and 390 px.
+
+### F6.10 Live updates
+- What: a socket middleware for `/ws`, connected only while signed in.
+  - `cart.invalidated` and `orders.invalidated` (names from `@shared/constants`) invalidate the matching RTK Query tags.
+  - Reconnect with a growing delay, and invalidate both after every reconnect. Log out closes the socket for good.
+- Where: `src/store/`, `src/api/`. The Vite proxy already forwards `/ws`.
+- Done when: tests with a fake socket cover the events, the reconnect and log out.
+----
+116:| D109 | 6 | Owner decision: Phase 6 is built in two parts. 6a: the cart, the cart page and the payment page. 6b: simulated payment, key delivery, the orders page and live sync (`/ws`) | Each part can be checked on its own. Moves the `/ws` work of D102 to 6b. |
+121:| D114 | 6 (routes and panel replaced by D120) | `/cart` is open to guests and `/checkout` needs sign-in. "Add to cart" opens a cart panel; "Buy now" adds the item and opens `/cart` | Guests can collect items; only paying needs an account. |
+122:| D115 | 6 (side panel replaced by D120) | Owner request: the cart panel, cart page and payment page follow Eneba's screenshots, including the three-step header. Cashback, service fee, donation, discount code, wishlist, marketing checkboxes, legal text, wallet and language selector are left out | Matches the reference. There is no data or feature behind the omitted parts. |
+123:| D116 | 6 | In 6a the payment page has three method choices (card, PayPal, bank transfer) without brand logos or card fields, a disabled "Pay" button and the demo notice | A look-alike page must not collect card numbers or suggest that real providers are connected. |
+127:| D120 | 6 | Owner request: the cart page is `/checkout` (open to guests) and the payment page `/payment` (sign-in). The header cart icon opens a dropdown under it, not a side panel. Product cards have "Add to cart", which adds the product's cheapest offer in stock | Follows Eneba. There is no redirect from the old `/cart`. |
+128:| D121 | 6 | Owner decision: keys are created in advance in `license_keys` (with `offer_id`), and `offers.stock_count` is the number of the offer's available keys, kept by database triggers. Seeding and migration `0008` create one DEMO key per unit of stock | One source for stock. A hand-written `stock_count` is overwritten for offers with keys; an offer with no key rows keeps what was written. Deleting an offer deletes its keys, so 6b must copy sold keys into the order. |
+129:| D122 | 6 | Owner decision: payment is simulated. "Card" offers a test card that succeeds or one that is declined, with nothing to type; PayPal and bank transfer succeed. Checkout buys the available lines in one transaction and refuses if the total or stock changed | No card data is ever handled, and the user never pays a total they did not see. A decline changes nothing. |
+130:| D123 | 6 | An order keeps its own copy of names, prices, sellers and keys. `GET /api/orders` returns all of a user's orders, not paginated. Purchases add `sales` rows | Orders survive `seed -reset`. Pagination can wait; a demo account has few orders. Best sellers follow real purchases (D82). |
+131:| D124 | 6 | `/ws` is for signed-in users and sends only `cart.invalidated` and `orders.invalidated` after a commit; the client refetches. Built last | No data on the socket to protect or keep in step. A guest's other tabs update on reload. |
+132:| D125 | 6 | Owner request: a header icon opens `/orders`, a list with a "Details" link to `/orders/{id}`; "View key" there, and a successful payment, open `/orders/{id}/keys` ("Get your product"). Layout follows Eneba screenshots. Cashback, seller rating, print as a gift, report a problem and the activation and region links are left out | Matches the reference. There is nothing behind the omitted parts. Keys show on one page only. |
+
+ M DECISIONS.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/qa-tester.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M app/backend/internal/catalog/repository_test.go
+ M app/backend/internal/catalog/seed.go
+ M app/backend/internal/platform/database/database_test.go
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/tester.md
+?? ai-logs/raw/qa-tester.full.md
+?? app/backend/internal/catalog/cart_integration_test.go
+?? app/backend/internal/catalog/license_keys_test.go
+?? app/backend/internal/platform/database/migrations/0008_license_keys.sql
+| F3.2 | done | `searchSuggest(q)` and `searchProducts({q, page})` RTK Query endpoints (types `SearchSuggestion(s)` in `api/catalog.ts`). 250 ms debounce (`useDebounced`), no call under 2 characters, up to 5 rows (name, platform if any, "From €x.xx"), ARIA combobox with Up/Down/Enter/Escape, click opens the product page, "No suggestions" for an empty result. | 2026-12-11 | Tests cover debounce, 2-character rule, keyboard, Enter with and without highlight, Escape, click. Shortcut: rows react to `mousedown` (so the input keeps focus) instead of being links. |
+| F3.3 | done | `ProductCard`, `ProductGrid`, `Pagination` (and tests) moved from `features/store` to `src/shared/`, exported from `shared/index.ts`, imports updated. `ProductGrid` got an optional `empty` prop (and `onClear` is optional) for the search empty state. New route `/search` -> `pages/SearchPage.tsx`: heading `Search results for "<q>"`, count, previous results kept while a page loads, loading/error+retry/empty states, pagination changes `page` and scrolls to top, no filters. Blank `q` makes no request (the API would answer 400). | 2026-12-11 | Tests cover heading, three states, page change, blank q. Checked by hand against the restarted backend at 1280 and 390 px: `wtcher` finds The Witcher 3 (two results), `zzzzq` shows the empty message, suggestions and the mobile field work. Fixed: the suggestion list no longer opens on focus (it showed "No suggestions" when the mobile field opened on a search page). |
+| F3.4 | done | The Store page has no search box and was not changed apart from its imports. | 2026-12-11 | Store tests pass after the move. Overall: lint, typecheck, 90 tests, build pass. |
+| Owner request | done | Search restyled to match Eneba (scanned with the `replicating-reference-page` skill): 550x57 px field next to the logo with 1 px white border, magnifier on the left, clear (x) button, no submit button (Enter submits); dropdown in the page colour with product rows (placeholder thumbnail, "Digital key" badge, name, platform, "From €x"); recent searches (clock rows, remove x, last 5 in `localStorage`) when the empty field is focused; mobile is a full-screen field with a back arrow. `/search` page now has a "Text: q" chip with a remove link, "Clear all" and "Results found: N". Owner choices: no text-completion rows (1a), recent searches (2b), search treated like a Store text filter (3). | 2026-12-11 | lint, typecheck, 92 tests, build pass; compared with Eneba screenshots at 1280 and 390 px. Question for the team-lead: choice 3 (search as a text filter on the Store, with the Store's filters) needs a `q` parameter on `GET /api/products` (reusing the search matching); today `/api/search` takes no filters and `/api/products` takes no text, so the page keeps `/search` without a sidebar. Also no `cover_url` in suggestions, so thumbnails are placeholders. Shortcut: recent searches are per browser (`localStorage`). |
+| Owner request | done | Search now lives on the Store page (contract: `q` on `GET /api/products` and `GET /api/filters`, commit 5999fca). Header search, recent searches and Enter go to `/store?q=<text>`. `q` is part of the Store's URL params (`StoreParams.q`, kept by filter, sort and page changes, trimmed, max 100 characters). Store shows a "Text: q" chip with a remove button, "Clear all" (drops text, filters and sort), "Relevance" in the sort list only while a text is set (default then; an explicit Popularity is written to the URL as `sort=popularity`), the filter sidebar counts come from `/api/filters?q=`, and a "No products match "q"." message. Removed `SearchPage`, the `/search` route, the `searchProducts` endpoint and the old `/api/search` use; `searchSuggest` stays for the dropdown. | 2026-12-12 | lint, typecheck, 94 tests, build pass. Checked by hand on a fresh dev server against the backend: `wtcher` finds the two Witcher 3 products, sidebar counts are filtered (Steam 2), removing the chip returns the full list (174). Note for the team-lead: `api/openapi.yaml` and `dev.docs/api.md` still describe `GET /api/search` with required `q` and no `q` on `/api/products`; the backend no longer serves `/api/search`. Shortcut: `relevance` is a UI-only sort value, never sent to the API. |
+| Owner request | done | Store page: every chosen filter is shown above the results as a removable chip (`ActiveFilters`: Text, Type, Operating system, Platform, Genre, Region, Country, Price), with "Clear all" (drops text, filters and sort). Not-found state for a text search copied from Eneba's page at the owner's request (`NoMatch`): "Sorry, we could not find any match to:", the text in bold, "Please check your spelling, try different keywords, or browse our product catalog", and a yellow "View popular products" button to `/store` (the default page). The filter sidebar, count and sort are hidden when the text alone matches nothing (kept when filters are set, so they can be removed). The icon is our own drawing. `ProductGrid`'s `empty` prop is now rendered as given. | 2026-12-12 | lint, typecheck, 97 tests, build pass. Compared with Eneba at 1280 px and checked at 390 px (no horizontal scroll) on a temporary dev server (stopped by PID). Override for the team-lead: the not-found wording is Eneba's text, used at the owner's explicit request (as with the 404 page). Shortcut: one chip per selected value (Eneba groups them as "Product type (1)" with a dropdown); price chip is formatted in EUR like the sidebar heading. |
+| F4.1 | done | RTK Query endpoints for the homepage (`getHomeBanners`, `getHomeCategories`, `getHomeGenres`, `getBestSellers`, `getPopular`) and their types in `src/api/`. | 2026-12-12 | API tests (mocked fetch) check the URLs, including `product_type=eGift+Cards`. Full run: lint clean, typecheck clean, 103 tests pass, build passes. Shortcut: home responses are typed by hand (no codegen), as in the rest of `catalog.ts`. |
+| F4.2 | done | `src/features/home/BannerStrip.tsx`: one open banner (`image_url`, 1500:400) plus the rest as `thumb_url` thumbnails (200:400) in the same row on desktop, open on top with the closed row beneath on mobile (checked with the `replicating-reference-page` skill against the live Eneba home page, which lays the open and closed banners out exactly this way). First banner open by default; a closed one opens on click; the open one is a router `Link` to its `link_url`; `title` is each image's `alt`, so the open link's accessible name is the banner title. No auto-rotation, no custom keyboard handling needed: plain `<button>`s already open on Enter/Space. | 2026-12-12 | lint, typecheck, build pass; 3 new tests (default open, opening another closes the previous one, Enter opens a closed banner) all pass. Height is set by fixed/aspect-ratio classes, not by the image's own size, so a missing image can't collapse the strip. |
+| F4.3 | done | `src/features/home/CategorySlider.tsx` and `src/features/home/icons/categoryIcons.tsx`: the 14 items from `getHomeCategories` in a horizontal scrollable row (icon in a circle + label), previous/next arrows that scroll the row by 80% of its width, linking to `/store?product_type=<value>` (kind `type`) or `/store?platform=<value>` (kind `platform`). | 2026-12-12 | lint, typecheck, build pass; 3 new tests (both link kinds, generic icon for an unknown slug, arrows call `scrollBy`) pass. Shortcut/decision for `DECISIONS.md`: the 6 `platform`-kind icons (Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games) all share one generic "device" glyph instead of 6 distinct drawings — a distinct icon per storefront brand risked echoing its real logo (D86 forbids brand logos), and the label text already tells them apart; the 8 `type`-kind icons are each a distinct simple drawing. The arrows are not disabled at the scroll ends (the task only asks for that on `ProductSlider`'s paging arrows); jsdom has no real scroll position, so the test only checks `scrollBy` is called. |
+| F4.4 | done | `src/features/home/ProductSlider.tsx`: one shared component for every product row (heading + up to 15 shared `ProductCard`s, 5 per page over up to 3 pages with previous/next arrows disabled at the ends and page dots; mobile is a swipeable row, about 2 cards in view). Used for all four rows named in the brief: "Recommended for you" (`getBestSellers({ limit: 5 })`), "Top games by popularity" (`getPopular({ product_type: 'Game', limit: 15 })`), "Best selling eGift Cards" and "Best selling gift cards" (`getBestSellers` with `product_type` `'eGift Cards'`/`'Gaming eCards'`, `limit: 15`). | 2026-12-12 | lint, typecheck, build pass; 3 new tests (3 pages of 5 with arrows/dots and paging, fewer than 15 items filling 2 pages, 5-or-fewer items as a single row with no arrows or dots) pass. Decision for `DECISIONS.md`: no separate `RecommendedBlock.tsx` — with `limit: 5` the page count is always 1, so the arrows and dots never render anyway, and a second, near-identical component would just duplicate `ProductSlider`. |
+| F4.5 | done | `src/features/home/GenreSquares.tsx` and `src/features/home/icons/genreIcons.tsx`: one purple square per genre from `getHomeGenres` (icon, name, and its count), in a responsive grid (3 columns on mobile, up to 7 on desktop), heading "Browse by genre", linking to `/store?genre=<value>`. Icons are keyed by the exact genre values the seed data uses (Action, Adventure, RPG, Shooter, Strategy, Simulation, Sports, Racing, Puzzle, Indie), with a generic fallback for any other value. | 2026-12-12 | lint, typecheck, build pass; 2 new tests (links/names, generic icon for an unknown value) pass. Shortcut for `DECISIONS.md`: the square's purple (`#7a4edf`) is a one-off Tailwind arbitrary value taken from the live Eneba page's own genre tiles (scanned with the `replicating-reference-page` skill), not a new entry in `app/shared/styles/tokens.css`, since this task named only `GenreSquares.tsx` to edit. |
+| F4.6 | done | `src/pages/HomePage.tsx` now composes all seven blocks in the brief's order (banners, category slider, Recommended for you, Top games by popularity, Best selling eGift Cards, Best selling gift cards, genre squares); removed the old "Browse the store" placeholder and its link (D60: the Store stays reachable through Categories and the category slider). New `src/features/home/HomeBlock.tsx` is the one shared loading/error/empty wrapper every block above uses, so each keeps D87 on its own (loading: a sized placeholder; error: "Could not load this block." plus "Try again", which only refetches that block; empty: renders nothing, no heading). | 2026-12-12 | Full run: lint clean, typecheck clean, **117 tests pass**, build passes (14 new tests this round, across `BannerStrip`, `CategorySlider`, `ProductSlider`, `GenreSquares` and a new `HomePage.test.tsx` that fails one endpoint while asserting the rest still render, then retries it). Updated two now-obsolete `Layout.test.tsx` assertions that depended on the removed "Browse the store" link/heading. Added `renderWithRouter` to `src/test/render.tsx` and `banner()`/`category()`/`mockHome()` to `src/test/mockApi.ts` (shared test infra, same pattern as the existing `mockApi`/`mockSearch`). The real backend isn't reachable in this environment (no Postgres set up, same gap noted since F0.4), even though B4.1–B4.4 are done; checked instead against the Vite dev server with all five `/api/home/*` endpoints routed to fixtures (`playwright-cli`) at 1280 and 390 px: banner open/close/link and keyboard, category-slider icons and links, all 3 pages of a 15-item slider with correctly disabled arrows and dots, the 5-item "Recommended for you" row with no arrows, genre squares including the generic fallback icon, and no horizontal overflow on mobile. Not checked against live seeded data or in Firefox/Safari. Added an sr-only `<h1>Home</h1>` to `HomePage` (every block below has its own `<h2>`, so the page still has exactly one `<h1>`). |
+| Owner request (not in task file) | done | Homepage look matched to Eneba's home page with the `replicating-reference-page` skill, for the parts that need no new data: banner strip 256 px tall on desktop, thumbs 120 px and touching; flat category icons with no ring, 100 px items; 30 px section headings; product cards 224 px with 20 px gaps and 30 px under headings; genre tiles 154 × 140 (11:10). "Browse by genre" now scrolls to the top: `Layout.tsx` resets scroll on every path change (it was keeping the homepage's scroll offset, 2818 px in the check, so the store opened at the bottom). | 2026-12-12 | lint, typecheck, build pass; **118 tests pass** (1 new in `Layout.test.tsx`: navigating to a new path scrolls to 0,0). Checked in the browser at 1280 and 390 px: genre click goes from scroll 2818 to 0; no horizontal overflow on mobile. Not done, waiting for owner decisions: discount %, old price and cashback on cards (`ProductSummary` has no such fields); Eneba's "Load more" instead of our arrows and dots; the mobile banner row of four equal tiles; full-bleed desktop banner; the header category strip; the banner images in `public/banners/` look like Eneba's promotional art (rule: no Eneba images unless the owner asks). Shortcut for `DECISIONS.md`: the scroll reset runs on path change only, so filter changes on the store keep their position. |
+| Owner request 2 (not in task file) | done | Homepage rebuilt to Eneba's behaviour. Banners: full width, keep their order, the clicked one widens in place (7:1, 0.25 s); four equal tiles below 1024 px. Sliders: native scroll row of 200 px cards with a peeking sixth, overlay arrows, "Show all"/"See all" buttons, no dots. Alternating full-width dark bands. `ProductCard` (also used by the Store): "View offers" slides up on hover/focus, genre chip removed. Genre tiles show counts, 7 first, then "Load more". | 2026-12-12 | lint, typecheck, build pass; **121 tests pass**. Browser at 1280 and 390 px: banner boxes 896/128 px like Eneba's, arrow scrolls 1100 px, no horizontal overflow. Not checked in Firefox/Safari. For `DECISIONS.md`: the arrows-and-dots slider of D81/F4.4 is replaced; arrow state updates on scroll only, not on window resize; no discount, cashback or cart button on cards (no data, no cart yet). |
+| Owner request 3 (not in task file) | done | Hid the horizontal scrollbar on the category slider under the banners; arrows, swipe and keyboard scrolling still work. | 2026-12-12 | lint, typecheck, build pass; 121 tests pass. CSS-only change, so no new test. Not re-checked in the browser. |
+| Owner request 4 (not in task file) | done | All homepage banners now link to `/store` with no filters. | 2026-12-12 | lint, typecheck, build pass; 121 tests pass. Shortcut for `DECISIONS.md`: the frontend ignores the banners' `link_url` from `/api/home/banners`; to keep that field meaningful, the backend seed should set it to `/store` and the frontend should use it again. |
+| F4.7 | done | `vite.config.ts`: `/banners` proxied to the backend, in the existing object form. | 2026-12-12 | With both servers running, `http://localhost:5173/banners/banner-1.jpg` returns 200 `image/jpeg`. lint, typecheck, build pass. |
+| F4.8 | done | `BannerStrip`: the two `<img>` are now empty `<div>`s (thumbnail first) with the API URL as a background image, `bg-cover bg-center`; positioning, cross-fade and `aria-label` kept. | 2026-12-12 | Test written first (failed on the old markup, passes now); **122 tests pass**, lint, typecheck, build pass. By hand at 1280 px (896/128 px) and 390 px (four 98 px tiles). Banners still link to `/store` (owner request 4), not `link_url`. |
+| F5.1–F5.4 | done | F5.1: `getMe`, `register`, `login`, `logout` in `src/api/api.ts`, `User` type in `api/auth.ts`; register/login put the user into the `getMe` cache, logout resets the API cache. F5.2: `/login` and `/register` without the header (`pages/AuthPage`, `features/auth/AuthForm`), layout copied from Eneba, safe `ref`. F5.3: `features/auth/AccountMenu` in the header. F5.4: `router/RequireAuth`, `/checkout` and `/orders` "Coming soon."; a non-401 failure of `getMe` shows "Try again" instead of redirecting. `test/mockApi.ts` answers `/api/me` and has `mockAuth`. | 2026-12-12 | lint, typecheck, 147 tests, build pass. The first full test run had 8 failures, mostly 5 s timeouts in existing tests; later runs did not repeat them (likely machine load). Checked in the browser against the running backend at 1280 and 390 px: register, log out, wrong password, log in, return to `ref`, no horizontal overflow, `document.cookie` empty. It left one `f5-check-…@example.com` user in the dev database. Not checked in Firefox/Safari or with a screen reader. Shortcuts for `DECISIONS.md`: the email check is looser than the API's (the API's 400 falls back to the general message); the auth footer links of Eneba are omitted; the account menu is a disclosure (Tab), without arrow-key menu behaviour. |
+| Owner request (not in task file) | done | Signed-out header matched to Eneba: person icon with "Log in | Register" on desktop; on mobile only the icon, opening a panel with an outlined "Log in" and a yellow "Register". Log in and register greeting is now "Hi! It's nice to see you!". | 2026-12-12 | lint, typecheck, 148 tests, build pass; checked at 1280, 1024 and 390 px. For the team-lead: the new greeting is Eneba's own wording, at the owner's request, so D98 ("our own greeting") and F5.2 need updating. |
+| Owner request (not in task file) | done | After a 429 the log in / create account button is disabled for the API's `Retry-After` seconds (60 if missing), then the message clears. Both pages, as the limit is shared. | 2026-12-12 | lint, typecheck, 148 tests, build pass; the disabled state is covered by a test, not checked in the browser. Shortcut for `DECISIONS.md`: the wait is kept in the form only; after a reload or a switch between the two pages the button is enabled until the next 429. |
+| F6.1 | done | `getCart`, `addCartItem`, `setCartQuantity`, `removeCartItem` and types in `src/api/`; a write's answer replaces the cached cart, a failed write and log in/register invalidate it. `mockApi.ts` answers `/api/cart` and has `mockCart`. | 2026-12-13 | Full run for F6.1–F6.5: lint and typecheck clean, 174 tests pass, build passes. |
+| F6.2 | done | `features/cart`: header icon with badge and a modal `<dialog>` panel; open state in a `cartPanel` slice (registered in `store/store.ts`). | 2026-12-13 | RTL tests; focus in, Escape, backdrop click and focus return checked in Chromium. Notes: one cart write at a time per list; controls use `aria-disabled` to keep focus; `test/setup.ts` now stubs `showModal`/`close` for jsdom. |
+| F6.3 | done | "Add to cart" and "Buy now" work on the product page; a failed add is announced in a fixed alert. | 2026-12-13 | RTL tests for both buttons, the quantity limit and an error. |
+| F6.4 | done | `/cart` with the step header (`pages/CheckoutLayout.tsx`, no site header or footer). | 2026-12-13 | RTL tests; checked at 1280 and 390 px. |
+| F6.5 | done | `/checkout`: three radio methods, summary, disabled Pay, demo notice; empty cart goes to `/cart`. | 2026-12-13 | RTL tests; checked at 1280 and 390 px. Layout from the owner's screenshots only: the live cart was not viewed. |
+
+| Design fixes (owner, after 6a) | done | Product card hover: outlined "View offers" with a yellow "Add to cart" under it; "Add to cart" reads the product and adds its cheapest offer in stock. The cart icon now opens a 360 px dropdown under it (arrow, dimmed page) instead of the side panel. `useLazyGetProductQuery` exported. `shared/ProductCard` imports `openCartPanel` and `cartErrorMessage` from `features/cart`. | 2026-12-13 | Lint and typecheck clean, build passes, 176/176 tests with `--testTimeout=20000` (under load 3-4 random tests exceed the 5 s default). Checked in Chromium at 1280 and 390 px. |
+| Design fixes 2 (owner, after 6a) | done | Card hover now as on Eneba: yellow "Add to cart" above outlined "View offers". Empty cart (dropdown and `/cart`) restyled after Eneba: centred icon, title, muted line, link to the Store (new `features/cart/EmptyCart`). Fixed: the open dropdown now follows a window resize. `/checkout` emptied still goes to `/cart`. | 2026-12-13 | Lint, typecheck and build pass. 175/176 on the last full run (`--testTimeout=20000`); the one Pagination lookup timeout passes when run alone (23/23 with the cart files). Checked in Chromium at 1280 and 390 px. |
+| Route rename (owner, after 6a) | done | Cart page is now `/checkout` (guests), payment page `/payment` (sign-in). Header steps "Cart" and "Payment" link to each other. No redirect from `/cart`. | 2026-12-13 | See the last line of the AI log. |
+```
+
+### [2026-12-13T12:40:19.478Z] tool
+
+**tool_result**
+
+````
+1:# API overview
+5:## Conventions
+22:## Endpoints
+26:### GET /healthz
+35:### GET /api/products
+79:### GET /api/filters
+104:### GET /api/products/{slug}
+140:### GET /api/search/suggest
+161:### Homepage blocks (Phase 4)
+165:### GET /api/home/banners
+185:### GET /api/home/categories
+204:### GET /api/home/best-sellers
+214:### GET /api/home/popular
+224:### GET /api/home/genres
+237:### Authentication (Phase 5)
+241:### POST /api/auth/register
+251:### POST /api/auth/login
+261:### POST /api/auth/logout
+270:### GET /api/me
+279:### Cart (Phase 6a)
+314:### GET /api/cart
+322:### POST /api/cart/items
+332:### PATCH /api/cart/items/{offer_id}
+342:### DELETE /api/cart/items/{offer_id}
+351:### Checkout, orders and live updates (Phase 6b)
+378:### POST /api/checkout
+389:### GET /api/orders
+397:### GET /api/orders/{id}
+406:### GET /ws
+418:### GET /api/example
+### Checkout, orders and live updates (Phase 6b)
+
+Payment is simulated: no money moves and no card details are ever sent. An order keeps its own copy of names, prices and keys, so it does not change when the catalog is reseeded:
+
+```json
+{
+	"id": 7,
+	"created_at": "2026-12-13T12:00:00Z",
+	"method": "card",
+	"total_cents": 1198,
+	"currency": "EUR",
+	"items": [
+		{
+			"product_slug": "the-witcher-3-wild-hunt-steam",
+			"name": "The Witcher 3: Wild Hunt",
+			"platform": "Steam",
+			"region": "Global",
+			"cover_url": null,
+			"seller_name": "KeyVault",
+			"price_cents": 599,
+			"quantity": 2,
+			"keys": ["DEMO-1A2B3-4C5D6-7E8F9", "DEMO-0F1E2-D3C4B-5A697"]
+		}
+	]
+}
+```
+
+### POST /api/checkout
+- Phase: 6
+- Status: planned
+- Auth: signed-in
+- Body (`application/json`): `{ "method": "card" | "paypal" | "bank", "test_card": "success" | "declined", "expected_total_cents": 1198 }`. `test_card` is required for `card` and ignored otherwise. `expected_total_cents` is the cart total the user saw.
+- Buys the available lines of the account's cart. In one transaction it takes the keys, runs the simulated payment, writes the order and removes the bought lines. Unavailable lines stay in the cart. A failure changes nothing.
+- Response 201: the order.
+- Errors: 400 `invalid_parameter`, 401, 403 `bad_origin`, 415, 402 `payment_declined`, 409 `cart_empty` (no available line), 409 `cart_changed` (the total differs, or a line can no longer be filled).
+- Used by: "Pay" on `/payment`
+- Tasks: B6.6, F6.7, T6.3
+
+### GET /api/orders
+- Phase: 6
+- Status: planned
+- Auth: signed-in
+- Response 200: `{ "items": [Order] }`, the user's orders, newest first. Not paginated.
+- Used by: `/orders` (the list)
+- Tasks: B6.7, F6.9, T6.3
+
+### GET /api/orders/{id}
+- Phase: 6
+- Status: planned
+- Auth: signed-in
+- Response 200: the order.
+- Errors: 401, 404 `not_found` (unknown id, or another user's order).
+- Used by: order page (`/orders/{id}`) and "Get your product" (`/orders/{id}/keys`)
+- Tasks: B6.7, F6.8, F6.11, T6.3
+
+### GET /ws
+- Phase: 6
+- Status: planned
+- Auth: signed-in (the sign-in cookie on the handshake, otherwise 401); a foreign `Origin` is 403.
+- WebSocket, server to client only. Messages are `{ "type": "cart.invalidated" }` or `{ "type": "orders.invalidated" }` (names from `app/shared/constants.json`), sent after the change is committed to every open connection of that user. They carry no data: the client refetches.
+- The server pings to drop dead connections. Messages missed while disconnected are not resent, so the client refetches after each reconnect.
+- Used by: cart and orders live updates
+- Tasks: B6.8, F6.10, T6.4
+
+<!--
+Template for each endpoint:
+
+### GET /api/example
+- Phase: N
+- Status: planned
+- Auth: public | signed-in
+- Query: `name` (type, required/optional), ...
+- Response 200: `{ "field": "type" }`
+- Errors: 400, 404, ...
+- Used by: page or component that fetches it
+- Tasks: B1.2, F1.3
+-->
+````
+
+### [2026-12-13T12:40:20.340Z] tool
+
+**tool_result**
+
+```
+frontend/src/App.test.tsx
+frontend/src/App.tsx
+frontend/src/api/api.test.ts
+frontend/src/api/api.ts
+frontend/src/api/auth.test.ts
+frontend/src/api/auth.ts
+frontend/src/api/cart.test.ts
+frontend/src/api/cart.ts
+frontend/src/api/catalog.ts
+frontend/src/assets/eneba-logo.svg
+frontend/src/assets/not-found-background.png
+frontend/src/assets/not-found-ghosts.png
+frontend/src/components/layout/Footer.tsx
+frontend/src/components/layout/Header.tsx
+frontend/src/components/layout/HealthStatus.test.tsx
+frontend/src/components/layout/HealthStatus.tsx
+frontend/src/components/layout/Layout.test.tsx
+frontend/src/components/layout/Layout.tsx
+frontend/src/features/auth/AccountMenu.test.tsx
+frontend/src/features/auth/AccountMenu.tsx
+frontend/src/features/auth/AuthForm.tsx
+frontend/src/features/auth/index.ts
+frontend/src/features/auth/useUser.ts
+frontend/src/features/cart/components/CartButton.test.tsx
+frontend/src/features/cart/components/CartButton.tsx
+frontend/src/features/cart/components/CartLines.tsx
+frontend/src/features/cart/components/CartPanel.tsx
+frontend/src/features/cart/components/CartStatus.tsx
+frontend/src/features/cart/components/CheckoutHeader.tsx
+frontend/src/features/cart/components/EmptyCart.tsx
+frontend/src/features/cart/index.ts
+frontend/src/features/cart/store/cartPanelSlice.ts
+frontend/src/features/cart/utils/cartErrorMessage.ts
+frontend/src/features/categories/CategoriesMenu.test.tsx
+frontend/src/features/categories/CategoriesMenu.tsx
+frontend/src/features/categories/index.ts
+frontend/src/features/categories/menu.ts
+frontend/src/features/home/BannerStrip.test.tsx
+frontend/src/features/home/BannerStrip.tsx
+frontend/src/features/home/CategorySlider.test.tsx
+frontend/src/features/home/CategorySlider.tsx
+frontend/src/features/home/GenreSquares.test.tsx
+frontend/src/features/home/GenreSquares.tsx
+frontend/src/features/home/HomeBlock.tsx
+frontend/src/features/home/ProductSlider.test.tsx
+frontend/src/features/home/ProductSlider.tsx
+frontend/src/features/home/Section.tsx
+frontend/src/features/home/icons/categoryIcons.tsx
+frontend/src/features/home/icons/genreIcons.tsx
+frontend/src/features/home/index.ts
+frontend/src/features/product/BestOffer.test.tsx
+frontend/src/features/product/BestOffer.tsx
+frontend/src/features/product/OfferList.test.tsx
+frontend/src/features/product/OfferList.tsx
+frontend/src/features/product/ProductDetails.test.tsx
+frontend/src/features/product/ProductDetails.tsx
+frontend/src/features/product/RegionCheck.test.tsx
+frontend/src/features/product/RegionCheck.tsx
+frontend/src/features/product/countryFitsRegion.ts
+frontend/src/features/product/index.ts
+frontend/src/features/search/Icons.tsx
+frontend/src/features/search/SearchBar.test.tsx
+frontend/src/features/search/SearchBar.tsx
+frontend/src/features/search/SuggestionList.tsx
+frontend/src/features/search/index.ts
+frontend/src/features/search/useDebounced.ts
+frontend/src/features/search/useRecentSearches.ts
+frontend/src/features/store/components/ActiveFilters.tsx
+frontend/src/features/store/components/CountrySelect.tsx
+frontend/src/features/store/components/FilterBlock.tsx
+frontend/src/features/store/components/FilterGroup.tsx
+frontend/src/features/store/components/FilterSidebar.test.tsx
+frontend/src/features/store/components/FilterSidebar.tsx
+frontend/src/features/store/components/NoMatch.tsx
+frontend/src/features/store/components/PriceInput.tsx
+frontend/src/features/store/components/SortSelect.tsx
+frontend/src/features/store/hooks/useStoreParams.test.tsx
+frontend/src/features/store/hooks/useStoreParams.ts
+frontend/src/features/store/index.ts
+frontend/src/index.css
+frontend/src/main.tsx
+frontend/src/pages/AuthPage.test.tsx
+frontend/src/pages/AuthPage.tsx
+frontend/src/pages/CheckoutLayout.tsx
+frontend/src/pages/CheckoutPage.test.tsx
+frontend/src/pages/CheckoutPage.tsx
+frontend/src/pages/ComingSoonPage.tsx
+frontend/src/pages/HomePage.test.tsx
+frontend/src/pages/HomePage.tsx
+frontend/src/pages/NotFoundPage.tsx
+frontend/src/pages/PaymentPage.test.tsx
+frontend/src/pages/PaymentPage.tsx
+frontend/src/pages/ProductPage.test.tsx
+frontend/src/pages/ProductPage.tsx
+frontend/src/pages/StorePage.test.tsx
+frontend/src/pages/StorePage.tsx
+frontend/src/router/RequireAuth.test.tsx
+frontend/src/router/RequireAuth.tsx
+frontend/src/router/routes.tsx
+frontend/src/shared/Chevron.tsx
+frontend/src/shared/Pagination.test.tsx
+frontend/src/shared/Pagination.tsx
+frontend/src/shared/ProductCard.test.tsx
+frontend/src/shared/ProductCard.tsx
+frontend/src/shared/ProductCover.test.tsx
+frontend/src/shared/ProductCover.tsx
+frontend/src/shared/ProductGrid.test.tsx
+frontend/src/shared/ProductGrid.tsx
+frontend/src/shared/constants.ts
+frontend/src/shared/formatPrice.ts
+frontend/src/shared/index.ts
+frontend/src/store/store.ts
+frontend/src/test/mockApi.ts
+frontend/src/test/render.tsx
+frontend/src/test/setup.ts
+shared/README.md
+shared/constants.json
+shared/styles/tokens.css
+{
+	"name": "eia-app-frontend",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build",
+		"lint": "eslint .",
+		"typecheck": "tsc",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@fontsource/metropolis": "^5.3.1",
+		"@reduxjs/toolkit": "^2.16.0",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1",
+		"react-redux": "^9.3.1",
+		"react-router": "^7.18.7"
+	},
+	"devDependencies": {
+		"@eslint/js": "^10.0.1",
+		"@tailwindcss/vite": "^4.3.5",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/jest-dom": "^8.0.0",
+		"@testing-library/react": "^16.3.3",
+		"@testing-library/user-event": "^14.6.15",
+		"@types/node": "^22.20.7",
+		"@types/react": "^19.3.3",
+		"@types/react-dom": "^19.3.0",
+		"@vitejs/plugin-react": "^6.3.1",
+		"eslint": "^10.16.0",
+		"eslint-plugin-react-hooks": "^7.1.1",
+		"globals": "^17.15.0",
+		"jsdom": "^29.1.1",
+		"tailwindcss": "^4.3.5",
+		"typescript": "~6.0.3",
+		"typescript-eslint": "^8.75.0",
+		"vite": "^8.4.2",
+		"vitest": "^5.1.2"
+	}
+}
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+// Object form on purpose: the string shorthand rewrites the Host header, which would
+// break the backend's Origin check.
+const backend = { target: 'http://localhost:8080' };
+
+export default defineConfig({
+	plugins: [react(), tailwindcss()],
+	resolve: {
+		alias: { '@shared': fileURLToPath(new URL('../shared', import.meta.url)) },
+	},
+	server: {
+		proxy: {
+			'/api': backend,
+			'/banners': backend,
+			'/healthz': backend,
+			'/ws': { ...backend, ws: true },
+		},
+		fs: { allow: ['.', '../shared'] },
+	},
+	build: { outDir: 'dist' },
+	test: {
+		environment: 'jsdom',
+		setupFiles: './src/test/setup.ts',
+	},
+});
+```
+
+### [2026-12-13T12:40:21.720Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend/src && cat api/api.ts api/cart.ts store/store.ts router/routes.tsx router/RequireAuth.tsx
+```
+
+### [2026-12-13T12:40:22.715Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend/src && cat pages/PaymentPage.tsx pages/PaymentPage.test.tsx pages/CheckoutLayout.tsx features/cart/components/CheckoutHeader.tsx features/cart/index.ts features/cart/utils/cartErrorMessage.ts features/cart/components/CartStatus.tsx pages/CheckoutPage.tsx
+```
+
+### [2026-12-13T12:40:23.415Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend/src && cat components/layout/Header.tsx components/layout/Layout.tsx features/auth/AccountMenu.tsx features/auth/useUser.ts features/auth/index.ts features/cart/components/CartButton.tsx
+```
+
+### [2026-12-13T12:40:24.678Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app && cat frontend/src/test/mockApi.ts frontend/src/test/render.tsx frontend/src/test/setup.ts frontend/src/api/cart.test.ts shared/constants.json shared/README.md shared/styles/tokens.css frontend/src/shared/constants.ts frontend/src/shared/formatPrice.ts frontend/src/shared/ProductCover.tsx frontend/src/shared/index.ts frontend/src/main.tsx frontend/src/App.tsx frontend/tsconfig*.json frontend/eslint.config.*
+```
+
+### [2026-12-13T12:40:25.268Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\5.png
+```
+
+### [2026-12-13T12:40:25.311Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:40:25.824Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\6.png
+```
+
+### [2026-12-13T12:40:25.844Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:40:26.375Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\7.png
+```
+
+### [2026-12-13T12:40:26.396Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:40:26.611Z] assistant
+
+**tool_use: Skill**
+
+```
+skill: organizing-frontend-features
+```
+
+### [2026-12-13T12:40:26.777Z] tool
+
+**tool_result**
+
+```
+import { createApi, fetchBaseQuery, type FetchBaseQueryError, type FetchBaseQueryMeta } from '@reduxjs/toolkit/query/react';
+import type { SerializedError } from '@reduxjs/toolkit';
+import type { Credentials, User } from './auth';
+import type { Cart } from './cart';
+import {
+	toSearchParams,
+	type FilterOptions,
+	type HomeBanner,
+	type HomeCategory,
+	type HomeGenres,
+	type HomeProducts,
+	type ProductDetail,
+	type ProductList,
+	type SearchSuggestions,
+	type StoreParams,
+} from './catalog';
+
+export interface Health {
+	status: 'ok' | 'error';
+	db: 'ok' | 'error';
+}
+
+export const api = createApi({
+	reducerPath: 'api',
+	baseQuery: fetchBaseQuery({ baseUrl: '/' }),
+	tagTypes: ['Cart'],
+	endpoints: (build) => ({
+		// A 401 means signed out. The token is an httpOnly cookie the frontend never sees.
+		getMe: build.query<User, void>({
+			query: () => 'api/me',
+		}),
+		register: build.mutation<User, Credentials>({
+			query: (body) => ({ url: 'api/auth/register', method: 'POST', body }),
+			transformErrorResponse: withRetryAfter,
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				whenFulfilled(queryFulfilled, (user) => {
+					// Signing in merges the guest cart into the account's, so the cart is read again.
+					dispatch(api.util.invalidateTags(['Cart']));
+					dispatch(api.util.upsertQueryData('getMe', undefined, user));
+				}),
+		}),
+		login: build.mutation<User, Credentials>({
+			query: (body) => ({ url: 'api/auth/login', method: 'POST', body }),
+			transformErrorResponse: withRetryAfter,
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				whenFulfilled(queryFulfilled, (user) => {
+					// Signing in merges the guest cart into the account's, so the cart is read again.
+					dispatch(api.util.invalidateTags(['Cart']));
+					dispatch(api.util.upsertQueryData('getMe', undefined, user));
+				}),
+		}),
+		logout: build.mutation<void, void>({
+			query: () => ({ url: 'api/auth/logout', method: 'POST' }),
+			// RTK Query keeps old data when a refetch fails, so the whole cache is dropped.
+			async onQueryStarted(_, { dispatch, queryFulfilled }) {
+				try {
+					await queryFulfilled;
+					dispatch(api.util.resetApiState());
+				} catch {
+					// The component shows the error.
+				}
+			},
+		}),
+		getCart: build.query<Cart, void>({
+			query: () => 'api/cart',
+			providesTags: ['Cart'],
+		}),
+		// Every cart write answers with the whole cart. After a failed one the cart is read again,
+		// as stock or another tab may have changed it.
+		addCartItem: build.mutation<Cart, number>({
+			query: (offerId) => ({ url: 'api/cart/items', method: 'POST', body: { offer_id: offerId } }),
+			invalidatesTags: (_, error) => (error ? ['Cart'] : []),
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				whenFulfilled(queryFulfilled, (cart) => dispatch(api.util.upsertQueryData('getCart', undefined, cart))),
+		}),
+		setCartQuantity: build.mutation<Cart, { offerId: number; quantity: number }>({
+			query: ({ offerId, quantity }) => ({ url: `api/cart/items/${offerId}`, method: 'PATCH', body: { quantity } }),
+			invalidatesTags: (_, error) => (error ? ['Cart'] : []),
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				whenFulfilled(queryFulfilled, (cart) => dispatch(api.util.upsertQueryData('getCart', undefined, cart))),
+		}),
+		removeCartItem: build.mutation<Cart, number>({
+			query: (offerId) => ({ url: `api/cart/items/${offerId}`, method: 'DELETE' }),
+			invalidatesTags: (_, error) => (error ? ['Cart'] : []),
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				whenFulfilled(queryFulfilled, (cart) => dispatch(api.util.upsertQueryData('getCart', undefined, cart))),
+		}),
+		getHealth: build.query<Health, void>({
+			query: () => 'healthz',
+		}),
+		getProducts: build.query<ProductList, StoreParams>({
+			query: (params) => {
+				const search = toSearchParams(params).toString();
+				return search ? `api/products?${search}` : 'api/products';
+			},
+		}),
+		getFilters: build.query<FilterOptions, string | void>({
+			query: (q) => (q ? `api/filters?${new URLSearchParams({ q })}` : 'api/filters'),
+		}),
+		searchSuggest: build.query<SearchSuggestions, string>({
+			query: (q) => `api/search/suggest?${new URLSearchParams({ q })}`,
+		}),
+		getProduct: build.query<ProductDetail, string>({
+			query: (slug) => `api/products/${encodeURIComponent(slug)}`,
+		}),
+		getHomeBanners: build.query<{ items: HomeBanner[] }, void>({
+			query: () => 'api/home/banners',
+		}),
+		getHomeCategories: build.query<{ items: HomeCategory[] }, void>({
+			query: () => 'api/home/categories',
+		}),
+		getHomeGenres: build.query<HomeGenres, void>({
+			query: () => 'api/home/genres',
+		}),
+		getBestSellers: build.query<HomeProducts, { product_type?: string; limit: number }>({
+			query: (params) => `api/home/best-sellers?${new URLSearchParams(homeParams(params))}`,
+		}),
+		getPopular: build.query<HomeProducts, { product_type?: string; limit: number }>({
+			query: (params) => `api/home/popular?${new URLSearchParams(homeParams(params))}`,
+		}),
+	}),
+});
+
+// Errors carry no headers, so the wait of a 429 is copied onto the error. 60 s is the API's limit window.
+function withRetryAfter(error: FetchBaseQueryError, meta?: FetchBaseQueryMeta) {
+	return { ...error, retryAfter: Number(meta?.response?.headers.get('Retry-After')) || 60 };
+}
+
+// Puts a mutation's answer into the cache.
+async function whenFulfilled<T>(queryFulfilled: PromiseLike<{ data: T }>, store: (data: T) => void) {
+	try {
+		const { data } = await queryFulfilled;
+		store(data);
+	} catch {
+		// The component shows the error.
+	}
+}
+
+// Empty arguments are left out of the URL, so the API applies its own defaults.
+function homeParams({ product_type, limit }: { product_type?: string; limit: number }) {
+	const params: Record<string, string> = { limit: String(limit) };
+	if (product_type) params.product_type = product_type;
+	return params;
+}
+
+export const {
+	useGetCartQuery,
+	useAddCartItemMutation,
+	useSetCartQuantityMutation,
+	useRemoveCartItemMutation,
+	useGetHealthQuery,
+	useGetMeQuery,
+	useRegisterMutation,
+	useLoginMutation,
+	useLogoutMutation,
+	useGetProductsQuery,
+	useGetFiltersQuery,
+	useGetProductQuery,
+	useLazyGetProductQuery,
+	useSearchSuggestQuery,
+	useGetHomeBannersQuery,
+	useGetHomeCategoriesQuery,
+	useGetHomeGenresQuery,
+	useGetBestSellersQuery,
+	useGetPopularQuery,
+} = api;
+
+export function isNotFound(error: FetchBaseQueryError | SerializedError | undefined) {
+	return !!error && 'status' in error && error.status === 404;
+}
+export interface CartItem {
+	offer_id: number;
+	product_slug: string;
+	name: string;
+	platform: string;
+	region: string;
+	cover_url: string | null;
+	seller_name: string;
+	price_cents: number;
+	currency: string;
+	quantity: number;
+	max_quantity: number;
+	line_total_cents: number;
+	// false: the offer is inactive or short of stock; the line is left out of count and total_cents.
+	available: boolean;
+}
+
+export interface Cart {
+	items: CartItem[];
+	count: number;
+	total_cents: number;
+	currency: string;
+}
+import { configureStore } from '@reduxjs/toolkit';
+import { api } from '../api/api';
+import { cartPanelSlice } from '../features/cart';
+
+export function makeStore() {
+	return configureStore({
+		reducer: { [api.reducerPath]: api.reducer, [cartPanelSlice.name]: cartPanelSlice.reducer },
+		middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(api.middleware),
+	});
+}
+import type { RouteObject } from 'react-router';
+import Layout from '../components/layout/Layout';
+import AuthPage from '../pages/AuthPage';
+import CheckoutLayout from '../pages/CheckoutLayout';
+import CheckoutPage from '../pages/CheckoutPage';
+import ComingSoonPage from '../pages/ComingSoonPage';
+import HomePage from '../pages/HomePage';
+import NotFoundPage from '../pages/NotFoundPage';
+import PaymentPage from '../pages/PaymentPage';
+import ProductPage from '../pages/ProductPage';
+import StorePage from '../pages/StorePage';
+import RequireAuth from './RequireAuth';
+
+export const routes: RouteObject[] = [
+	// No site header here. The keys give each page its own form state.
+	{ path: '/login', element: <AuthPage key="login" mode="login" /> },
+	{ path: '/register', element: <AuthPage key="register" mode="register" /> },
+	{
+		element: <CheckoutLayout />,
+		children: [
+			{ path: '/checkout', element: <CheckoutPage /> },
+			{ element: <RequireAuth />, children: [{ path: '/payment', element: <PaymentPage /> }] },
+		],
+	},
+	{
+		element: <Layout />,
+		children: [
+			{ path: '/', element: <HomePage /> },
+			{ path: '/store', element: <StorePage /> },
+			{ path: '/products/:slug', element: <ProductPage /> },
+			{
+				element: <RequireAuth />,
+				children: [
+					{ path: '/orders', element: <ComingSoonPage title="My orders" /> },
+				],
+			},
+			{ path: '*', element: <NotFoundPage /> },
+		],
+	},
+];
+import { Navigate, Outlet, useLocation } from 'react-router';
+import { useUser } from '../features/auth';
+
+export default function RequireAuth() {
+	const { user, isLoading, failed, refetch } = useUser();
+	const { pathname, search } = useLocation();
+
+	if (user) return <Outlet />;
+	if (isLoading) return <p role="status">Loading…</p>;
+	if (failed) {
+		return (
+			<div role="alert">
+				<p className="mb-4">Could not check your sign-in.</p>
+				<button type="button" onClick={() => void refetch()} className="cursor-pointer border border-fg px-4 py-2 font-extrabold">
+					Try again
+				</button>
+			</div>
+		);
+	}
+	return <Navigate to={`/login?${new URLSearchParams({ ref: pathname + search })}`} replace />;
+}
+```
+
+### [2026-12-13T12:40:26.786Z] tool
+
+**tool_result**
+
+```
+import { useRef } from 'react';
+import { Navigate } from 'react-router';
+import { useGetCartQuery } from '../api/api';
+import { CartLines, CartStatus } from '../features/cart';
+import { formatPrice } from '../shared';
+
+const METHODS = ['Credit or debit card', 'PayPal', 'Bank transfer'];
+
+// Phase 6a: nothing can be paid yet, and there are no inputs for payment details (D116).
+export default function PaymentPage() {
+	const { data, isError, isFetching, refetch } = useGetCartQuery();
+	const heading = useRef<HTMLHeadingElement>(null);
+
+	// An empty cart that is still being read again may not stay empty.
+	if (!data || (data.items.length === 0 && isFetching)) {
+		return <CartStatus isError={isError} onRetry={() => void refetch()} />;
+	}
+	if (data.items.length === 0) return <Navigate to="/checkout" replace />;
+
+	const total = formatPrice(data.total_cents, data.currency);
+
+	return (
+		<>
+			<h1 ref={heading} tabIndex={-1} className="sr-only">
+				Payment
+			</h1>
+			<div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_34.75rem]">
+				<fieldset>
+					<legend className="sr-only">Payment method</legend>
+					<div className="flex flex-col gap-3">
+						{METHODS.map((method) => (
+							<label key={method} className="flex min-h-20 cursor-pointer items-center justify-between gap-3 bg-surface-deep px-5 font-extrabold">
+								{method}
+								<input type="radio" name="method" className="size-5 shrink-0 cursor-pointer accent-accent" />
+							</label>
+						))}
+					</div>
+				</fieldset>
+				<section aria-label="Order summary" className="bg-surface-deep p-4 lg:p-6">
+					<CartLines items={data.items} soldBy onRemoved={() => heading.current?.focus()} />
+					<p className="mt-4 flex justify-between gap-2 border-t border-fg/15 pt-4 text-sm">
+						Sub-total
+						<span className="font-extrabold">{total}</span>
+					</p>
+					<p className="mt-4 flex items-center justify-between gap-2 font-extrabold">
+						Total:
+						<span className="text-4xl">{total}</span>
+					</p>
+					<button type="button" disabled className="mt-4 h-9 w-full cursor-not-allowed bg-accent font-extrabold text-on-accent opacity-60">
+						Pay
+					</button>
+					<p className="mt-3 text-sm text-fg-secondary">Demo site, not the real Eneba. No payment is taken.</p>
+				</section>
+			</div>
+		</>
+	);
+}
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { cartItem, mockCart, user } from '../test/mockApi';
+import { renderRoute } from '../test/render';
+
+test('shows the three methods, the summary and a disabled Pay button, and no card fields', async () => {
+	mockCart([cartItem({ quantity: 2 })], { signedIn: true });
+	renderRoute('/payment');
+
+	expect(await screen.findByText('Sold by KeyVault')).toBeInTheDocument();
+	for (const name of ['Credit or debit card', 'PayPal', 'Bank transfer']) {
+		expect(screen.getByRole('radio', { name })).not.toBeChecked();
+	}
+	expect(screen.getByText('Sub-total')).toHaveTextContent('€11.98');
+	expect(screen.getByText('Total:')).toHaveTextContent('€11.98');
+	expect(screen.getByRole('button', { name: 'Pay' })).toBeDisabled();
+	expect(screen.getByText('Demo site, not the real Eneba. No payment is taken.')).toBeInTheDocument();
+	expect(screen.getByText('Payment', { selector: 'li span' }).closest('li')).toHaveAttribute('aria-current', 'step');
+	expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+	await userEvent.click(screen.getByRole('radio', { name: 'PayPal' }));
+	expect(screen.getByRole('radio', { name: 'PayPal' })).toBeChecked();
+});
+
+test('an empty cart goes to /checkout', async () => {
+	mockCart([], { signedIn: true });
+	const { router } = renderRoute('/payment');
+	await expect.poll(() => router.state.location.pathname).toBe('/checkout');
+});
+
+test('the header steps move between the cart and the payment page', async () => {
+	mockCart([cartItem()], { signedIn: true });
+	const { router } = renderRoute('/payment');
+
+	await userEvent.click(await screen.findByRole('link', { name: /^Cart.*\(done\)$/ }));
+	expect(router.state.location.pathname).toBe('/checkout');
+	await userEvent.click(screen.getByRole('link', { name: 'Payment' }));
+	expect(router.state.location.pathname).toBe('/payment');
+});
+
+test('does not redirect while the cart is loading', async () => {
+	vi.stubGlobal('fetch', async (request: Request) =>
+		new URL(request.url).pathname === '/api/me' ? new Response(JSON.stringify(user)) : new Promise<Response>(() => {}),
+	);
+	const { router } = renderRoute('/payment');
+	expect(await screen.findByText('Loading your cart…')).toBeInTheDocument();
+	expect(router.state.location.pathname).toBe('/payment');
+});
+import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import { CheckoutHeader } from '../features/cart';
+
+// The cart and payment pages have the step header instead of the site header.
+export default function CheckoutLayout() {
+	const { pathname } = useLocation();
+
+	useEffect(() => {
+		window.scrollTo(0, 0);
+	}, [pathname]);
+
+	return (
+		<div className="flex min-h-dvh flex-col">
+			<CheckoutHeader step={pathname.startsWith('/payment') ? 2 : 1} />
+			<main className="mx-auto w-full max-w-page flex-1 px-4 py-8">
+				<Outlet />
+			</main>
+		</div>
+	);
+}
+import { Link } from 'react-router';
+import logo from '../../../assets/eneba-logo.svg';
+
+// The third step has no page yet.
+const STEPS = [{ label: 'Cart', to: '/checkout' }, { label: 'Payment', to: '/payment' }, { label: 'Get your product' }];
+
+export default function CheckoutHeader({ step }: { step: 1 | 2 }) {
+	return (
+		<header className="bg-surface-deep">
+			<div className="mx-auto flex max-w-page flex-col items-center gap-3 px-4 py-4 lg:flex-row lg:gap-10">
+				<Link to="/">
+					<img src={logo} alt="Eneba" width={222} height={69} className="h-8 w-auto lg:h-12" />
+				</Link>
+				<ol aria-label="Checkout steps" className="flex w-full items-start text-xs font-semibold lg:flex-1 lg:items-center lg:text-sm">
+					{STEPS.map(({ label, to }, index) => {
+						const number = index + 1;
+						const done = number < step;
+						const current = number === step;
+						const content = (
+							<>
+								<span
+									aria-hidden="true"
+									className={`flex size-6 shrink-0 items-center justify-center rounded-pill font-extrabold ${
+										current ? 'bg-region text-on-accent' : done ? 'border-2 border-region text-region' : 'bg-fg/15 text-fg-muted'
+									}`}
+								>
+									{done ? '✓' : number}
+								</span>
+								<span className={current ? 'text-region' : done ? 'text-fg' : 'text-fg-muted'}>
+									{label}
+									{done && <span className="sr-only"> (done)</span>}
+								</span>
+							</>
+						);
+						const layout = 'flex flex-col items-center gap-1 text-center lg:flex-row lg:gap-3';
+						return (
+							<li
+								key={label}
+								aria-current={current ? 'step' : undefined}
+								className={`flex items-center ${index ? 'flex-1' : ''}`}
+							>
+								{index > 0 && <span aria-hidden="true" className="mx-2 h-px flex-1 bg-fg-muted/50" />}
+								{to && !current ? (
+									<Link to={to} className={`${layout} hover:underline`}>
+										{content}
+									</Link>
+								) : (
+									<span className={layout}>{content}</span>
+								)}
+							</li>
+						);
+					})}
+				</ol>
+			</div>
+		</header>
+	);
+}
+export { default as CartButton } from './components/CartButton';
+export { default as CartLines } from './components/CartLines';
+export { default as CartStatus } from './components/CartStatus';
+export { default as CheckoutHeader } from './components/CheckoutHeader';
+export { default as EmptyCart } from './components/EmptyCart';
+export { cartPanelSlice, openCartPanel } from './store/cartPanelSlice';
+export { cartErrorCode, cartErrorMessage } from './utils/cartErrorMessage';
+const messages: Record<string, string> = {
+	quantity_limit: 'You cannot add more of this item.',
+	out_of_stock: 'This item is out of stock.',
+	cart_full: 'Your cart is full.',
+};
+
+export function cartErrorCode(error: unknown) {
+	return (error as { data?: { error?: { code?: string } } } | undefined)?.data?.error?.code;
+}
+
+export function cartErrorMessage(error: unknown) {
+	return messages[cartErrorCode(error) ?? ''] ?? 'Could not update the cart. Try again.';
+}
+// Shown while there is no cart to show: loading, or a failed first load.
+export default function CartStatus({ isError, onRetry }: { isError: boolean; onRetry: () => void }) {
+	if (!isError) return <p role="status">Loading your cart…</p>;
+	return (
+		<div role="alert">
+			<p className="mb-4">Could not load your cart.</p>
+			<button type="button" onClick={onRetry} className="cursor-pointer border border-fg px-4 py-2 font-extrabold">
+				Try again
+			</button>
+		</div>
+	);
+}
+import { useRef } from 'react';
+import { Link } from 'react-router';
+import { useGetCartQuery } from '../api/api';
+import { CartLines, CartStatus, EmptyCart } from '../features/cart';
+import { formatPrice } from '../shared';
+
+const PROCEED = 'flex h-9 w-full items-center justify-center bg-accent font-extrabold text-on-accent';
+
+export default function CheckoutPage() {
+	const { data, isError, refetch } = useGetCartQuery();
+	const heading = useRef<HTMLHeadingElement>(null);
+
+	if (!data) return <CartStatus isError={isError} onRetry={() => void refetch()} />;
+
+	const empty = data.items.length === 0;
+	const total = formatPrice(data.total_cents, data.currency);
+
+	return (
+		<div className={`grid items-start gap-5 ${empty ? '' : 'lg:grid-cols-[minmax(0,1fr)_27.75rem]'}`}>
+			<section aria-labelledby="cart-title" className={empty ? '' : 'bg-surface-deep p-4 lg:p-5'}>
+				{/* Stays in place when the cart empties, so it can take focus after the last removal. */}
+				<h1 ref={heading} id="cart-title" tabIndex={-1} className={empty ? 'sr-only' : 'mb-4 text-2xl font-extrabold'}>
+					My cart
+				</h1>
+				{empty ? (
+					<EmptyCart page />
+				) : (
+					<CartLines items={data.items} soldBy large onRemoved={() => heading.current?.focus()} />
+				)}
+			</section>
+			{!empty && (
+				<section aria-labelledby="summary-title" className="bg-surface-deep p-4 lg:p-6">
+					<h2 id="summary-title" className="mb-4 text-2xl font-extrabold">
+						Summary
+					</h2>
+					{data.count > 0 ? (
+						<Link to="/payment" className={PROCEED}>
+							Proceed to checkout
+						</Link>
+					) : (
+						<button type="button" disabled className={`${PROCEED} cursor-not-allowed opacity-60`}>
+							Proceed to checkout
+						</button>
+					)}
+					<p className="mt-3 flex justify-between gap-2 text-sm">
+						{data.count} {data.count === 1 ? 'product' : 'products'}
+						<span className="font-extrabold">{total}</span>
+					</p>
+					<p className="mt-4 flex items-center justify-between gap-2 border-t border-fg/15 pt-4 font-extrabold">
+						Total:
+						<span className="text-4xl">{total}</span>
+					</p>
+				</section>
+			)}
+		</div>
+	);
+}
+```
+
+### [2026-12-13T12:40:26.795Z] tool
+
+**tool_result**
+
+```
+import { Link } from 'react-router';
+import logo from '../../assets/eneba-logo.svg';
+import { AccountMenu } from '../../features/auth';
+import { CartButton } from '../../features/cart';
+import { CategoriesMenu } from '../../features/categories';
+import { SearchBar } from '../../features/search';
+
+export default function Header() {
+	return (
+		<header className="relative border-b border-line">
+			<div className="mx-auto flex h-(--header-height) max-w-page items-center gap-4 px-4">
+				<Link to="/">
+					<img src={logo} alt="Eneba" width={222} height={69} className="h-6 w-auto lg:h-10" />
+				</Link>
+				<div className="flex min-w-0 flex-1 items-center justify-end gap-2 lg:justify-between lg:gap-4">
+					<SearchBar />
+					<div className="flex items-center gap-1 lg:ml-auto lg:gap-3">
+						<CartButton />
+						<AccountMenu />
+					</div>
+				</div>
+			</div>
+			<nav aria-label="Main" className="bg-black/25">
+				<div className="mx-auto flex h-10 max-w-page items-center gap-6 px-4">
+					<CategoriesMenu />
+				</div>
+			</nav>
+		</header>
+	);
+}
+import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import Footer from './Footer';
+import Header from './Header';
+
+export default function Layout() {
+	const { pathname } = useLocation();
+
+	// A new page starts at the top. Without this, "Browse by genre" from the bottom of the homepage opens the store scrolled down.
+	useEffect(() => {
+		window.scrollTo(0, 0);
+	}, [pathname]);
+
+	return (
+		<div className="relative isolate flex min-h-dvh flex-col overflow-x-clip">
+			<a
+				href="#main"
+				className="sr-only bg-accent font-extrabold text-on-accent focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:px-4 focus:py-2"
+			>
+				Skip to content
+			</a>
+			<Header />
+			<main id="main" tabIndex={-1} className="mx-auto w-full max-w-page flex-1 px-4 py-8 outline-none">
+				<Outlet />
+			</main>
+			<Footer />
+		</div>
+	);
+}
+import { useEffect, useId, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router';
+import { useLogoutMutation } from '../../api/api';
+import { Chevron } from '../../shared';
+import { useUser } from './useUser';
+
+const BUTTON = 'flex h-7 items-center justify-center text-[0.9375rem] font-extrabold';
+const ITEM = 'block w-full cursor-pointer px-4 py-2 text-left hover:text-accent';
+
+export default function AccountMenu() {
+	const { user, isLoading } = useUser();
+	const { pathname, search } = useLocation();
+	const [open, setOpen] = useState(false);
+	const [logout, { isLoading: loggingOut, isError }] = useLogoutMutation();
+	const root = useRef<HTMLDivElement>(null);
+	const button = useRef<HTMLButtonElement>(null);
+	const menuId = useId();
+
+	useEffect(() => {
+		if (!open) return;
+		function onPointerDown(event: PointerEvent) {
+			if (!root.current?.contains(event.target as Node)) setOpen(false);
+		}
+		function onKeyDown(event: KeyboardEvent) {
+			if (event.key !== 'Escape') return;
+			setOpen(false);
+			button.current?.focus();
+		}
+		document.addEventListener('pointerdown', onPointerDown);
+		document.addEventListener('keydown', onKeyDown);
+		return () => {
+			document.removeEventListener('pointerdown', onPointerDown);
+			document.removeEventListener('keydown', onKeyDown);
+		};
+	}, [open]);
+
+	if (isLoading) return null;
+
+	const query = `?${new URLSearchParams({ ref: pathname + search })}`;
+	const icon = (
+		<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-[1.5625rem] shrink-0">
+			<circle cx="12" cy="7" r="4.5" />
+			<path d="M3.5 22c0-5 3.8-8 8.5-8s8.5 3 8.5 8" />
+		</svg>
+	);
+
+	// Signed out, desktop shows the two links in the header; mobile keeps them behind the icon.
+	return (
+		<div ref={root} className="relative flex items-center">
+			{!user && (
+				<div className="hidden items-center whitespace-nowrap text-sm font-semibold lg:flex">
+					{icon}
+					<Link to={`/login${query}`} className="py-2 pr-1 pl-2 hover:text-accent">
+						Log in
+					</Link>
+					<span aria-hidden="true">|</span>
+					<Link to={`/register${query}`} className="py-2 pl-1 hover:text-accent">
+						Register
+					</Link>
+				</div>
+			)}
+			<button
+				ref={button}
+				type="button"
+				aria-label={user ? `Account: ${user.email}` : 'Account'}
+				aria-expanded={open}
+				aria-controls={open ? menuId : undefined}
+				onClick={() => setOpen(!open)}
+				className={`flex h-10 min-w-10 cursor-pointer items-center justify-center gap-2 text-sm font-semibold hover:text-accent ${user ? '' : 'lg:hidden'}`}
+			>
+				{icon}
+				{user && (
+					<>
+						<span className="hidden max-w-48 truncate lg:block">{user.email}</span>
+						<Chevron className={`hidden lg:block ${open ? '' : 'rotate-180'}`} />
+					</>
+				)}
+			</button>
+			{open && !user && (
+				<div id={menuId} className="absolute top-full right-0 z-30 flex w-60 flex-col gap-2 bg-surface-deep p-4 shadow-panel lg:hidden">
+					<Link to={`/login${query}`} className={`${BUTTON} border border-fg hover:bg-fg/10`}>
+						Log in
+					</Link>
+					<Link to={`/register${query}`} className={`${BUTTON} bg-accent text-on-accent`}>
+						Register
+					</Link>
+				</div>
+			)}
+			{open && user && (
+				<div id={menuId} className="absolute top-full right-0 z-30 w-56 bg-surface-deep py-2 shadow-panel">
+					<p className="truncate border-b border-line px-4 pb-2 text-sm text-fg-secondary">{user.email}</p>
+					<ul className="font-semibold">
+						<li>
+							<Link to="/orders" onClick={() => setOpen(false)} className={ITEM}>
+								My orders
+							</Link>
+						</li>
+						<li>
+							<button type="button" disabled={loggingOut} onClick={() => void logout().then((result) => !result.error && setOpen(false))} className={ITEM}>
+								Log out
+							</button>
+						</li>
+					</ul>
+					{isError && (
+						<p role="alert" className="mx-4 bg-danger px-2 py-1 text-sm">
+							Could not log out. Try again.
+						</p>
+					)}
+				</div>
+			)}
+		</div>
+	);
+}
+import { useGetMeQuery } from '../../api/api';
+
+export function useUser() {
+	const { data, error, isLoading, refetch } = useGetMeQuery();
+	const signedOut = !!error && 'status' in error && error.status === 401;
+	// A later 401 (expired cookie) leaves the old data in the cache, so it is ignored.
+	const user = signedOut ? undefined : data;
+	// failed: we could not find out, which is not the same as signed out.
+	return { user, isLoading: isLoading && !user, failed: !!error && !signedOut && !user, refetch };
+}
+export { default as AccountMenu } from './AccountMenu';
+export { default as AuthForm } from './AuthForm';
+export { useUser } from './useUser';
+import { useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { useGetCartQuery } from '../../../api/api';
+import { closeCartPanel, openCartPanel, selectCartPanelOpen } from '../store/cartPanelSlice';
+import CartPanel from './CartPanel';
+
+// The header's cart icon; it also holds the dropdown, which other places open through the slice.
+export default function CartButton() {
+	const count = useGetCartQuery().data?.count ?? 0;
+	const open = useSelector(selectCartPanelOpen);
+	const dispatch = useDispatch();
+	const [icon, setIcon] = useState<HTMLButtonElement | null>(null);
+
+	// Leaving for a page without this header must not leave the panel open for later.
+	useEffect(() => () => void dispatch(closeCartPanel()), [dispatch]);
+
+	return (
+		<>
+			<button
+				ref={setIcon}
+				type="button"
+				aria-label={count ? `Cart, ${count} ${count === 1 ? 'item' : 'items'}` : 'Cart'}
+				aria-haspopup="dialog"
+				onClick={() => dispatch(openCartPanel())}
+				className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center hover:text-accent"
+			>
+				<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-[1.625rem]">
+					<path d="M2 3h3l2.5 12.5h11L21 7H6" />
+					<circle cx="9" cy="20" r="1.5" />
+					<circle cx="17" cy="20" r="1.5" />
+				</svg>
+				{count > 0 && (
+					<span className="absolute top-0 right-0 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-pill bg-danger px-1 text-xs font-extrabold text-fg">
+						{count}
+					</span>
+				)}
+			</button>
+			{open && <CartPanel anchor={icon} onClose={() => dispatch(closeCartPanel())} />}
+		</>
+	);
+}
+```
+
+### [2026-12-13T12:40:26.808Z] tool
+
+**tool_result**
+
+```
+import { vi } from 'vitest';
+import type { Cart, CartItem } from '../api/cart';
+import type {
+	FilterOptions,
+	FilterValue,
+	HomeBanner,
+	HomeCategory,
+	ProductDetail,
+	ProductList,
+	ProductOffer,
+	ProductSummary,
+	SearchSuggestion,
+} from '../api/catalog';
+
+export function product(overrides: Partial<ProductSummary> = {}): ProductSummary {
+	return {
+		id: 1,
+		slug: 'star-farm',
+		name: 'Star Farm',
+		platform: 'Steam',
+		region: 'Global',
+		genre: 'RPG',
+		cover_url: null,
+		release_date: '2020-01-01',
+		price_from_cents: 599,
+		currency: 'EUR',
+		offers_count: 4,
+		...overrides,
+	};
+}
+
+export function offer(overrides: Partial<ProductOffer> = {}): ProductOffer {
+	return {
+		id: 1,
+		seller_name: 'KeyVault',
+		seller_rating: 4.7,
+		price_cents: 599,
+		currency: 'EUR',
+		stock_count: 12,
+		...overrides,
+	};
+}
+
+export function productDetail(overrides: Partial<ProductDetail> = {}): ProductDetail {
+	return {
+		id: 1,
+		slug: 'star-farm',
+		name: 'Star Farm',
+		description: 'A farming adventure in a small, sunlit valley.',
+		platform: 'Steam',
+		region: 'Global',
+		genre: 'RPG',
+		product_type: 'Game',
+		operating_systems: ['Windows'],
+		cover_url: null,
+		release_date: '2020-01-01',
+		price_from_cents: 599,
+		currency: 'EUR',
+		offers: [offer()],
+		...overrides,
+	};
+}
+
+const values = (...names: string[]) => names.map((value, index) => ({ value, count: index + 1 }));
+
+export const filters: FilterOptions = {
+	platforms: values('Steam', 'Xbox'),
+	regions: values('Europe', 'Global'),
+	genres: values('Racing', 'RPG', ...Array.from({ length: 8 }, (_, index) => `Genre ${index + 3}`)),
+	countries: values('Austria', 'Brazil', 'Canada'),
+	product_types: values('Game'),
+	operating_systems: [],
+	price: { min_cents: 199, max_cents: 6999, currency: 'EUR' },
+};
+
+export const page = (items: ProductSummary[], total = items.length): ProductList => ({
+	items,
+	page: 1,
+	page_size: 24,
+	total,
+});
+
+const json = (body: unknown, status = 200) =>
+	new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const unauthorized = { error: { code: 'unauthorized', message: 'sign in first' } };
+
+const notFound = { error: { code: 'not_found', message: 'product not found' } };
+
+// Stubs fetch and returns the product-list request URLs, in order.
+export function mockApi(
+	products: (url: URL) => ProductList | number = () => page([product()]),
+	detail: (slug: string) => ProductDetail | number = () => productDetail(),
+) {
+	const requests: URL[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const url = new URL(request.url);
+		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/api/me') return json(unauthorized, 401);
+		if (url.pathname === '/api/cart') return json(cart());
+		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
+		const slug = url.pathname.match(/^\/api\/products\/(.+)$/)?.[1];
+		if (slug !== undefined) {
+			const result = detail(decodeURIComponent(slug));
+			return typeof result === 'number' ? json(notFound, result) : json(result);
+		}
+		requests.push(url);
+		const result = products(url);
+		return typeof result === 'number' ? json({}, result) : json(result);
+	});
+	return requests;
+}
+
+export function banner(overrides: Partial<HomeBanner> = {}): HomeBanner {
+	return {
+		id: 1,
+		title: 'Top Steam deals',
+		image_url: '/banners/banner-1.jpg',
+		thumb_url: '/banners/banner-1-thumb.jpg',
+		link_url: '/store?platform=Steam',
+		...overrides,
+	};
+}
+
+export function category(overrides: Partial<HomeCategory> = {}): HomeCategory {
+	return { label: 'Game', kind: 'type', value: 'Game', icon: 'game', ...overrides };
+}
+
+// Stubs fetch for the five /api/home/* endpoints; each defaults to one item
+// so a block under test renders its success state unless told otherwise.
+export function mockHome(overrides: {
+	banners?: HomeBanner[];
+	categories?: HomeCategory[];
+	genres?: FilterValue[];
+	bestSellers?: (url: URL) => ProductSummary[];
+	popular?: (url: URL) => ProductSummary[];
+	status?: Partial<Record<'banners' | 'categories' | 'genres' | 'bestSellers' | 'popular', number>>;
+} = {}) {
+	const {
+		banners = [banner()],
+		categories = [category()],
+		genres = [{ value: 'RPG', count: 5 }],
+		bestSellers = () => [product()],
+		popular = () => [product()],
+		status = {},
+	} = overrides;
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const url = new URL(request.url);
+		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/api/me') return json(unauthorized, 401);
+		if (url.pathname === '/api/cart') return json(cart());
+		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
+		if (url.pathname === '/api/home/banners') return json({ items: banners }, status.banners ?? 200);
+		if (url.pathname === '/api/home/categories') return json({ items: categories }, status.categories ?? 200);
+		if (url.pathname === '/api/home/genres') return json({ items: genres }, status.genres ?? 200);
+		if (url.pathname === '/api/home/best-sellers') return json({ items: bestSellers(url) }, status.bestSellers ?? 200);
+		if (url.pathname === '/api/home/popular') return json({ items: popular(url) }, status.popular ?? 200);
+		return json({ error: { code: 'not_found', message: 'not found' } }, 404);
+	});
+}
+
+export function suggestion(overrides: Partial<SearchSuggestion> = {}): SearchSuggestion {
+	return {
+		id: 12,
+		slug: 'the-witcher-3',
+		name: 'The Witcher 3',
+		platform: 'Steam',
+		price_from_cents: 599,
+		currency: 'EUR',
+		...overrides,
+	};
+}
+
+// Stubs fetch for the search endpoints and returns the request URLs, in order.
+export function mockSearch(
+	suggestions: SearchSuggestion[] = [suggestion()],
+	results: (url: URL) => ProductList | number = () => page([product()]),
+) {
+	const requests: URL[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const url = new URL(request.url);
+		if (url.pathname === '/api/filters') return json(filters);
+		if (url.pathname === '/api/me') return json(unauthorized, 401);
+		if (url.pathname === '/api/cart') return json(cart());
+		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
+		const detail = url.pathname.match(/^\/api\/products\/(.+)$/);
+		if (detail) return json(productDetail({ slug: decodeURIComponent(detail[1]) }));
+		requests.push(url);
+		if (url.pathname === '/api/search/suggest') return json({ items: suggestions });
+		const result = results(url);
+		return typeof result === 'number' ? json({}, result) : json(result);
+	});
+	return requests;
+}
+
+export const user = { id: 1, email: 'ada@example.com' };
+
+// Stubs fetch for the auth endpoints, keeping the signed-in state like the cookie would.
+// Set `failure` to make register and login fail. Returns the auth POSTs, in order.
+export function mockAuth({ signedIn = false, failure }: { signedIn?: boolean; failure?: { status: number; code: string; retryAfter?: number } } = {}) {
+	const posts: { path: string; body: unknown }[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const { pathname } = new URL(request.url);
+		if (pathname === '/api/me') return signedIn ? json(user) : json(unauthorized, 401);
+		if (pathname === '/api/cart') return json(cart());
+		if (!pathname.startsWith('/api/auth/')) return json(notFound, 404);
+		const text = await request.text();
+		posts.push({ path: pathname, body: text ? JSON.parse(text) : undefined });
+		if (pathname === '/api/auth/logout') {
+			signedIn = false;
+			return new Response(null, { status: 204 });
+		}
+		if (failure) {
+			const response = json({ error: { code: failure.code, message: failure.code } }, failure.status);
+			if (failure.retryAfter) response.headers.set('Retry-After', String(failure.retryAfter));
+			return response;
+		}
+		signedIn = true;
+		return json(user, pathname === '/api/auth/register' ? 201 : 200);
+	});
+	return posts;
+}
+
+export function cartItem(overrides: Partial<CartItem> = {}): CartItem {
+	const item = {
+		offer_id: 1,
+		product_slug: 'star-farm',
+		name: 'Star Farm',
+		platform: 'Steam',
+		region: 'Global',
+		cover_url: null,
+		seller_name: 'KeyVault',
+		price_cents: 599,
+		currency: 'EUR',
+		quantity: 1,
+		max_quantity: 10,
+		available: true,
+		...overrides,
+	};
+	return { line_total_cents: item.price_cents * item.quantity, ...item };
+}
+
+export function cart(items: CartItem[] = []): Cart {
+	const available = items.filter((item) => item.available);
+	return {
+		items,
+		count: available.reduce((sum, item) => sum + item.quantity, 0),
+		total_cents: available.reduce((sum, item) => sum + item.line_total_cents, 0),
+		currency: 'EUR',
+	};
+}
+
+// A stateful cart, plus the product page and sign-in endpoints. Set `failure` to make cart writes fail.
+// Returns every POST, PATCH and DELETE, in order.
+export function mockCart(
+	initial: CartItem[] = [],
+	{ signedIn = false, failure }: { signedIn?: boolean; failure?: { status: number; code: string } } = {},
+) {
+	let items = initial;
+	const writes: { method: string; path: string; body: unknown }[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const { pathname } = new URL(request.url);
+		const { method } = request;
+		if (method === 'GET') {
+			if (pathname === '/api/cart') return json(cart(items));
+			if (pathname === '/api/me') return signedIn ? json(user) : json(unauthorized, 401);
+			if (pathname === '/api/filters') return json(filters);
+			if (pathname === '/api/products/star-farm') return json(productDetail());
+			return json(notFound, 404);
+		}
+		const text = await request.text();
+		const body = text ? JSON.parse(text) : undefined;
+		writes.push({ method, path: pathname, body });
+		if (pathname === '/api/auth/login' || pathname === '/api/auth/register') {
+			signedIn = true;
+			// The server merges the guest cart into the account's.
+			items = [...items, cartItem({ offer_id: 99, name: 'Saved Game' })];
+			return json(user);
+		}
+		if (pathname === '/api/auth/logout') {
+			signedIn = false;
+			items = [];
+			return new Response(null, { status: 204 });
+		}
+		if (failure) return json({ error: { code: failure.code, message: failure.code } }, failure.status);
+		const offerId = method === 'POST' ? body.offer_id : Number(pathname.split('/').at(-1));
+		const line = items.find((item) => item.offer_id === offerId);
+		if (method === 'DELETE') items = items.filter((item) => item !== line);
+		else if (!line) items = [...items, cartItem({ offer_id: offerId })];
+		else {
+			const quantity = method === 'POST' ? line.quantity + 1 : body.quantity;
+			items = items.map((item) =>
+				item === line ? cartItem({ ...line, quantity, line_total_cents: line.price_cents * quantity, available: true }) : item,
+			);
+		}
+		return json(cart(items));
+	});
+	return writes;
+}
+import { render } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { Provider } from 'react-redux';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
+import { routes } from '../router/routes';
+import { makeStore } from '../store/store';
+
+// For components that need the Redux store (e.g. an RTK Query hook) but no router.
+export function renderWithStore(ui: ReactElement) {
+	return render(<Provider store={makeStore()}>{ui}</Provider>);
+}
+
+// For components that need both the store and a router (e.g. a Link inside
+// a block that also calls an RTK Query hook), without mounting the app's
+// actual routes.
+export function renderWithRouter(ui: ReactElement) {
+	return render(
+		<Provider store={makeStore()}>
+			<MemoryRouter>{ui}</MemoryRouter>
+		</Provider>,
+	);
+}
+
+export function renderRoute(path = '/') {
+	const router = createMemoryRouter(routes, { initialEntries: [path] });
+	return {
+		router,
+		...render(
+			<Provider store={makeStore()}>
+				<RouterProvider router={router} />
+			</Provider>,
+		),
+	};
+}
+import '@testing-library/jest-dom/vitest';
+import { cleanup } from '@testing-library/react';
+import { afterEach, vi } from 'vitest';
+
+// Node's Request rejects relative URLs such as "/healthz"; browsers resolve them.
+const NodeRequest = Request;
+globalThis.Request = class extends NodeRequest {
+	constructor(input: RequestInfo | URL, init?: RequestInit) {
+		super(typeof input === 'string' ? new URL(input, window.location.origin) : input, init);
+	}
+};
+
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal = function () {
+	this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+	this.open = false;
+	this.dispatchEvent(new Event('close'));
+};
+
+// Testing Library only cleans up by itself when Vitest globals are on.
+afterEach(() => {
+	cleanup();
+	localStorage.clear();
+	vi.unstubAllGlobals();
+});
+import { expect, test } from 'vitest';
+import { makeStore } from '../store/store';
+import { cartItem, mockCart } from '../test/mockApi';
+import { api } from './api';
+
+const credentials = { email: 'ada@example.com', password: 'password1' };
+
+function watchCart() {
+	const store = makeStore();
+	store.dispatch(api.endpoints.getCart.initiate());
+	const items = () => api.endpoints.getCart.select()(store.getState()).data?.items.map((item) => item.offer_id);
+	return { store, items };
+}
+
+test('the cart writes send their bodies and the answer replaces the cached cart', async () => {
+	const writes = mockCart();
+	const { store, items } = watchCart();
+	await expect.poll(items).toEqual([]);
+
+	await store.dispatch(api.endpoints.addCartItem.initiate(31));
+	await expect.poll(items).toEqual([31]);
+	await store.dispatch(api.endpoints.setCartQuantity.initiate({ offerId: 31, quantity: 3 }));
+	await expect.poll(() => api.endpoints.getCart.select()(store.getState()).data?.count).toBe(3);
+	await store.dispatch(api.endpoints.removeCartItem.initiate(31));
+	await expect.poll(items).toEqual([]);
+
+	expect(writes).toEqual([
+		{ method: 'POST', path: '/api/cart/items', body: { offer_id: 31 } },
+		{ method: 'PATCH', path: '/api/cart/items/31', body: { quantity: 3 } },
+		{ method: 'DELETE', path: '/api/cart/items/31', body: undefined },
+	]);
+});
+
+test.each(['login', 'register'] as const)('after %s the cart is read again', async (endpoint) => {
+	mockCart([cartItem()]);
+	const { store, items } = watchCart();
+	await expect.poll(items).toEqual([1]);
+
+	await store.dispatch(api.endpoints[endpoint].initiate(credentials));
+	await expect.poll(items).toEqual([1, 99]);
+});
+
+test('after log out the cart is empty', async () => {
+	mockCart([cartItem()], { signedIn: true });
+	const { store, items } = watchCart();
+	await expect.poll(items).toEqual([1]);
+
+	await store.dispatch(api.endpoints.logout.initiate());
+	// Log out drops the whole cache; the next read gets the guest's cart.
+	await store.dispatch(api.endpoints.getCart.initiate(undefined, { forceRefetch: true }));
+	expect(items()).toEqual([]);
+});
+{
+	"events": {
+		"cartInvalidated": "cart.invalidated",
+		"ordersInvalidated": "orders.invalidated"
+	},
+	"authCookieName": "eia_session",
+	"cartCookieName": "eia_cart"
+}
+# Shared
+
+Values that the backend and the frontend must agree on.
+
+## Rules
+
+- Only plain data and styles live here (JSON, CSS). No code.
+- Go cannot import files outside its module (`app/backend`), so the backend keeps its own copy in `internal/platform/constants` and a test fails if the copy differs from `constants.json`.
+- A change here needs a task that names the file, and both sides must be updated in the same task.
+
+## Files
+
+- `constants.json`: realtime event names and the auth and cart cookie names.
+@theme static {
+	--color-page: #4618ac;
+	--color-surface: #5825cc;
+	--color-surface-deep: #351183;
+	--color-card: #1f0a4d;
+	--color-line: #3c1395;
+	--color-fg: #ffffff;
+	--color-fg-secondary: #dcd8e6;
+	--color-fg-muted: #b3aac9;
+	--color-accent: #fad318;
+	--color-on-accent: #000000;
+	--color-badge: #63e3c2;
+	--color-region: #23c299;
+	--color-discount: #84e916;
+	--color-danger: #eb002e;
+
+	--font-sans: Metropolis, Montserrat, 'Segoe UI', system-ui, Arial, sans-serif;
+
+	--text-2xs: 0.625rem;
+	--text-2xs--line-height: 1;
+	--text-xs: 0.75rem;
+	--text-xs--line-height: 1.5;
+	--text-sm: 0.875rem;
+	--text-sm--line-height: 1.5;
+	--text-base: 1rem;
+	--text-base--line-height: 1.5;
+	--text-lg: 1.125rem;
+	--text-lg--line-height: 1.25;
+	--text-xl: 1.25rem;
+	--text-xl--line-height: 1.25;
+	--text-2xl: 1.375rem;
+	--text-2xl--line-height: 1;
+	--text-3xl: 1.625rem;
+	--text-3xl--line-height: 1.25;
+	--text-4xl: 1.875rem;
+	--text-4xl--line-height: 1.25;
+	--text-5xl: 2rem;
+	--text-5xl--line-height: 1;
+
+	/* One Tailwind spacing step is 5px, not the default 4px: p-4 is 20px. */
+	--space-1: 0.3125rem;
+	--space-2: 0.625rem;
+	--space-3: 0.9375rem;
+	--space-4: 1.25rem;
+	--space-6: 1.875rem;
+	--space-8: 2.5rem;
+	--spacing: var(--space-1);
+
+	--radius-sm: 3px;
+	--radius-md: 10px;
+	--radius-pill: 9999px;
+
+	--shadow-field: inset 0 1px 3px 0 #1f0a4d;
+	--shadow-dropdown: 0 4px 4px 0 rgb(0 0 0 / 0.25);
+	--shadow-panel: 0 0 15px 0 rgb(0 0 0 / 0.4);
+
+	--container-page: 77.5rem;
+	--header-height: 3.5rem;
+}
+
+@media (min-width: 64rem) {
+	:root {
+		--header-height: 6.0625rem;
+	}
+}
+import constants from '@shared/constants.json';
+
+export type SharedConstants = typeof constants;
+
+export const { events, authCookieName } = constants;
+export function formatPrice(cents: number, currency: string) {
+	return new Intl.NumberFormat('en-IE', { style: 'currency', currency }).format(cents / 100);
+}
+function hue(name: string) {
+	return [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 0);
+}
+
+function initials(name: string) {
+	const firsts = name.split(/[\s:-]+/).map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? '');
+	return firsts.join('').slice(0, 3).toUpperCase();
+}
+
+interface Props {
+	name: string;
+	coverUrl: string | null;
+	className?: string;
+}
+
+// A product with no cover_url (Phase 1 data) gets a placeholder: initials on a colour from its name.
+export default function ProductCover({ name, coverUrl, className = '' }: Props) {
+	if (coverUrl) {
+		return <img src={coverUrl} alt="" loading="lazy" className={`object-cover ${className}`} />;
+	}
+
+	return (
+		<div
+			aria-hidden="true"
+			className={`flex items-center justify-center font-extrabold ${className}`}
+			style={{ backgroundColor: `hsl(${hue(name)} 45% 30%)` }}
+		>
+			{initials(name)}
+		</div>
+	);
+}
+export { default as Chevron } from './Chevron';
+export { authCookieName, events, type SharedConstants } from './constants';
+export { formatPrice } from './formatPrice';
+export { default as Pagination } from './Pagination';
+export { default as ProductCard } from './ProductCard';
+export { default as ProductCover } from './ProductCover';
+export { default as ProductGrid } from './ProductGrid';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+import './index.css';
+
+createRoot(document.getElementById('root')!).render(
+	<StrictMode>
+		<App />
+	</StrictMode>,
+);
+import { Provider } from 'react-redux';
+import { flushSync } from 'react-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router';
+import { routes } from './router/routes';
+import { makeStore } from './store/store';
+
+const store = makeStore();
+const router = createBrowserRouter(routes);
+
+export default function App() {
+	return (
+		<Provider store={store}>
+			<RouterProvider router={router} flushSync={(callback) => void flushSync(callback)} />
+		</Provider>
+	);
+}
+{
+	"compilerOptions": {
+		"target": "ES2022",
+		"lib": ["ES2022", "DOM", "DOM.Iterable"],
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"jsx": "react-jsx",
+		"strict": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"noFallthroughCasesInSwitch": true,
+		"noUncheckedSideEffectImports": true,
+		"resolveJsonModule": true,
+		"isolatedModules": true,
+		"verbatimModuleSyntax": true,
+		"skipLibCheck": true,
+		"noEmit": true,
+		"types": ["node", "vite/client"],
+		"paths": { "@shared/*": ["../shared/*"] }
+	},
+	"include": ["src", "vite.config.ts"]
+}
+import js from '@eslint/js';
+import reactHooks from 'eslint-plugin-react-hooks';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+export default defineConfig(
+	globalIgnores(['dist']),
+	{
+		files: ['**/*.{js,ts,tsx}'],
+		extends: [js.configs.recommended, tseslint.configs.recommended, reactHooks.configs.flat.recommended],
+		languageOptions: { globals: globals.browser },
+	},
+);
+```
+
+### [2026-12-13T12:40:26.818Z] tool
+
+**tool_result**
+
+```
+Launching skill: organizing-frontend-features
+```
+
+### [2026-12-13T12:41:21.608Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend/src && cat index.css router/RequireAuth.test.tsx features/auth/AccountMenu.test.tsx; grep -rnE "ComingSoon|My orders|/orders" . ; cat features/cart/components/CartLines.tsx
+```
+
+### [2026-12-13T12:41:22.168Z] tool
+
+**tool_result**
+
+```
+@import 'tailwindcss';
+@import '@fontsource/metropolis/400.css';
+@import '@fontsource/metropolis/600.css';
+@import '@fontsource/metropolis/700.css';
+@import '@fontsource/metropolis/800.css';
+@import '../../shared/styles/tokens.css';
+
+@layer base {
+	:root {
+		color-scheme: dark;
+	}
+
+	body {
+		background-color: var(--color-page);
+		color: var(--color-fg);
+		font-family: var(--font-sans);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+}
+
+@layer components {
+	/* Browsers without `base-select` keep `none`: same closed box, native list. */
+	.eneba-select {
+		appearance: none;
+		width: 100%;
+		min-height: 2.5rem;
+		padding: 0 2.5rem 0 0.75rem;
+		border: 0;
+		background-color: rgb(0 0 0 / 0.2);
+		box-shadow: var(--shadow-field);
+		align-items: center;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	@supports (appearance: base-select) {
+		.eneba-select {
+			appearance: base-select;
+		}
+	}
+
+	.eneba-select::picker-icon {
+		display: none;
+	}
+
+	.eneba-select::picker(select) {
+		appearance: base-select;
+		width: anchor-size(width);
+		max-height: 10.9375rem;
+		padding: 0;
+		border: 0;
+		background-color: var(--color-surface-deep);
+		box-shadow: 0 2px 18px 0 rgb(40 20 80 / 0.33);
+	}
+
+	.eneba-select option {
+		min-height: 2.5rem;
+		padding-left: 0.8125rem;
+		background-color: var(--color-surface-deep);
+		color: var(--color-fg-muted);
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+
+	.eneba-select option::checkmark {
+		display: none;
+	}
+
+	.eneba-select option:checked,
+	.eneba-select option:hover,
+	.eneba-select option:focus {
+		background-color: var(--color-card);
+		color: var(--color-fg);
+	}
+}
+import { screen } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import { mockAuth } from '../test/mockApi';
+import { renderRoute } from '../test/render';
+
+test.each(['/payment', '/orders'])('a signed-out visitor of %s goes to log in with ref', async (path) => {
+	mockAuth();
+	const { router } = renderRoute(path);
+	await expect.poll(() => router.state.location.pathname).toBe('/login');
+	expect(router.state.location.search).toBe(`?ref=${encodeURIComponent(path)}`);
+});
+
+test('does not redirect while getMe is loading', () => {
+	vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
+	const { router } = renderRoute('/payment');
+	expect(screen.getByText('Loading…')).toBeInTheDocument();
+	expect(router.state.location.pathname).toBe('/payment');
+});
+
+test('a failed check offers a retry instead of redirecting', async () => {
+	vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
+	const { router } = renderRoute('/orders');
+	expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+	expect(router.state.location.pathname).toBe('/orders');
+});
+
+test('a signed-in visitor sees the page', async () => {
+	mockAuth({ signedIn: true });
+	renderRoute('/orders');
+	expect(await screen.findByText('Coming soon.')).toBeInTheDocument();
+});
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { mockAuth, user } from '../../test/mockApi';
+import { renderRoute } from '../../test/render';
+
+const account = { name: `Account: ${user.email}` };
+
+test('signed out: Log in and Register carry the current page in ref', async () => {
+	mockAuth();
+	renderRoute('/store?genre=RPG');
+	const ref = '?ref=%2Fstore%3Fgenre%3DRPG';
+	expect(await screen.findByRole('link', { name: 'Log in' })).toHaveAttribute('href', `/login${ref}`);
+	expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', `/register${ref}`);
+});
+
+test('signed out on mobile: the account icon opens Log in and Register', async () => {
+	mockAuth();
+	renderRoute('/');
+	await userEvent.click(await screen.findByRole('button', { name: 'Account' }));
+	// The desktop pair plus the panel's pair; CSS shows one of them.
+	expect(screen.getAllByRole('link', { name: 'Log in' })).toHaveLength(2);
+	expect(screen.getAllByRole('link', { name: 'Register' })).toHaveLength(2);
+	await userEvent.keyboard('{Escape}');
+	expect(screen.getAllByRole('link', { name: 'Log in' })).toHaveLength(1);
+});
+
+test('shows nothing in the account spot while getMe is loading', () => {
+	vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
+	renderRoute('/');
+	expect(screen.queryByRole('link', { name: 'Log in' })).not.toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: /Account/ })).not.toBeInTheDocument();
+});
+
+test('signed in: the menu closes with Escape and an outside click', async () => {
+	mockAuth({ signedIn: true });
+	renderRoute('/');
+	const button = await screen.findByRole('button', account);
+
+	await userEvent.click(button);
+	expect(screen.getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+	await userEvent.keyboard('{Escape}');
+	expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();
+	expect(button).toHaveFocus();
+
+	await userEvent.click(button);
+	await userEvent.click(screen.getByRole('main'));
+	expect(button).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Log out signs out', async () => {
+	const posts = mockAuth({ signedIn: true });
+	renderRoute('/');
+	await userEvent.click(await screen.findByRole('button', account));
+	await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
+
+	expect(await screen.findByRole('link', { name: 'Log in' })).toBeInTheDocument();
+	expect(screen.queryByRole('button', account)).not.toBeInTheDocument();
+	expect(posts.map((post) => post.path)).toEqual(['/api/auth/logout']);
+});
+./features/auth/AccountMenu.test.tsx:41:	expect(screen.getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+./features/auth/AccountMenu.test.tsx:43:	expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();
+./features/auth/AccountMenu.tsx:94:							<Link to="/orders" onClick={() => setOpen(false)} className={ITEM}>
+./features/auth/AccountMenu.tsx:95:								My orders
+./pages/AuthPage.test.tsx:21:	expect(await screen.findByRole('heading', { name: 'My orders' })).toBeInTheDocument();
+./pages/AuthPage.test.tsx:22:	expect(router.state.location.pathname).toBe('/orders');
+./pages/AuthPage.test.tsx:35:	expect(await screen.findByRole('heading', { name: 'My orders' })).toBeInTheDocument();
+./pages/AuthPage.test.tsx:52:	await expect.poll(() => router.state.location.pathname).toBe('/orders');
+./pages/ComingSoonPage.tsx:1:export default function ComingSoonPage({ title }: { title: string }) {
+./router/RequireAuth.test.tsx:6:test.each(['/payment', '/orders'])('a signed-out visitor of %s goes to log in with ref', async (path) => {
+./router/RequireAuth.test.tsx:22:	const { router } = renderRoute('/orders');
+./router/RequireAuth.test.tsx:24:	expect(router.state.location.pathname).toBe('/orders');
+./router/RequireAuth.test.tsx:29:	renderRoute('/orders');
+./router/routes.tsx:6:import ComingSoonPage from '../pages/ComingSoonPage';
+./router/routes.tsx:34:					{ path: '/orders', element: <ComingSoonPage title="My orders" /> },
+import { useState } from 'react';
+import { useRemoveCartItemMutation, useSetCartQuantityMutation } from '../../../api/api';
+import type { CartItem } from '../../../api/cart';
+import { formatPrice, ProductCover } from '../../../shared';
+import { cartErrorMessage } from '../utils/cartErrorMessage';
+
+// aria-disabled, not disabled: a disabled button would drop keyboard focus.
+const STEP = 'flex size-7 cursor-pointer items-center justify-center text-lg font-extrabold hover:text-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:text-fg';
+
+function unavailableText({ max_quantity }: CartItem) {
+	return max_quantity > 0
+		? `Unavailable: only ${max_quantity} left. Lower the quantity or remove it.`
+		: 'Unavailable: this item is sold out. Remove it from your cart.';
+}
+
+interface Props {
+	items: CartItem[];
+	soldBy?: boolean;
+	large?: boolean;
+	// Called after a removal, so focus can leave the button that no longer exists.
+	onRemoved?: () => void;
+}
+
+export default function CartLines({ items, soldBy = false, large = false, onRemoved }: Props) {
+	const [setQuantity, { isLoading: saving }] = useSetCartQuantityMutation();
+	const [remove, { isLoading: removing }] = useRemoveCartItemMutation();
+	const [error, setError] = useState('');
+	// One write at a time, so answers cannot arrive out of order.
+	const busy = saving || removing;
+
+	async function send(write: () => PromiseLike<{ error?: unknown }>, done?: () => void) {
+		if (busy) return;
+		setError('');
+		const result = await write();
+		if (result.error) setError(cartErrorMessage(result.error));
+		else done?.();
+	}
+
+	return (
+		<>
+			{error && (
+				<p role="alert" className="mb-3 bg-danger px-3 py-2 text-sm font-semibold">
+					{error}
+				</p>
+			)}
+			<ul className="flex flex-col gap-4">
+				{items.map((item) => {
+					const { offer_id, name, quantity, max_quantity, available } = item;
+					const atMin = quantity <= 1 || max_quantity === 0;
+					const atMax = quantity >= max_quantity;
+					return (
+						<li key={offer_id} className="flex gap-3">
+							<div className={`aspect-[2/3] shrink-0 self-start ${large ? 'w-16 sm:w-24' : 'w-14'}`}>
+								<ProductCover name={name} coverUrl={item.cover_url} className="size-full" />
+							</div>
+							<div className="min-w-0 flex-1">
+								<div className="flex items-start gap-2">
+									<div className="min-w-0 flex-1">
+										<p className="text-sm font-bold">
+											{soldBy && 'Sold by '}
+											{item.seller_name}
+										</p>
+										<p className="font-extrabold break-words">{name}</p>
+									</div>
+									<button
+										type="button"
+										aria-label={`Remove ${name}`}
+										aria-disabled={busy}
+										onClick={() => void send(() => remove(offer_id), onRemoved)}
+										className={STEP}
+									>
+										<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-5">
+											<path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
+										</svg>
+									</button>
+								</div>
+								<div className={large ? 'sm:mt-3 sm:flex sm:items-center sm:gap-4' : ''}>
+									<p className="flex-1 text-sm text-fg-secondary">Digital product</p>
+									<div className={`flex items-center justify-between gap-3 ${large ? 'sm:gap-10' : ''}`}>
+										<div className="flex items-center gap-1">
+											<button
+												type="button"
+												aria-label={`Decrease quantity of ${name}`}
+												aria-disabled={busy || atMin}
+												onClick={() => {
+													// A line above the stock goes straight down to it.
+													if (!atMin) void send(() => setQuantity({ offerId: offer_id, quantity: Math.min(quantity - 1, max_quantity) }));
+												}}
+												className={STEP}
+											>
+												−
+											</button>
+											<span className="min-w-6 text-center font-bold">
+												<span className="sr-only">Quantity: </span>
+												{quantity}
+											</span>
+											<button
+												type="button"
+												aria-label={`Increase quantity of ${name}`}
+												aria-disabled={busy || atMax}
+												onClick={() => {
+													if (!atMax) void send(() => setQuantity({ offerId: offer_id, quantity: quantity + 1 }));
+												}}
+												className={STEP}
+											>
+												+
+											</button>
+										</div>
+										<p className={`font-extrabold ${available ? '' : 'text-fg-muted line-through'}`}>
+											{formatPrice(item.line_total_cents, item.currency)}
+										</p>
+									</div>
+								</div>
+								{!available && <p className="mt-2 text-sm font-bold text-accent">{unavailableText(item)}</p>}
+							</div>
+						</li>
+					);
+				})}
+			</ul>
+		</>
+	);
+}
+```
+
+### [2026-12-13T12:41:49.663Z] assistant
+
+Context is clear. Starting with F6.6 (endpoints) and adding rows to my status file.
+
+### [2026-12-13T12:42:03.660Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cat > app/frontend/src/api/orders.ts <<'EOF'
+export type PaymentMethod = 'card' | 'paypal' | 'bank';
+
+export const METHOD_NAMES: Record<PaymentMethod, string> = {
+	card: 'Credit or debit card',
+	paypal: 'PayPal',
+	bank: 'Bank transfer',
+};
+
+export interface OrderItem {
+	product_slug: string;
+	name: string;
+	platform: string;
+	region: string;
+	cover_url: string | null;
+	seller_name: string;
+	price_cents: number;
+	quantity: number;
+	keys: string[];
+}
+
+export interface Order {
+	id: number;
+	created_at: string;
+	method: PaymentMethod;
+	total_cents: number;
+	currency: string;
+	items: OrderItem[];
+}
+
+export interface CheckoutRequest {
+	method: PaymentMethod;
+	// Required for card, not sent otherwise. Payment is simulated; no card data exists.
+	test_card?: 'success' | 'declined';
+	expected_total_cents: number;
+}
+EOF
+cat > app/frontend/src/store/socketMiddleware.ts <<'EOF'
+import type { Middleware } from '@reduxjs/toolkit';
+import { api } from '../api/api';
+import { events } from '../shared/constants';
+
+const FIRST_DELAY = 1000;
+const MAX_DELAY = 30_000;
+
+// Keeps a socket to /ws open while signed in. Messages only say what to read again.
+export const socketMiddleware: Middleware = (store) => {
+	const selectMe = api.endpoints.getMe.select();
+	let wanted = false;
+	let socket: WebSocket | null = null;
+	let retry: ReturnType<typeof setTimeout> | undefined;
+	let delay = FIRST_DELAY;
+
+	// shortcut: an expired cookie makes the handshake fail and retry every 30 s until getMe
+	// reports 401; refetch getMe after failures if sessions ever expire during a visit.
+	function connect() {
+		socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+		socket.onopen = () => {
+			delay = FIRST_DELAY;
+			// Messages are not resent, so anything may have changed while there was no connection.
+			store.dispatch(api.util.invalidateTags(['Cart', 'Orders']));
+		};
+		socket.onmessage = ({ data }) => {
+			const type = messageType(data);
+			if (type === events.cartInvalidated) store.dispatch(api.util.invalidateTags(['Cart']));
+			if (type === events.ordersInvalidated) store.dispatch(api.util.invalidateTags(['Orders']));
+		};
+		socket.onclose = () => {
+			retry = setTimeout(connect, delay);
+			delay = Math.min(delay * 2, MAX_DELAY);
+		};
+	}
+
+	function disconnect() {
+		clearTimeout(retry);
+		delay = FIRST_DELAY;
+		if (!socket) return;
+		// Without this, closing would schedule a reconnect.
+		socket.onopen = socket.onmessage = socket.onclose = null;
+		socket.close();
+		socket = null;
+	}
+
+	return (next) => (action) => {
+		const result = next(action);
+		const { data, error } = selectMe(store.getState() as Parameters<typeof selectMe>[0]);
+		const signedIn = !!data && !(error && 'status' in error && error.status === 401);
+		if (signedIn !== wanted) {
+			wanted = signedIn;
+			if (signedIn) connect();
+			else disconnect();
+		}
+		return result;
+	};
+};
+
+function messageType(data: unknown): unknown {
+	try {
+		return JSON.parse(String(data))?.type;
+	} catch {
+		return undefined;
+	}
+}
+EOF
+python - <<'EOF'
+p='app/frontend/src/store/store.ts'
+s=open(p,encoding='utf-8',newline='').read()
+s=s.replace("import { cartPanelSlice } from '../features/cart';","import { cartPanelSlice } from '../features/cart';\nimport { socketMiddleware } from './socketMiddleware';")
+s=s.replace("concat(api.middleware)","concat(api.middleware, socketMiddleware)")
+open(p,'w',encoding='utf-8',newline='').write(s)
+p='app/frontend/src/api/api.ts'
+s=open(p,encoding='utf-8',newline='').read()
+nl='\r\n' if '\r\n' in s else '\n'
+s=s.replace('\r\n','\n')
+def rep(a,b,n=1):
+	global s
+	assert s.count(a)==n,(a,s.count(a))
+	s=s.replace(a,b)
+rep("import type { Cart } from './cart';\n","import type { Cart } from './cart';\nimport type { CheckoutRequest, Order } from './orders';\n")
+rep("tagTypes: ['Cart'],","tagTypes: ['Cart', 'Orders'],")
+rep("""					// Signing in merges the guest cart into the account's, so the cart is read again.
+					dispatch(api.util.invalidateTags(['Cart']));""","""					// Signing in merges the guest cart into the account's, so the cart is read again.
+					// Cached orders may be another account's.
+					dispatch(api.util.invalidateTags(['Cart', 'Orders']));""",2)
+rep("""		getHealth: build.query""","""		// After a failure too: a changed cart is the usual reason, and a lost answer may mean the order exists.
+		checkout: build.mutation<Order, CheckoutRequest>({
+			query: (body) => ({ url: 'api/checkout', method: 'POST', body }),
+			invalidatesTags: ['Cart', 'Orders'],
+		}),
+		getOrders: build.query<{ items: Order[] }, void>({
+			query: () => 'api/orders',
+			providesTags: ['Orders'],
+		}),
+		getOrder: build.query<Order, string>({
+			query: (id) => `api/orders/${encodeURIComponent(id)}`,
+			providesTags: ['Orders'],
+		}),
+		getHealth: build.query""")
+rep("""	useRemoveCartItemMutation,
+	useGetHealthQuery,""","""	useRemoveCartItemMutation,
+	useCheckoutMutation,
+	useGetOrdersQuery,
+	useGetOrderQuery,
+	useGetHealthQuery,""")
+open(p,'w',encoding='utf-8',newline='').write(s.replace('\n',nl))
+p='app/frontend/src/test/setup.ts'
+s=open(p,encoding='utf-8',newline='').read()
+nl='\r\n' if '\r\n' in s else '\n'
+s=s.replace('\r\n','\n')
+s=s.replace("""// Testing Library only""","""// No real sockets in tests; a test that needs messages stubs its own fake.
+globalThis.WebSocket = class {
+	close() {}
+} as unknown as typeof WebSocket;
+
+// Testing Library only""")
+open(p,'w',encoding='utf-8',newline='').write(s.replace('\n',nl))
+p='status/frontend.md'
+s=open(p,encoding='utf-8',newline='').read()
+nl='\r\n' if '\r\n' in s else '\n'
+rows=''.join(f'| F6.{i} | in progress | | 2026-12-13 | |{nl}' for i in (6,7,8,9,11,10))
+s=s.rstrip('\r\n')+nl+rows
+open(p,'w',encoding='utf-8',newline='').write(s)
+EOF
+tail -c 600 status/frontend.md
+```
+
+### [2026-12-13T12:42:04.684Z] tool
+
+**tool_result**
+
+```
+Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+ `features/cart/EmptyCart`). Fixed: the open dropdown now follows a window resize. `/checkout` emptied still goes to `/cart`. | 2026-12-13 | Lint, typecheck and build pass. 175/176 on the last full run (`--testTimeout=20000`); the one Pagination lookup timeout passes when run alone (23/23 with the cart files). Checked in Chromium at 1280 and 390 px. |
+| Route rename (owner, after 6a) | done | Cart page is now `/checkout` (guests), payment page `/payment` (sign-in). Header steps "Cart" and "Payment" link to each other. No redirect from `/cart`. | 2026-12-13 | See the last line of the AI log. |
+```
+
+### [2026-12-13T12:42:05.970Z] assistant
+
+Python is not installed, so I'll make the same edits with a Node script.
+
+### [2026-12-13T12:42:13.887Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+mkdir -p /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && cat > rep.cjs <<'EOF'
+// usage: node rep.cjs <spec.cjs> ; spec exports { file: [[from, to, count?]] }
+const fs = require('fs');
+const spec = require(require('path').resolve(process.argv[2]));
+for (const [file, reps] of Object.entries(spec)) {
+	const path = 'c:/Users/user/Desktop/eneba/' + file;
+	let s = fs.readFileSync(path, 'utf8');
+	const nl = s.includes('\r\n') ? '\r\n' : '\n';
+	s = s.replace(/\r\n/g, '\n');
+	for (const [from, to, count = 1] of reps) {
+		const found = s.split(from).length - 1;
+		if (found !== count) throw new Error(`${file}: expected ${count}, found ${found}: ${from}`);
+		s = s.split(from).join(to);
+	}
+	fs.writeFileSync(path, s.replace(/\n/g, nl));
+	console.log('ok', file);
+}
+EOF
+cat > s1.cjs <<'EOF'
+const invalidate = `					// Signing in merges the guest cart into the account's, so the cart is read again.
+					dispatch(api.util.invalidateTags(['Cart']));`;
+module.exports = {
+	'app/frontend/src/store/store.ts': [
+		["import { cartPanelSlice } from '../features/cart';", "import { cartPanelSlice } from '../features/cart';\nimport { socketMiddleware } from './socketMiddleware';"],
+		['concat(api.middleware)', 'concat(api.middleware, socketMiddleware)'],
+	],
+	'app/frontend/src/api/api.ts': [
+		["import type { Cart } from './cart';\n", "import type { Cart } from './cart';\nimport type { CheckoutRequest, Order } from './orders';\n"],
+		["tagTypes: ['Cart'],", "tagTypes: ['Cart', 'Orders'],"],
+		[invalidate, `					// Signing in merges the guest cart into the account's, so the cart is read again.
+					// Cached orders may be another account's.
+					dispatch(api.util.invalidateTags(['Cart', 'Orders']));`, 2],
+		['		getHealth: build.query', `		// After a failure too: a changed cart is the usual reason, and a lost answer may mean the order exists.
+		checkout: build.mutation<Order, CheckoutRequest>({
+			query: (body) => ({ url: 'api/checkout', method: 'POST', body }),
+			invalidatesTags: ['Cart', 'Orders'],
+		}),
+		getOrders: build.query<{ items: Order[] }, void>({
+			query: () => 'api/orders',
+			providesTags: ['Orders'],
+		}),
+		getOrder: build.query<Order, string>({
+			query: (id) => \`api/orders/\${encodeURIComponent(id)}\`,
+			providesTags: ['Orders'],
+		}),
+		getHealth: build.query`],
+		['	useRemoveCartItemMutation,\n	useGetHealthQuery,', '	useRemoveCartItemMutation,\n	useCheckoutMutation,\n	useGetOrdersQuery,\n	useGetOrderQuery,\n	useGetHealthQuery,'],
+	],
+	'app/frontend/src/test/setup.ts': [
+		['// Testing Library only', `// No real sockets in tests; a test that needs messages stubs its own fake.
+globalThis.WebSocket = class {
+	close() {}
+} as unknown as typeof WebSocket;
+
+// Testing Library only`],
+	],
+};
+EOF
+node rep.cjs s1.cjs
+node -e '
+const fs=require("fs"),p="c:/Users/user/Desktop/eneba/status/frontend.md";
+let s=fs.readFileSync(p,"utf8");const nl=s.includes("\r\n")?"\r\n":"\n";
+s=s.replace(/[\r\n]+$/,"")+nl+[6,7,8,9,11,10].map(i=>`| F6.${i} | in progress | | 2026-12-13 |${nl}`).join("");
+fs.writeFileSync(p,s);'
+cd /c/Users/user/Desktop/eneba && git diff --stat -- status app
+```
+
+### [2026-12-13T12:42:14.870Z] tool
+
+**tool_result**
+
+```
+ok app/frontend/src/store/store.ts
+ok app/frontend/src/api/api.ts
+ok app/frontend/src/test/setup.ts
+ app/backend/go.mod                                 |  1 +
+ app/backend/go.sum                                 |  2 ++
+ app/backend/internal/catalog/repository_test.go    | 10 +++++++++
+ app/backend/internal/catalog/seed.go               |  5 +++++
+ .../internal/platform/database/database_test.go    |  2 +-
+ app/frontend/src/api/api.ts                        | 25 +++++++++++++++++++---
+ app/frontend/src/store/store.ts                    |  3 ++-
+ app/frontend/src/test/setup.ts                     |  5 +++++
+ status/frontend.md                                 |  6 ++++++
+ status/tester.md                                   |  2 ++
+ 10 files changed, 56 insertions(+), 5 deletions(-)
+```
+
+### [2026-12-13T12:42:16.189Z] assistant
+
+Now F6.7, the payment page.
+
+### [2026-12-13T12:42:26.940Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/frontend/src && cat > pages/PaymentPage.tsx <<'EOF'
+import { useRef, useState } from 'react';
+import { Navigate } from 'react-router';
+import { useCheckoutMutation, useGetCartQuery } from '../api/api';
+import { METHOD_NAMES, type CheckoutRequest, type PaymentMethod } from '../api/orders';
+import { cartErrorCode, CartLines, CartStatus } from '../features/cart';
+import { formatPrice } from '../shared';
+
+const METHODS = Object.keys(METHOD_NAMES) as PaymentMethod[];
+const TEST_CARDS = [
+	{ value: 'success', label: 'Test card: payment succeeds' },
+	{ value: 'declined', label: 'Test card: payment is declined' },
+] as const;
+const RADIO = 'size-5 shrink-0 cursor-pointer accent-accent';
+
+const ERRORS: Record<string, string> = {
+	payment_declined: 'The payment was declined. Nothing was charged.',
+	cart_changed: 'Your cart or a price changed, so nothing was paid. Check the summary and pay again.',
+	cart_empty: 'There was nothing in your cart that could be bought, so nothing was paid.',
+};
+
+// Payment is simulated, and there are no inputs for card or account details (D116, D122).
+export default function PaymentPage() {
+	const { data, isError, isFetching, refetch } = useGetCartQuery();
+	const [checkout, { data: order, error, isLoading, isUninitialized, reset }] = useCheckoutMutation();
+	const [method, setMethod] = useState<PaymentMethod>();
+	const [testCard, setTestCard] = useState<NonNullable<CheckoutRequest['test_card']>>('success');
+	const heading = useRef<HTMLHeadingElement>(null);
+
+	// Comes first: the bought cart is empty by now.
+	if (order) return <Navigate to={`/orders/${order.id}/keys`} replace />;
+	// An empty cart that is still being read again may not stay empty.
+	if (!data || (data.items.length === 0 && isFetching && isUninitialized)) {
+		return <CartStatus isError={isError} onRetry={() => void refetch()} />;
+	}
+	// After "Pay" the page stays, to show what happened.
+	if (data.items.length === 0 && isUninitialized) return <Navigate to="/checkout" replace />;
+
+	const total = formatPrice(data.total_cents, data.currency);
+	const busy = isLoading || isFetching;
+
+	function pay() {
+		if (!method || busy) return;
+		void checkout({
+			method,
+			...(method === 'card' && { test_card: testCard }),
+			expected_total_cents: data!.total_cents,
+		});
+	}
+
+	return (
+		<>
+			<h1 ref={heading} tabIndex={-1} className="sr-only">
+				Payment
+			</h1>
+			<div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_34.75rem]">
+				<fieldset>
+					<legend className="sr-only">Payment method</legend>
+					<div className="flex flex-col gap-3">
+						{METHODS.map((value) => (
+							<div key={value} className="bg-surface-deep">
+								<label className="flex min-h-20 cursor-pointer items-center justify-between gap-3 px-5 font-extrabold">
+									{METHOD_NAMES[value]}
+									<input
+										type="radio"
+										name="method"
+										checked={method === value}
+										onChange={() => {
+											setMethod(value);
+											reset();
+										}}
+										className={RADIO}
+									/>
+								</label>
+								{value === 'card' && method === 'card' && (
+									<fieldset className="border-t border-fg/15 px-5 py-3">
+										<legend className="sr-only">Test card</legend>
+										{TEST_CARDS.map((card) => (
+											<label key={card.value} className="flex cursor-pointer items-center gap-3 py-2 text-sm font-semibold">
+												<input
+													type="radio"
+													name="test-card"
+													checked={testCard === card.value}
+													onChange={() => {
+														setTestCard(card.value);
+														reset();
+													}}
+													className={RADIO}
+												/>
+												{card.label}
+											</label>
+										))}
+									</fieldset>
+								)}
+							</div>
+						))}
+					</div>
+				</fieldset>
+				<section aria-label="Order summary" className="bg-surface-deep p-4 lg:p-6">
+					<CartLines
+						items={data.items}
+						soldBy
+						onRemoved={() => {
+							reset();
+							heading.current?.focus();
+						}}
+					/>
+					<p className="mt-4 flex justify-between gap-2 border-t border-fg/15 pt-4 text-sm">
+						Sub-total
+						<span className="font-extrabold">{total}</span>
+					</p>
+					<p className="mt-4 flex items-center justify-between gap-2 font-extrabold">
+						Total:
+						<span className="text-4xl">{total}</span>
+					</p>
+					{error && (
+						<p role="alert" className="mt-4 bg-danger px-3 py-2 text-sm font-semibold">
+							{ERRORS[cartErrorCode(error) ?? ''] ?? 'Could not complete the payment. Check My orders before trying again.'}
+						</p>
+					)}
+					{/* aria-disabled while sending, so the button keeps keyboard focus. */}
+					<button
+						type="button"
+						disabled={!method || data.count === 0}
+						aria-disabled={busy || undefined}
+						onClick={pay}
+						className="mt-4 h-9 w-full cursor-pointer bg-accent font-extrabold text-on-accent disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait aria-disabled:opacity-60"
+					>
+						Pay
+					</button>
+					<p className="mt-3 text-sm text-fg-secondary">Demo site, not the real Eneba. No payment is taken.</p>
+				</section>
+			</div>
+		</>
+	);
+}
+EOF
+```
+
+### [2026-12-13T12:42:27.403Z] tool
+
+**tool_result**
+
+```
+(Bash completed with no output)
+```
+
+### [2026-12-13T12:42:29.533Z] assistant
+
+Next the orders feature (F6.8, F6.9, F6.11) and its pages, routes, step header and header icon.
+
+### [2026-12-13T12:43:06.010Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+mkdir -p /c/Users/user/Desktop/eneba/app/frontend/src/features/orders/components /c/Users/user/Desktop/eneba/app/frontend/src/features/orders/utils && cd /c/Users/user/Desktop/eneba/app/frontend/src/features/orders && cat > index.ts <<'EOF'
+export { default as KeyCard } from './components/KeyCard';
+export { default as LightPage } from './components/LightPage';
+export { default as OrderDetails } from './components/OrderDetails';
+export { default as OrderList } from './components/OrderList';
+export { default as OrderState } from './components/OrderState';
+EOF
+cat > utils/formatDate.ts <<'EOF'
+const format = new Intl.DateTimeFormat('en-IE', { dateStyle: 'short', timeStyle: 'short' });
+
+export function formatDate(iso: string) {
+	return format.format(new Date(iso));
+}
+EOF
+cat > components/LightPage.tsx <<'EOF'
+import type { ReactNode } from 'react';
+
+// The orders list and order page are light, unlike the rest of the site. The shadow and clip-path
+// stretch the pale background to both edges of the window.
+// shortcut: the light colours are written here and in the orders components; move them to
+// tokens.css when a second part of the site needs them.
+export default function LightPage({ children }: { children: ReactNode }) {
+	return (
+		<div className="-my-8 min-h-[70dvh] bg-[#efeff9] py-8 text-card shadow-[0_0_0_100vmax_#efeff9] [clip-path:inset(0_-100vmax)] [color-scheme:light] **:focus-visible:outline-page">
+			{children}
+		</div>
+	);
+}
+EOF
+cat > components/OrderState.tsx <<'EOF'
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
+import type { SerializedError } from '@reduxjs/toolkit';
+import { Link } from 'react-router';
+import { isNotFound } from '../../../api/api';
+
+interface Props {
+	error: FetchBaseQueryError | SerializedError | undefined;
+	onRetry: () => void;
+}
+
+// Shown while there is no order to show: loading, unknown order, or a failed load.
+export default function OrderState({ error, onRetry }: Props) {
+	if (!error) return <p role="status">Loading your order…</p>;
+	if (isNotFound(error)) {
+		return (
+			<div role="alert">
+				<p className="mb-3 text-xl font-extrabold">Order not found</p>
+				<Link to="/orders" className="font-semibold underline">
+					Back to My orders
+				</Link>
+			</div>
+		);
+	}
+	return (
+		<div role="alert">
+			<p className="mb-4">Could not load your order.</p>
+			<button type="button" onClick={onRetry} className="cursor-pointer border border-current px-4 py-2 font-extrabold">
+				Try again
+			</button>
+		</div>
+	);
+}
+EOF
+cat > components/CopyKey.tsx <<'EOF'
+import { useState } from 'react';
+
+export default function CopyKey({ value }: { value: string }) {
+	const [message, setMessage] = useState('');
+
+	async function copy() {
+		// Cleared first, so that copying again is announced again.
+		setMessage('');
+		try {
+			await navigator.clipboard.writeText(value);
+			setMessage('Copied');
+		} catch {
+			// No clipboard without HTTPS or permission.
+			setMessage('Could not copy. Select the key and copy it.');
+		}
+	}
+
+	return (
+		<li className="text-center">
+			<div className="flex items-center justify-center gap-3">
+				<span className="min-w-0 text-lg font-extrabold break-all sm:text-3xl">{value}</span>
+				<button type="button" aria-label={`Copy key ${value}`} onClick={() => void copy()} className="flex size-10 shrink-0 cursor-pointer items-center justify-center hover:text-accent">
+					<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-6">
+						<rect x="9" y="7" width="11" height="14" rx="2" />
+						<path d="M15 3H6a2 2 0 0 0-2 2v12" />
+					</svg>
+				</button>
+			</div>
+			<p role="status" className="min-h-5 text-sm font-semibold text-region">
+				{message}
+			</p>
+		</li>
+	);
+}
+EOF
+cat > components/KeyCard.tsx <<'EOF'
+import type { OrderItem } from '../../../api/orders';
+import { ProductCover } from '../../../shared';
+import CopyKey from './CopyKey';
+
+export default function KeyCard({ item }: { item: OrderItem }) {
+	const facts = [
+		['Region', item.region],
+		['Platform', item.platform],
+		['Product type', 'Digital key'],
+	].filter(([, value]) => value);
+
+	return (
+		<li className="flex flex-col gap-4 bg-surface-deep p-4 sm:flex-row lg:gap-8">
+			<div className="aspect-[2/3] w-16 shrink-0 self-start">
+				<ProductCover name={item.name} coverUrl={item.cover_url} className="size-full" />
+			</div>
+			<div className="min-w-0 flex-1">
+				<h2 className="font-extrabold break-words">{item.name}</h2>
+				<dl className="my-4 flex flex-wrap gap-x-12 gap-y-3">
+					{facts.map(([label, value]) => (
+						<div key={label}>
+							<dt className="text-xs text-fg-muted">{label}</dt>
+							<dd className="text-lg font-extrabold uppercase">{value}</dd>
+						</div>
+					))}
+				</dl>
+				<p className="mb-2 text-fg-muted">Digital product key:</p>
+				<ul className="flex flex-col gap-3 bg-card px-3 py-6">
+					{item.keys.map((key) => (
+						<CopyKey key={key} value={key} />
+					))}
+				</ul>
+			</div>
+		</li>
+	);
+}
+EOF
+cat > components/OrderList.tsx <<'EOF'
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { METHOD_NAMES, type Order } from '../../../api/orders';
+import { formatPrice } from '../../../shared';
+import { formatDate } from '../utils/formatDate';
+
+const COLUMNS = ['Date', 'Status', 'Order title', 'Order ID', 'Payment method', 'Total amount'];
+// One table for both layouts: on mobile each row is a card and each cell names itself.
+const CELL = 'max-lg:flex max-lg:justify-between max-lg:gap-4 max-lg:py-1 lg:px-4 lg:py-5';
+
+export default function OrderList({ orders }: { orders: Order[] }) {
+	const [search, setSearch] = useState('');
+	// "#7" and "7" both work.
+	const id = search.trim().replace(/^#/, '');
+	const shown = orders.filter((order) => String(order.id).includes(id));
+
+	if (orders.length === 0) {
+		return (
+			<div className="bg-white p-6">
+				<p className="mb-3 font-bold">You have no orders yet.</p>
+				<Link to="/store" className="font-semibold text-page underline">
+					Browse the store
+				</Link>
+			</div>
+		);
+	}
+
+	return (
+		<>
+			<div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2">
+				<input
+					type="search"
+					aria-label="Search by order ID"
+					placeholder="Search by order ID"
+					value={search}
+					onChange={(event) => setSearch(event.target.value)}
+					className="h-11 w-full max-w-xs border border-[#7a68b0] bg-white px-4 text-sm placeholder:text-[#645c80]"
+				/>
+				<button type="button" onClick={() => setSearch('')} className="cursor-pointer py-2 text-page hover:underline">
+					Reset filters
+				</button>
+			</div>
+			<p role="status" className={shown.length ? 'sr-only' : 'bg-white p-6 font-bold'}>
+				{shown.length ? `${shown.length} ${shown.length === 1 ? 'order' : 'orders'} shown` : 'No order matches that ID.'}
+			</p>
+			{shown.length > 0 && (
+				<table aria-label="Orders" className="w-full text-left text-sm max-lg:block">
+					<thead className="bg-[#e7e7f5] text-xs uppercase max-lg:sr-only">
+						<tr>
+							{COLUMNS.map((column) => (
+								<th key={column} scope="col" className="px-4 py-3 font-extrabold tracking-wide">
+									{column}
+								</th>
+							))}
+							<th scope="col">
+								<span className="sr-only">Actions</span>
+							</th>
+						</tr>
+					</thead>
+					<tbody className="max-lg:flex max-lg:flex-col max-lg:gap-3">
+						{shown.map((order) => {
+							const more = order.items.length - 1;
+							const cells = [
+								formatDate(order.created_at),
+								<span className="font-semibold text-[#08795a] uppercase">Order fulfilled</span>,
+								`${order.items[0]?.name ?? ''}${more > 0 ? ` +${more} more` : ''}`,
+								order.id,
+								METHOD_NAMES[order.method],
+								<span className="text-lg font-extrabold">{formatPrice(order.total_cents, order.currency)}</span>,
+							];
+							return (
+								<tr key={order.id} className="bg-white max-lg:block max-lg:p-4 lg:border-t lg:border-[#e7e7f5]">
+									{cells.map((cell, index) => (
+										<td key={COLUMNS[index]} className={CELL}>
+											<span className="shrink-0 font-bold lg:hidden">{COLUMNS[index]}</span>
+											<span className="max-lg:text-right">{cell}</span>
+										</td>
+									))}
+									<td className="max-lg:block max-lg:pt-2 lg:px-4 lg:text-right">
+										<Link to={`/orders/${order.id}`} className="inline-block py-1 font-semibold text-page hover:underline">
+											Details<span className="sr-only"> of order {order.id}</span>
+										</Link>
+									</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			)}
+		</>
+	);
+}
+EOF
+cat > components/OrderDetails.tsx <<'EOF'
+import { Link } from 'react-router';
+import { METHOD_NAMES, type Order } from '../../../api/orders';
+import { formatPrice, ProductCover } from '../../../shared';
+import { formatDate } from '../utils/formatDate';
+
+const FULFILLED = 'font-extrabold text-[#08795a] uppercase';
+const TITLE = 'text-sm font-extrabold uppercase';
+
+export default function OrderDetails({ order }: { order: Order }) {
+	const price = (cents: number) => formatPrice(cents, order.currency);
+
+	return (
+		<div className="flex flex-col gap-3">
+			<section aria-labelledby="products-title">
+				<div className="grid grid-cols-2 bg-[#e7e7f5] px-5 py-3 lg:grid-cols-[2fr_1fr_2fr]">
+					<h2 id="products-title" className={TITLE}>
+						Ordered products
+					</h2>
+					<p className={`${TITLE} text-right lg:text-left`}>Delivery status</p>
+				</div>
+				<ul>
+					{order.items.map((item, index) => (
+						<li key={index} className="grid items-center gap-4 border-b border-[#e7e7f5] bg-white p-5 lg:grid-cols-[2fr_1fr_2fr]">
+							<div className="flex gap-4">
+								<div className="aspect-[2/3] w-16 shrink-0 self-start">
+									<ProductCover name={item.name} coverUrl={item.cover_url} className="size-full text-fg" />
+								</div>
+								<div className="min-w-0 text-sm">
+									<p className="text-base font-bold break-words">{item.name}</p>
+									<p>
+										{price(item.price_cents)} <span className="text-[#645c80]">× {item.quantity}</span>
+									</p>
+									<p>
+										<span className="text-[#645c80]">Vendor:</span> {item.seller_name}
+									</p>
+								</div>
+							</div>
+							<p className={FULFILLED}>
+								<span aria-hidden="true">✓ </span>
+								Order fulfilled
+							</p>
+							<Link
+								to={`/orders/${order.id}/keys`}
+								className="flex h-10 items-center justify-center bg-accent font-extrabold text-on-accent lg:w-full lg:max-w-md lg:justify-self-end"
+							>
+								View key<span className="sr-only"> for {item.name}</span>
+							</Link>
+						</li>
+					))}
+				</ul>
+			</section>
+			<section aria-labelledby="payment-title" className="bg-white p-5">
+				<h2 id="payment-title" className={TITLE}>
+					Payment details
+				</h2>
+				<p className={`mt-3 text-2xl ${FULFILLED}`}>Payment complete</p>
+				<p className="mt-4 text-sm">
+					<span className="text-[#645c80]">Payment method:</span> {METHOD_NAMES[order.method]}
+				</p>
+				<p className="text-sm">
+					<span className="text-[#645c80]">Payment date:</span> {formatDate(order.created_at)}
+				</p>
+			</section>
+			<section aria-labelledby="summary-title" className="bg-white p-5">
+				<h2 id="summary-title" className={TITLE}>
+					Order summary
+				</h2>
+				<p className="mt-5 flex justify-between gap-2 text-lg font-extrabold">
+					Total amount:
+					<span>{price(order.total_cents)}</span>
+				</p>
+			</section>
+		</div>
+	);
+}
+EOF
+cd ../../pages && cat > OrderKeysPage.tsx <<'EOF'
+import { Link, useParams } from 'react-router';
+import { useGetOrderQuery } from '../api/api';
+import { KeyCard, OrderState } from '../features/orders';
+
+export default function OrderKeysPage() {
+	const { id = '' } = useParams();
+	const { currentData: order, error, refetch } = useGetOrderQuery(id);
+
+	return (
+		<div className="mx-auto max-w-5xl">
+			<h1 className="mb-8 text-center text-3xl font-extrabold">Get your product</h1>
+			{!order ? (
+				<OrderState error={error} onRetry={() => void refetch()} />
+			) : (
+				<>
+					<ul className="flex flex-col gap-4">
+						{order.items.map((item, index) => (
+							<KeyCard key={index} item={item} />
+						))}
+					</ul>
+					<div className="mt-4 flex flex-wrap items-center justify-between gap-3 bg-surface-deep p-4">
+						<p>You can always find the code in My orders.</p>
+						<Link to="/orders" className="border border-fg px-4 py-2 font-extrabold hover:bg-fg/10">
+							My orders
+						</Link>
+					</div>
+				</>
+			)}
+		</div>
+	);
+}
+EOF
+cat > OrdersPage.tsx <<'EOF'
+import { useGetOrdersQuery } from '../api/api';
+import { LightPage, OrderList } from '../features/orders';
+
+export default function OrdersPage() {
+	const { data, isError, refetch } = useGetOrdersQuery();
+
+	return (
+		<LightPage>
+			<h1 className="mb-6 text-xl font-extrabold tracking-wide uppercase">Orders</h1>
+			{data ? (
+				<OrderList orders={data.items} />
+			) : isError ? (
+				<div role="alert">
+					<p className="mb-4">Could not load your orders.</p>
+					<button type="button" onClick={() => void refetch()} className="cursor-pointer border border-current px-4 py-2 font-extrabold">
+						Try again
+					</button>
+				</div>
+			) : (
+				<p role="status">Loading your orders…</p>
+			)}
+		</LightPage>
+	);
+}
+EOF
+cat > OrderPage.tsx <<'EOF'
+import { useParams } from 'react-router';
+import { useGetOrderQuery } from '../api/api';
+import { LightPage, OrderDetails, OrderState } from '../features/orders';
+
+export default function OrderPage() {
+	const { id = '' } = useParams();
+	const { currentData: order, error, refetch } = useGetOrderQuery(id);
+
+	return (
+		<LightPage>
+			<h1 className="sr-only">Order {id}</h1>
+			{order ? <OrderDetails order={order} /> : <OrderState error={error} onRetry={() => void refetch()} />}
+		</LightPage>
+	);
+}
+EOF
+rm ComingSoonPage.tsx
+cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && cat > s2.cjs <<'EOF'
+const s = 'app/frontend/src/';
+module.exports = {
+	[s + 'router/routes.tsx']: [
+		["import ComingSoonPage from '../pages/ComingSoonPage';\n", ''],
+		["import NotFoundPage from '../pages/NotFoundPage';\n", "import NotFoundPage from '../pages/NotFoundPage';\nimport OrderKeysPage from '../pages/OrderKeysPage';\nimport OrderPage from '../pages/OrderPage';\nimport OrdersPage from '../pages/OrdersPage';\n"],
+		["			{ element: <RequireAuth />, children: [{ path: '/payment', element: <PaymentPage /> }] },\n", `			{
+				element: <RequireAuth />,
+				children: [
+					{ path: '/payment', element: <PaymentPage /> },
+					{ path: '/orders/:id/keys', element: <OrderKeysPage /> },
+				],
+			},
+`],
+		[`					{ path: '/orders', element: <ComingSoonPage title="My orders" /> },\n`, `					{ path: '/orders', element: <OrdersPage /> },
+					{ path: '/orders/:id', element: <OrderPage /> },
+`],
+	],
+	[s + 'pages/CheckoutLayout.tsx']: [
+		['// The cart and payment pages have', '// The cart, payment and key pages have'],
+		["<CheckoutHeader step={pathname.startsWith('/payment') ? 2 : 1} />", "<CheckoutHeader step={pathname.startsWith('/orders') ? 3 : pathname.startsWith('/payment') ? 2 : 1} />"],
+	],
+	[s + 'features/cart/components/CheckoutHeader.tsx']: [
+		['// The third step has no page yet.\n', '// The third step is only reached by paying, so it has no link.\n'],
+		['{ step }: { step: 1 | 2 }', '{ step }: { step: 1 | 2 | 3 }'],
+		['{to && !current ? (', '{/* After paying there is nothing to go back to. */}\n								{to && !current && step < 3 ? ('],
+	],
+	[s + 'components/layout/Header.tsx']: [
+		["import logo from '../../assets/eneba-logo.svg';\nimport { AccountMenu } from '../../features/auth';", "import logo from '../../assets/eneba-logo.svg';\nimport { AccountMenu, useUser } from '../../features/auth';"],
+		['export default function Header() {\n	return (', 'export default function Header() {\n	const { user } = useUser();\n\n	return ('],
+		['						<CartButton />\n', `						{user && (
+							<Link to="/orders" aria-label="My orders" title="My orders" className="flex size-10 shrink-0 items-center justify-center hover:text-accent">
+								<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-[1.5625rem]">
+									<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21z" />
+									<path d="M8.5 8h7M8.5 12h7" />
+								</svg>
+							</Link>
+						)}
+						<CartButton />
+`],
+	],
+};
+EOF
+node rep.cjs s2.cjs
+```
+
+### [2026-12-13T12:43:07.274Z] tool
+
+**tool_result**
+
+```
+ok app/frontend/src/router/routes.tsx
+ok app/frontend/src/pages/CheckoutLayout.tsx
+ok app/frontend/src/features/cart/components/CheckoutHeader.tsx
+ok app/frontend/src/components/layout/Header.tsx
+```
+
+### [2026-12-13T12:43:10.255Z] assistant
+
+Now the shared test mock and the tests.
+
+### [2026-12-13T12:43:55.458Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/frontend/src && cat >> test/mockApi.ts <<'EOF'
+
+export function order(overrides: Partial<Order> = {}): Order {
+	return {
+		id: 7,
+		created_at: '2026-12-13T12:00:00Z',
+		method: 'card',
+		total_cents: 1198,
+		currency: 'EUR',
+		items: [orderItem()],
+		...overrides,
+	};
+}
+
+export function orderItem(overrides: Partial<OrderItem> = {}): OrderItem {
+	return {
+		product_slug: 'star-farm',
+		name: 'Star Farm',
+		platform: 'Steam',
+		region: 'Global',
+		cover_url: null,
+		seller_name: 'KeyVault',
+		price_cents: 599,
+		quantity: 2,
+		keys: ['DEMO-1A2B3-4C5D6-7E8F9', 'DEMO-0F1E2-D3C4B-5A697'],
+		...overrides,
+	};
+}
+
+interface ShopOptions {
+	orders?: Order[];
+	items?: CartItem[];
+	signedIn?: boolean;
+	// Makes "Pay" fail with this answer.
+	failure?: { status: number; code: string };
+	// What the cart holds after a failed "Pay", as when stock or a price changed.
+	itemsAfterFailure?: CartItem[];
+	// Status for the order reads.
+	ordersStatus?: number;
+}
+
+// A stateful cart with checkout and orders: a successful checkout empties the cart and adds order 8.
+// Returns the request paths of every GET, and every write with its body.
+export function mockShop({ orders = [], items = [], signedIn = true, failure, itemsAfterFailure, ordersStatus }: ShopOptions = {}) {
+	const reads: string[] = [];
+	const writes: { path: string; body: unknown }[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const { pathname } = new URL(request.url);
+		if (request.method !== 'GET') {
+			const text = await request.text();
+			writes.push({ path: pathname, body: text ? JSON.parse(text) : undefined });
+			if (pathname === '/api/auth/logout') {
+				signedIn = false;
+				items = [];
+				orders = [];
+				return new Response(null, { status: 204 });
+			}
+			if (pathname !== '/api/checkout') return json(notFound, 404);
+			if (failure) {
+				items = itemsAfterFailure ?? items;
+				return json({ error: { code: failure.code, message: failure.code } }, failure.status);
+			}
+			const bought = order({ id: 8, total_cents: cart(items).total_cents });
+			orders = [bought, ...orders];
+			items = [];
+			return json(bought, 201);
+		}
+		reads.push(pathname);
+		if (pathname === '/api/me') return signedIn ? json(user) : json(unauthorized, 401);
+		if (pathname === '/api/cart') return json(cart(items));
+		const id = pathname.match(/^\/api\/orders(?:\/(.+))?$/);
+		if (!id) return json(notFound, 404);
+		if (!signedIn) return json(unauthorized, 401);
+		if (ordersStatus) return json({}, ordersStatus);
+		if (id[1] === undefined) return json({ items: orders });
+		const found = orders.find((item) => String(item.id) === id[1]);
+		return found ? json(found) : json(notFound, 404);
+	});
+	return { reads, writes };
+}
+EOF
+cat > api/orders.test.ts <<'EOF'
+import { expect, test } from 'vitest';
+import { makeStore } from '../store/store';
+import { cartItem, mockShop, order } from '../test/mockApi';
+import { api } from './api';
+
+function watch() {
+	const store = makeStore();
+	store.dispatch(api.endpoints.getCart.initiate());
+	store.dispatch(api.endpoints.getOrders.initiate());
+	const cartCount = () => api.endpoints.getCart.select()(store.getState()).data?.count;
+	const orderIds = () => api.endpoints.getOrders.select()(store.getState()).data?.items.map((item) => item.id);
+	return { store, cartCount, orderIds };
+}
+
+test('checkout sends its body, then the cart and the orders are read again', async () => {
+	const { writes } = mockShop({ items: [cartItem()], orders: [order()] });
+	const { store, cartCount, orderIds } = watch();
+	await expect.poll(cartCount).toBe(1);
+	await expect.poll(orderIds).toEqual([7]);
+
+	const body = { method: 'card', test_card: 'success', expected_total_cents: 599 } as const;
+	await store.dispatch(api.endpoints.checkout.initiate(body));
+
+	expect(writes).toEqual([{ path: '/api/checkout', body }]);
+	await expect.poll(cartCount).toBe(0);
+	await expect.poll(orderIds).toEqual([8, 7]);
+});
+
+test('log out empties the cart and the orders', async () => {
+	mockShop({ items: [cartItem()], orders: [order()] });
+	const { store, cartCount, orderIds } = watch();
+	await expect.poll(cartCount).toBe(1);
+	await expect.poll(orderIds).toEqual([7]);
+
+	await store.dispatch(api.endpoints.logout.initiate());
+
+	expect(cartCount()).toBeUndefined();
+	expect(orderIds()).toBeUndefined();
+});
+
+test('getOrder asks for one order', async () => {
+	const { reads } = mockShop({ orders: [order()] });
+	const store = makeStore();
+	const result = await store.dispatch(api.endpoints.getOrder.initiate('7'));
+	expect(result.data?.id).toBe(7);
+	expect(reads).toContain('/api/orders/7');
+});
+EOF
+cat > pages/OrderKeysPage.test.tsx <<'EOF'
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test } from 'vitest';
+import { mockShop, order, orderItem } from '../test/mockApi';
+import { renderRoute } from '../test/render';
+
+test('shows every key with its product, on step 3', async () => {
+	mockShop({ orders: [order({ items: [orderItem(), orderItem({ name: 'Gift Card', platform: '', keys: ['DEMO-AAAAA-BBBBB-CCCCC'] })] })] });
+	renderRoute('/orders/7/keys');
+
+	expect(await screen.findByRole('heading', { name: 'Star Farm' })).toBeInTheDocument();
+	expect(screen.getByRole('heading', { name: 'Get your product' })).toBeInTheDocument();
+	for (const key of ['DEMO-1A2B3-4C5D6-7E8F9', 'DEMO-0F1E2-D3C4B-5A697', 'DEMO-AAAAA-BBBBB-CCCCC']) {
+		expect(screen.getByText(key)).toBeInTheDocument();
+	}
+	expect(screen.getAllByText('Digital key')).toHaveLength(2);
+	// The second product has no platform.
+	expect(screen.getAllByText('Platform')).toHaveLength(1);
+	expect(screen.getByText('Get your product', { selector: 'li span span, li span' }).closest('li')).toHaveAttribute('aria-current', 'step');
+	const steps = screen.getByRole('list', { name: 'Checkout steps' });
+	expect(within(steps).queryByRole('link')).not.toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+});
+
+test('copying a key puts it on the clipboard and says "Copied"', async () => {
+	const events = userEvent.setup();
+	mockShop({ orders: [order()] });
+	renderRoute('/orders/7/keys');
+
+	await events.click(await screen.findByRole('button', { name: 'Copy key DEMO-0F1E2-D3C4B-5A697' }));
+
+	expect(await navigator.clipboard.readText()).toBe('DEMO-0F1E2-D3C4B-5A697');
+	expect(screen.getByText('Copied')).toHaveAttribute('role', 'status');
+});
+
+test('an unknown order is not found', async () => {
+	mockShop();
+	renderRoute('/orders/999/keys');
+	expect(await screen.findByText('Order not found')).toBeInTheDocument();
+});
+
+test('a failed load offers a retry', async () => {
+	mockShop({ ordersStatus: 500 });
+	renderRoute('/orders/7/keys');
+	expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+});
+
+test('a signed-out visitor goes to log in', async () => {
+	mockShop({ signedIn: false });
+	const { router } = renderRoute('/orders/7/keys');
+	await expect.poll(() => router.state.location.pathname).toBe('/login');
+});
+EOF
+cat > pages/OrdersPage.test.tsx <<'EOF'
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test } from 'vitest';
+import { mockShop, order, orderItem } from '../test/mockApi';
+import { renderRoute } from '../test/render';
+
+const orders = [
+	order({ id: 12, method: 'paypal', items: [orderItem(), orderItem({ name: 'Other' }), orderItem({ name: 'Third' })] }),
+	order({ id: 7, items: [orderItem({ name: 'Gift Card' })] }),
+];
+const rows = () => within(screen.getByRole('table', { name: 'Orders' })).getAllByRole('row').slice(1);
+
+test('lists the orders without keys, each with a Details link', async () => {
+	mockShop({ orders });
+	renderRoute('/orders');
+
+	await screen.findByRole('table', { name: 'Orders' });
+	const [first, second] = rows();
+	for (const text of ['Order fulfilled', 'Star Farm +2 more', '12', 'PayPal', '€11.98', '13/12/2026']) {
+		expect(first).toHaveTextContent(text);
+	}
+	expect(second).toHaveTextContent('Gift Card');
+	expect(second).not.toHaveTextContent('more');
+	expect(within(first).getByRole('link', { name: 'Details of order 12' })).toHaveAttribute('href', '/orders/12');
+	expect(document.body).not.toHaveTextContent('DEMO-');
+});
+
+test('searches by order ID and resets', async () => {
+	mockShop({ orders });
+	renderRoute('/orders');
+	const search = await screen.findByRole('searchbox', { name: 'Search by order ID' });
+
+	await userEvent.type(search, '#7');
+	expect(rows()).toHaveLength(1);
+	expect(rows()[0]).toHaveTextContent('Gift Card');
+
+	await userEvent.type(search, '9');
+	expect(screen.queryByRole('table')).not.toBeInTheDocument();
+	expect(screen.getByText('No order matches that ID.')).toBeInTheDocument();
+
+	await userEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+	expect(search).toHaveValue('');
+	expect(rows()).toHaveLength(2);
+});
+
+test('an empty list points to the store', async () => {
+	mockShop();
+	renderRoute('/orders');
+	expect(await screen.findByText('You have no orders yet.')).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Browse the store' })).toHaveAttribute('href', '/store');
+});
+
+test('a failed load offers a retry', async () => {
+	mockShop({ ordersStatus: 500 });
+	renderRoute('/orders');
+	expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+});
+EOF
+cat > pages/OrderPage.test.tsx <<'EOF'
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test } from 'vitest';
+import { mockShop, order } from '../test/mockApi';
+import { renderRoute } from '../test/render';
+
+test('shows the products, the payment and the total, and no keys', async () => {
+	mockShop({ orders: [order()] });
+	const { router } = renderRoute('/orders/7');
+
+	const products = await screen.findByRole('region', { name: 'Ordered products' });
+	for (const text of ['Star Farm', '€5.99 × 2', 'Vendor: KeyVault', 'Order fulfilled']) {
+		expect(products).toHaveTextContent(text);
+	}
+	const payment = screen.getByRole('region', { name: 'Payment details' });
+	expect(payment).toHaveTextContent('Payment complete');
+	expect(payment).toHaveTextContent('Payment method: Credit or debit card');
+	expect(payment).toHaveTextContent('Payment date: 13/12/2026');
+	expect(screen.getByRole('region', { name: 'Order summary' })).toHaveTextContent('Total amount:€11.98');
+	expect(document.body).not.toHaveTextContent('DEMO-');
+
+	const link = within(products).getByRole('link', { name: 'View key for Star Farm' });
+	expect(link).toHaveAttribute('href', '/orders/7/keys');
+	await userEvent.click(link);
+	expect(router.state.location.pathname).toBe('/orders/7/keys');
+});
+
+test('an unknown order is not found', async () => {
+	mockShop();
+	renderRoute('/orders/999');
+	expect(await screen.findByText('Order not found')).toBeInTheDocument();
+});
+
+test('the header has a "My orders" icon when signed in', async () => {
+	mockShop();
+	renderRoute('/store');
+	expect(await screen.findByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');
+});
+
+test('the header has no "My orders" icon when signed out', async () => {
+	mockShop({ signedIn: false });
+	renderRoute('/store');
+	await screen.findByRole('link', { name: 'Log in' });
+	expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();
+});
+EOF
+cat > store/socketMiddleware.test.ts <<'EOF'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { api } from '../api/api';
+import { cartItem, mockShop, order } from '../test/mockApi';
+import { makeStore } from './store';
+
+class FakeSocket {
+	static all: FakeSocket[] = [];
+	url: string;
+	closed = false;
+	onopen: (() => void) | null = null;
+	onmessage: ((event: { data: string }) => void) | null = null;
+	onclose: (() => void) | null = null;
+	constructor(url: string) {
+		this.url = url;
+		FakeSocket.all.push(this);
+	}
+	close() {
+		this.closed = true;
+		this.onclose?.();
+	}
+}
+
+beforeEach(() => {
+	FakeSocket.all = [];
+	vi.stubGlobal('WebSocket', FakeSocket);
+});
+afterEach(() => void vi.useRealTimers());
+
+async function signedInStore() {
+	const { reads } = mockShop({ items: [cartItem()], orders: [order()] });
+	const store = makeStore();
+	store.dispatch(api.endpoints.getCart.initiate());
+	store.dispatch(api.endpoints.getOrders.initiate());
+	store.dispatch(api.endpoints.getMe.initiate());
+	await expect.poll(() => FakeSocket.all.length).toBe(1);
+	const count = (path: string) => reads.filter((read) => read === path).length;
+	await expect.poll(() => [count('/api/cart'), count('/api/orders')]).toEqual([1, 1]);
+	// Both reads must be answered, or an invalidation would not start a second one.
+	await Promise.all(store.dispatch(api.util.getRunningQueriesThunk()));
+	const counts = () => [count('/api/cart'), count('/api/orders')];
+	return { store, counts };
+}
+
+test('a signed-out visitor gets no socket', async () => {
+	mockShop({ signedIn: false });
+	const store = makeStore();
+	await store.dispatch(api.endpoints.getMe.initiate());
+	expect(FakeSocket.all).toHaveLength(0);
+});
+
+test('each event reads its own data again', async () => {
+	const { counts } = await signedInStore();
+	const [socket] = FakeSocket.all;
+	expect(socket.url).toBe(`ws://${location.host}/ws`);
+
+	socket.onmessage!({ data: '{"type":"cart.invalidated"}' });
+	await expect.poll(counts).toEqual([2, 1]);
+	socket.onmessage!({ data: '{"type":"orders.invalidated"}' });
+	await expect.poll(counts).toEqual([2, 2]);
+	socket.onmessage!({ data: 'not json' });
+	socket.onmessage!({ data: '{"type":"other"}' });
+	expect(counts()).toEqual([2, 2]);
+});
+
+test('reconnects with a growing delay and reads both again after each connection', async () => {
+	const { counts } = await signedInStore();
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+	FakeSocket.all[0].onclose!();
+	vi.advanceTimersByTime(999);
+	expect(FakeSocket.all).toHaveLength(1);
+	vi.advanceTimersByTime(1);
+	expect(FakeSocket.all).toHaveLength(2);
+
+	// Failed again, so the next wait is twice as long.
+	FakeSocket.all[1].onclose!();
+	vi.advanceTimersByTime(1999);
+	expect(FakeSocket.all).toHaveLength(2);
+	vi.advanceTimersByTime(1);
+	expect(FakeSocket.all).toHaveLength(3);
+
+	vi.useRealTimers();
+	FakeSocket.all[2].onopen!();
+	await expect.poll(counts).toEqual([2, 2]);
+});
+
+test('log out closes the socket for good', async () => {
+	const { store } = await signedInStore();
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+	// A reconnect is waiting when the user logs out.
+	FakeSocket.all[0].onclose!();
+
+	await store.dispatch(api.endpoints.logout.initiate());
+	await vi.advanceTimersByTimeAsync(60_000);
+
+	expect(FakeSocket.all).toHaveLength(1);
+});
+
+test('log out closes an open socket', async () => {
+	const { store } = await signedInStore();
+	await store.dispatch(api.endpoints.logout.initiate());
+	expect(FakeSocket.all[0].closed).toBe(true);
+	expect(FakeSocket.all).toHaveLength(1);
+});
+EOF
+cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && cat > s3.cjs <<'EOF'
+const s = 'app/frontend/src/';
+module.exports = {
+	[s + 'test/mockApi.ts']: [
+		["import type { Cart, CartItem } from '../api/cart';\n", "import type { Cart, CartItem } from '../api/cart';\nimport type { Order, OrderItem } from '../api/orders';\n"],
+	],
+	[s + 'router/RequireAuth.test.tsx']: [
+		["expect(await screen.findByText('Coming soon.')).toBeInTheDocument();", "expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();"],
+	],
+	[s + 'pages/AuthPage.test.tsx']: [
+		["{ name: 'My orders' }", "{ name: 'Orders' }", 2],
+	],
+	[s + 'pages/PaymentPage.test.tsx']: [
+		["shows the three methods, the summary and a disabled Pay button, and no card fields", "shows the three methods, the summary and no card fields; Pay waits for a method"],
+		["	expect(screen.getByRole('radio', { name: 'PayPal' })).toBeChecked();\n", "	expect(screen.getByRole('radio', { name: 'PayPal' })).toBeChecked();\n	expect(screen.getByRole('button', { name: 'Pay' })).toBeEnabled();\n"],
+		["import { cartItem, mockCart, user } from '../test/mockApi';", "import { cartItem, mockCart, mockShop, user } from '../test/mockApi';"],
+	],
+};
+EOF
+node rep.cjs s3.cjs
+cat >> /c/Users/user/Desktop/eneba/app/frontend/src/pages/PaymentPage.test.tsx <<'EOF'
+
+const pay = () => screen.getByRole('button', { name: 'Pay' });
+const choose = async (name: string) => userEvent.click(await screen.findByRole('radio', { name }));
+
+test('paying with the test card goes to the keys, not back to the cart', async () => {
+	const { writes } = mockShop({ items: [cartItem({ quantity: 2 })] });
+	const { router } = renderRoute('/payment');
+	const visited: string[] = [];
+	router.subscribe((state) => visited.push(state.location.pathname));
+
+	await choose('Credit or debit card');
+	expect(screen.getByRole('radio', { name: 'Test card: payment succeeds' })).toBeChecked();
+	expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+	await userEvent.click(pay());
+
+	expect(await screen.findByRole('heading', { name: 'Get your product' })).toBeInTheDocument();
+	expect(router.state.location.pathname).toBe('/orders/8/keys');
+	expect(visited).not.toContain('/checkout');
+	expect(writes).toEqual([{ path: '/api/checkout', body: { method: 'card', test_card: 'success', expected_total_cents: 1198 } }]);
+});
+
+test('PayPal sends no test card', async () => {
+	const { writes } = mockShop({ items: [cartItem()] });
+	const { router } = renderRoute('/payment');
+	await choose('PayPal');
+	await userEvent.click(pay());
+	await expect.poll(() => router.state.location.pathname).toBe('/orders/8/keys');
+	expect(writes[0].body).toEqual({ method: 'paypal', expected_total_cents: 599 });
+});
+
+test('a declined card is announced and the page stays', async () => {
+	const { writes } = mockShop({ items: [cartItem()], failure: { status: 402, code: 'payment_declined' } });
+	const { router } = renderRoute('/payment');
+	await choose('Credit or debit card');
+	await userEvent.click(screen.getByRole('radio', { name: 'Test card: payment is declined' }));
+	await userEvent.click(pay());
+
+	expect(await screen.findByRole('alert')).toHaveTextContent('The payment was declined.');
+	expect(router.state.location.pathname).toBe('/payment');
+	expect(writes[0].body).toMatchObject({ test_card: 'declined' });
+
+	// Choosing again clears the message.
+	await userEvent.click(screen.getByRole('radio', { name: 'PayPal' }));
+	expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a changed cart is read again and the change announced', async () => {
+	const { reads } = mockShop({
+		items: [cartItem()],
+		failure: { status: 409, code: 'cart_changed' },
+		itemsAfterFailure: [cartItem({ price_cents: 799 })],
+	});
+	const { router } = renderRoute('/payment');
+	await choose('Bank transfer');
+	await userEvent.click(pay());
+
+	expect(await screen.findByRole('alert')).toHaveTextContent('nothing was paid');
+	await expect.poll(() => screen.getByText('Total:').textContent).toBe('Total:€7.99');
+	expect(reads.filter((path) => path === '/api/cart')).toHaveLength(2);
+	expect(router.state.location.pathname).toBe('/payment');
+});
+
+test('an emptied cart after cart_empty keeps the message and disables Pay', async () => {
+	mockShop({ items: [cartItem()], failure: { status: 409, code: 'cart_empty' }, itemsAfterFailure: [] });
+	const { router } = renderRoute('/payment');
+	await choose('PayPal');
+	await userEvent.click(pay());
+
+	expect(await screen.findByRole('alert')).toHaveTextContent('nothing was paid');
+	await expect.poll(() => screen.getByText('Total:').textContent).toBe('Total:€0.00');
+	expect(pay()).toBeDisabled();
+	expect(router.state.location.pathname).toBe('/payment');
+});
+
+test('Pay is disabled when no line is available', async () => {
+	mockShop({ items: [cartItem({ available: false, max_quantity: 0 })] });
+	renderRoute('/payment');
+	await choose('PayPal');
+	expect(pay()).toBeDisabled();
+});
+EOF
+cd /c/Users/user/Desktop/eneba/app/frontend && npm run lint && npm run typecheck && npx vitest run --testTimeout=20000 2>&1 | tail -80
+timeout: 400000
+```
+
+### [2026-12-13T12:46:55.980Z] tool
+
+**tool_result**
+
+```
+ok app/frontend/src/test/mockApi.ts
+ok app/frontend/src/router/RequireAuth.test.tsx
+ok app/frontend/src/pages/AuthPage.test.tsx
+ok app/frontend/src/pages/PaymentPage.test.tsx
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+Command was moved to the background (ID: bbobmanp8) after running for 180s. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\bbobmanp8.output. You will be notified when it completes. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+```
+
+### [2026-12-13T12:46:58.265Z] assistant
+
+**tool_use: ToolSearch**
+
+```
+query: select:Monitor,TaskStop
+```
+
+### [2026-12-13T12:46:58.272Z] tool
+
+**tool_result**
+
+```
+(empty)
+```
+
+### [2026-12-13T12:47:00.381Z] assistant
+
+**tool_use: Monitor**
+
+```
+command: f='C:/Users/user/AppData/Local/Temp/claude/56cfd8873a8ae91f/b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b/tasks/bbobmanp8.output'; until grep -qE 'Test Files|Duration' "$f" 2>/dev/null; do sleep 5; done; echo finished
+description: Vitest run finishing
+timeout_ms: 900000
+```
+
+### [2026-12-13T12:47:01.649Z] tool
+
+**tool_result**
+
+```
+Monitor started (task bu2cuee80, expires in 15m unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply.
+```
+
+### [2026-12-13T12:47:06.271Z] assistant
+
+While the tests run, I'll write the browser check script. It mocks `/api`, `/healthz`, `/banners` and `/ws` in the browser, so nothing reaches a backend the owner may have running.
+
+### [2026-12-13T12:47:07.017Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && which playwright-cli; playwright-cli --help 2>&1 | head -30; ls /c/Users/user/Desktop/eneba/app/frontend/node_modules | grep -i playwright; npm ls -g 2>/dev/null | grep -i playwright
+```
+
+### [2026-12-13T12:47:13.544Z] tool
+
+**tool_result**
+
+```
+/c/nvm4w/nodejs/playwright-cli
+playwright-cli - run playwright mcp commands from terminal
+
+Agent skill: ..\..\..\..\..\nvm\v22.18.0\node_modules\@playwright\cli\node_modules\playwright-core\lib\tools\skills\playwright-cli\SKILL.md
+
+Usage: playwright-cli <command> [args] [options]
+Usage: playwright-cli -s=<session> <command> [args] [options]
+
+Core:
+  open [url]                  open the browser
+  attach [name]               attach to a running playwright browser
+  close                       close the browser
+  detach                      detach from an attached browser
+  goto <url>                  navigate to a url
+  type <text>                 type text into editable element
+  click <target> [button]     perform click on a web page
+  dblclick <target> [button]  perform double click on a web page
+  fill <target> <text>        fill text into editable element
+  drag <startTarget> <endTarget> perform drag and drop between two elements
+  drop <target>               drop files or data onto an element
+  hover <target>              hover over element on page
+  select <target> <val>       select an option in a dropdown
+  upload <files...>           upload one or multiple files
+  check <target>              check a checkbox or radio button
+  uncheck <target>            uncheck a checkbox or radio button
+  snapshot [target]           capture page snapshot to obtain element ref
+  find [text]                 search the page snapshot for text or a regexp, returning matching nodes with surrounding context (like search snippets)
+  eval <func> [target]        evaluate javascript expression on page or element
+  dialog-accept [prompt]      accept a dialog
+  dialog-dismiss              dismiss a dialog
+  resize <w> <h>              resize the browser window
++-- @playwright/cli@0.1.25
+```
+
+### [2026-12-13T12:47:14.842Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat 'C:/Users/user/AppData/Local/Temp/claude/56cfd8873a8ae91f/b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b/tasks/bbobmanp8.output'
+```
+
+### [2026-12-13T12:47:15.385Z] tool
+
+**tool_result**
+
+```
+ok app/frontend/src/test/mockApi.ts
+ok app/frontend/src/router/RequireAuth.test.tsx
+ok app/frontend/src/pages/AuthPage.test.tsx
+ok app/frontend/src/pages/PaymentPage.test.tsx
+
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0mTry again[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"bg-card p-6"[39m
+            [33mrole[39m=[32m"alert"[39m
+          [36m>[39m
+            [36m<p>[39m
+              [0mCould not load this block.[0m
+            [36m</p>[39m
+            [36m<button[39m
+              [33mclass[39m=[32m"mt-4 h-7 cursor-pointer bg-accent px-6 text-sm font-extrabold text-on-accent"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0mTry again[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"bg-card p-6"[39m
+            [33mrole[39m=[32m"alert"[39m
+          [36m>[39m
+            [36m<p>[39m
+              [0mCould not load this block.[0m
+            [36m</p>[39m
+            [36m<button[39m
+              [33mclass[39m=[32m"mt-4 h-7 cursor-pointer bg-accent px-6 text-sm font-extrabold text-on-accent"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0mTry again[0m
+            [36m</button>[39m
+          [36m</div>[39m
+        [36m</div>[39m
+      [36m</main>[39m
+      [36m<footer[39m
+        [33mclass[39m=[32m"bg-surface-deep text-sm text-fg-secondary"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"mx-auto flex max-w-page flex-wrap justify-between gap-2 px-4 py-6"[39m
+        [36m>[39m
+          [36m<p>[39m
+            [0mA demo project, not the real Eneba. No real payments.[0m
+          [36m</p>[39m
+          [36m<p[39m
+            [33mrole[39m=[32m"status"[39m
+          [36m>[39m
+            [0mAPI: [0m
+            [0munavailable[0m
+          [36m</p>[39m
+        [36m</div>[39m
+      [36m</footer>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ getElementError node_modules/@testing-library/dom/dist/query-helpers.js:20:35
+ ❯ getMultipleElementsFoundError node_modules/@testing-library/dom/dist/query-helpers.js:23:10
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:55:13
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/features/auth/AccountMenu.test.tsx:41:16
+     39|
+     40|  await userEvent.click(button);
+     41|  expect(screen.getByRole('link', { name: 'My orders' })).toHaveAttribu…
+       |                ^
+     42|  await userEvent.keyboard('{Escape}');
+     43|  expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInT…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed | 33 passed (36)
+      Tests  3 failed | 201 passed (204)
+   Start at  14:46:08
+   Duration  62.00s (environment 73%, setup 14%, import 5%, tests 5%, transform 3%)
+
+Environment  jsdom was created 36 times · 804.33s total, 73% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+
+[exited with code 0]
+```
+
+### [2026-12-13T12:47:18.521Z] assistant
+
+**tool_use: Bash**
+
+```
+command: grep -nE 'FAIL|Error:|✗|×|❯ src/' 'C:/Users/user/AppData/Local/Temp/claude/56cfd8873a8ae91f/b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b/tasks/bbobmanp8.output' | head; cd /c/Users/user/Desktop/eneba/app/frontend && npx vitest run --testTimeout=20000 2>&1 | grep -E 'FAIL|AssertionError|^Error|TestingLibraryElementError|❯ src/|Tests |Test Files' 
+timeout: 600000
+```
+
+### [2026-12-13T12:47:38.271Z] tool
+
+**tool_result**
+
+```
+73: ❯ src/features/auth/AccountMenu.test.tsx:41:16
+ ❯ src/pages/OrderPage.test.tsx (4 tests | 1 failed) 932ms
+ ❯ src/pages/OrdersPage.test.tsx (4 tests | 1 failed) 1355ms
+ ❯ src/features/auth/AccountMenu.test.tsx (5 tests | 1 failed) 1430ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/pages/OrderPage.test.tsx > shows the products, the payment and the total, and no keys
+TestingLibraryElementError: Unable to find an accessible element with the role "link" and name "View key for Star Farm"
+ ❯ src/pages/OrderPage.test.tsx:22:32
+ FAIL  src/pages/OrdersPage.test.tsx > lists the orders without keys, each with a Details link
+TestingLibraryElementError: Unable to find an accessible element with the role "link" and name "Details of order 12"
+ ❯ src/pages/OrdersPage.test.tsx:24:23
+ FAIL  src/features/auth/AccountMenu.test.tsx > signed in: the menu closes with Escape and an outside click
+TestingLibraryElementError: Found multiple elements with the role "link" and name "My orders"
+ ❯ src/features/auth/AccountMenu.test.tsx:41:16
+ Test Files  3 failed | 33 passed (36)
+      Tests  3 failed | 201 passed (204)
+```
+
+### [2026-12-13T12:47:45.774Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && cat > s4.cjs <<'EOF'
+const s = 'app/frontend/src/';
+module.exports = {
+	[s + 'features/orders/components/OrderDetails.tsx']: [
+		['								to={`/orders/${order.id}/keys`}\n', '								to={`/orders/${order.id}/keys`}\n								aria-label={`View key for ${item.name}`}\n'],
+		['View key<span className="sr-only"> for {item.name}</span>', 'View key'],
+	],
+	[s + 'features/orders/components/OrderList.tsx']: [
+		['<Link to={`/orders/${order.id}`} className', '<Link to={`/orders/${order.id}`} aria-label={`Details of order ${order.id}`} className'],
+		['Details<span className="sr-only"> of order {order.id}</span>', 'Details'],
+	],
+	[s + 'features/auth/AccountMenu.test.tsx']: [
+		["import { screen } from '@testing-library/react';", "import { screen, within } from '@testing-library/react';"],
+		["	await userEvent.click(button);\n	expect(screen.getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');\n	await userEvent.keyboard('{Escape}');\n	expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();",
+		"	await userEvent.click(button);\n	const menu = () => document.getElementById(button.getAttribute('aria-controls') ?? '');\n	expect(within(menu()!).getByRole('link', { name: 'My orders' })).toHaveAttribute('href', '/orders');\n	await userEvent.keyboard('{Escape}');\n	expect(button).toHaveAttribute('aria-expanded', 'false');"],
+	],
+};
+EOF
+node rep.cjs s4.cjs && cd /c/Users/user/Desktop/eneba/app/frontend && npm run lint 2>&1 | tail -3 && npm run typecheck 2>&1 | tail -3 && npx vitest run --testTimeout=20000 2>&1 | grep -E 'FAIL|AssertionError|TestingLibraryElementError|❯ src/|Tests |Test Files' ; npm run build 2>&1 | tail -8
+timeout: 600000
+```
+
+### [2026-12-13T12:48:23.677Z] tool
+
+**tool_result**
+
+```
+ok app/frontend/src/features/orders/components/OrderDetails.tsx
+ok app/frontend/src/features/orders/components/OrderList.tsx
+ok app/frontend/src/features/auth/AccountMenu.test.tsx
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+ Test Files  36 passed (36)
+      Tests  204 passed (204)
+dist/assets/metropolis-latin-800-normal-DMucbtmj.woff    29.78 kB
+dist/assets/metropolis-latin-600-normal-CCsJ_uBM.woff    29.82 kB
+dist/assets/metropolis-latin-700-normal-DkmpsX1S.woff    29.91 kB
+dist/assets/not-found-background-CiBnuzxL.png            35.85 kB
+dist/assets/index-u211hDyC.css                           37.01 kB │ gzip:   8.20 kB
+dist/assets/index-ChDcpQUP.js                           489.25 kB │ gzip: 152.12 kB
+
+[32m✓ built in 1.30s[39m
+```
+
+### [2026-12-13T12:48:25.412Z] assistant
+
+Lint, typecheck, 204 tests and the build pass. Now the browser check at 1280 and 390 px, with all requests and the socket mocked.
+
+### [2026-12-13T12:48:25.967Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && npx vite --port 5199 --strictPort
+run_in_background: true
+```
+
+### [2026-12-13T12:48:35.259Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && cat > check.js <<'EOF'
+async (page) => {
+	const out = 'C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad';
+	const item = (name, extra = {}) => ({ product_slug: 'x', name, platform: 'Steam', region: 'Global', cover_url: null, seller_name: 'KeyVault', price_cents: 599, quantity: 2, keys: ['DEMO-1A2B3-4C5D6-7E8F9', 'DEMO-0F1E2-D3C4B-5A697'], ...extra });
+	const orders = [
+		{ id: 7, created_at: '2026-12-13T12:00:00Z', method: 'card', total_cents: 1797, currency: 'EUR', items: [item('The Witcher 3: Wild Hunt Complete Edition'), item('Roblox 100 Robux Gift Card', { platform: '', quantity: 1, keys: ['DEMO-AAAAA-BBBBB-CCCCC'] })] },
+		{ id: 3, created_at: '2026-12-01T09:30:00Z', method: 'paypal', total_cents: 599, currency: 'EUR', items: [item('Star Farm', { quantity: 1, keys: ['DEMO-QQQQQ-WWWWW-EEEEE'] })] },
+	];
+	const line = { offer_id: 1, product_slug: 'x', name: 'Star Farm', platform: 'Steam', region: 'Global', cover_url: null, seller_name: 'KeyVault', price_cents: 599, currency: 'EUR', quantity: 1, max_quantity: 9, available: true, line_total_cents: 599 };
+	const log = [];
+	let sockets = 0;
+	const context = page.context();
+	await context.routeWebSocket(/:5199\/ws$/, () => { sockets++; });
+	await context.route(/:5199\/(api|healthz|banners)/, (route) => {
+		const { pathname } = new URL(route.request().url());
+		const reply = (json, status = 200) => route.fulfill({ status, json });
+		if (route.request().method() === 'POST') {
+			const body = route.request().postDataJSON();
+			log.push([pathname, body]);
+			if (body?.test_card === 'declined') return reply({ error: { code: 'payment_declined', message: 'x' } }, 402);
+			return reply(orders[0], 201);
+		}
+		if (pathname === '/api/me') return reply({ id: 1, email: 'ada@example.com' });
+		if (pathname === '/api/cart') return reply({ items: [line], count: 1, total_cents: 599, currency: 'EUR' });
+		if (pathname === '/api/orders') return reply({ items: orders });
+		const found = orders.find((o) => pathname === `/api/orders/${o.id}`);
+		return found ? reply(found) : reply({ error: { code: 'not_found', message: 'x' } }, 404);
+	});
+	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+	const results = {};
+	for (const width of [1280, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		for (const [name, path, ready] of [['orders', '/orders', 'Reset filters'], ['order', '/orders/7', 'Payment complete'], ['keys', '/orders/7/keys', 'You can always find'], ['notfound', '/orders/99', 'Order not found'], ['payment', '/payment', 'Sold by']]) {
+			await page.goto('http://localhost:5199' + path);
+			await page.getByText(ready).first().waitFor();
+			if (name === 'payment') {
+				await page.getByRole('radio', { name: 'Credit or debit card' }).check();
+				await page.getByRole('radio', { name: 'Test card: payment is declined' }).check();
+				await page.getByRole('button', { name: 'Pay' }).click();
+				await page.getByRole('alert').waitFor();
+			}
+			results[`${name}-${width}`] = await overflow();
+			await page.screenshot({ path: `${out}/${name}-${width}.png`, fullPage: true });
+		}
+	}
+	await page.getByRole('radio', { name: 'Test card: payment succeeds' }).check();
+	await page.getByRole('button', { name: 'Pay' }).click();
+	await page.getByRole('heading', { name: 'Get your product' }).waitFor();
+	results.afterPay = page.url();
+	await page.goto('http://localhost:5199/orders');
+	await page.getByRole('searchbox').focus();
+	await page.keyboard.press('Tab');
+	await page.screenshot({ path: `${out}/focus.png` });
+	results.sockets = sockets;
+	results.posts = log;
+	return results;
+}
+EOF
+playwright-cli -s=f66 open about:blank 2>&1 | tail -3; playwright-cli -s=f66 run-code --filename=check.js 2>&1 | tail -30
+timeout: 300000
+```
+
+### [2026-12-13T12:48:35.392Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: bpvxzzwuo. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\bpvxzzwuo.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+Session cwd remains c:\Users\user\Desktop\eneba; directory changes made by the backgrounded command do not apply to subsequent commands.
+```
+
+### [2026-12-13T12:48:40.030Z] tool
+
+**tool_result**
+
+```
+- Page URL: about:blank
+### Snapshot
+- [Snapshot](.playwright-cli\page-2026-12-13T12-48-39-255Z.yml)
+### Error
+page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5199/orders
+Call log:
+[2m  - navigating to "http://localhost:5199/orders", waiting until "load"[22m
+```
+
+### [2026-12-13T12:48:41.565Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat 'C:/Users/user/AppData/Local/Temp/claude/56cfd8873a8ae91f/b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b/tasks/bpvxzzwuo.output'; netstat -ano | grep -E ':(5199|5299|5173)\b' 
+```
+
+### [2026-12-13T12:48:42.324Z] tool
+
+**tool_result**
+
+```
+[31merror when starting dev server:
+  Plugin: [35mvite:command-lock[31m
+  Error: Found another Vite dev process for this project at http://localhost:5173/ (PID 14520).
+  Pass --bypass-lock to bypass this check.
+      at scanCommandLocks (file:///C:/Users/user/Desktop/eneba/app/frontend/node_modules/vite/dist/node/cli.js:741:9)
+      at async Object.publish (file:///C:/Users/user/Desktop/eneba/app/frontend/node_modules/vite/dist/node/cli.js:808:4)
+      at async BasicMinimalPluginContext.configureServer (file:///C:/Users/user/Desktop/eneba/app/frontend/node_modules/vite/dist/node/cli.js:852:3)
+      at async applyMiddlewares (file:///C:/Users/user/Desktop/eneba/app/frontend/node_modules/vite/dist/node/chunks/node.js:26114:84)
+      at async _createServer (file:///C:/Users/user/Desktop/eneba/app/frontend/node_modules/vite/dist/node/chunks/node.js:26026:3)
+      at async CAC.<anonymous> (file:///C:/Users/user/Desktop/eneba/app/frontend/node_modules/vite/dist/node/cli.js:965:18) {
+    plugin: 'vite:command-lock',
+    hook: 'configureServer'
+  }[39m
+
+[exited with code 1]
+  TCP    [::1]:5173             [::]:0                 LISTENING       14520
+  TCP    [::1]:5173             [::1]:51027            TIME_WAIT       0
+  TCP    [::1]:5173             [::1]:56207            TIME_WAIT       0
+  TCP    [::1]:5173             [::1]:58775            ESTABLISHED     14520
+  TCP    [::1]:58775            [::1]:5173             ESTABLISHED     37052
+  TCP    [fe80::9c20:5173:c0d1:cac%23]:63334  [fe80::9c20:5173:c0d1:cac%23]:1433  SYN_SENT        6396
+  UDP    [fe80::9c20:5173:c0d1:cac%23]:1900  *:*                                    8124
+  UDP    [fe80::9c20:5173:c0d1:cac%23]:2177  *:*                                    22004
+  UDP    [fe80::9c20:5173:c0d1:cac%23]:50280  *:*                                    8124
+```
+
+### [2026-12-13T12:48:43.955Z] assistant
+
+A dev server that I didn't start is already running on 5173, so I'll leave it alone and start mine on 5199 with `--bypass-lock`.
+
+### [2026-12-13T12:48:44.506Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/frontend && npx vite --port 5199 --strictPort --bypass-lock
+run_in_background: true
+```
+
+### [2026-12-13T12:48:45.137Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && playwright-cli -s=f66 run-code --filename=check.js 2>&1 | tail -30
+timeout: 300000
+```
+
+### [2026-12-13T12:48:46.481Z] tool
+
+**tool_result**
+
+```
+Command running in background with ID: bbdw1fgs0. Output is being written to: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tasks\bbdw1fgs0.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+Session cwd remains c:\Users\user\Desktop\eneba; directory changes made by the backgrounded command do not apply to subsequent commands.
+```
+
+### [2026-12-13T12:48:47.600Z] tool
+
+**tool_result**
+
+```
+### Error
+page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5199/orders
+Call log:
+[2m  - navigating to "http://localhost:5199/orders", waiting until "load"[22m
+```
+
+### [2026-12-13T12:48:48.976Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cat 'C:/Users/user/AppData/Local/Temp/claude/56cfd8873a8ae91f/b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b/tasks/bbdw1fgs0.output'
+```
+
+### [2026-12-13T12:48:49.658Z] tool
+
+**tool_result**
+
+```
+[2m2:48:47 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m Re-optimizing dependencies because vite config has changed
+
+  [32m[1mVITE[22m v8.4.2[39m  [2mready in [0m[1m511[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5199[22m/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+```
+
+### [2026-12-13T12:48:50.972Z] assistant
+
+The server is ready now; the first attempt ran before it was up.
+
+### [2026-12-13T12:48:51.562Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && playwright-cli -s=f66 run-code --filename=check.js 2>&1 | tail -30
+timeout: 300000
+```
+
+### [2026-12-13T12:48:57.229Z] tool
+
+**tool_result**
+
+````
+if (name === 'payment') {
+				await page.getByRole('radio', { name: 'Credit or debit card' }).check();
+				await page.getByRole('radio', { name: 'Test card: payment is declined' }).check();
+				await page.getByRole('button', { name: 'Pay' }).click();
+				await page.getByRole('alert').waitFor();
+			}
+			results[`${name}-${width}`] = await overflow();
+			await page.screenshot({ path: `${out}/${name}-${width}.png`, fullPage: true });
+		}
+	}
+	await page.getByRole('radio', { name: 'Test card: payment succeeds' }).check();
+	await page.getByRole('button', { name: 'Pay' }).click();
+	await page.getByRole('heading', { name: 'Get your product' }).waitFor();
+	results.afterPay = page.url();
+	await page.goto('http://localhost:5199/orders');
+	await page.getByRole('searchbox').focus();
+	await page.keyboard.press('Tab');
+	await page.screenshot({ path: `${out}/focus.png` });
+	results.sockets = sockets;
+	results.posts = log;
+	return results;
+}
+)(page);
+```
+### Page
+- Page URL: http://localhost:5199/orders
+- Page Title: Eneba
+- Console: 1 errors, 0 warnings
+### Events
+- New console entries: .playwright-cli\console-2026-12-13T12-48-39-195Z.log#L1-L25
+````
+
+### [2026-12-13T12:48:59.132Z] assistant
+
+**tool_use: Bash**
+
+````
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && playwright-cli -s=f66 run-code --filename=check.js 2>&1 | grep -v '^\s*await\|^```' | sed -n '/### Result/,/### Ran/p;/### Error/,+8p' | head -30; cat .playwright-cli/console-*.log | tail -15; ls
+timeout: 300000
+````
+
+### [2026-12-13T12:49:04.618Z] tool
+
+**tool_result**
+
+```
+### Result
+{"orders-1280":0,"order-1280":0,"keys-1280":0,"notfound-1280":0,"payment-1280":0,"orders-390":0,"order-390":0,"keys-390":0,"notfound-390":0,"payment-390":0,"afterPay":"http://localhost:5199/orders/7/keys","sockets":11,"posts":[["/api/checkout",{"method":"card","test_card":"declined","expected_total_cents":599}],["/api/checkout",{"method":"card","test_card":"declined","expected_total_cents":599}],["/api/checkout",{"method":"card","test_card":"success","expected_total_cents":599}]]}
+### Ran Playwright code
+[   22257ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5199/api/orders/99:1
+[   22477ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5199/node_modules/.vite/deps/react-dom_client.js?v=8e44c9f9:15794
+[   22606ms] [ERROR] Failed to load resource: the server responded with a status of 402 (Payment Required) @ http://localhost:5199/api/checkout:1
+[   22852ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5199/node_modules/.vite/deps/react-dom_client.js?v=8e44c9f9:15794
+[   22883ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5199/healthz:1
+[   23113ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5199/node_modules/.vite/deps/react-dom_client.js?v=8e44c9f9:15794
+[   23143ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5199/healthz:1
+[   23408ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5199/node_modules/.vite/deps/react-dom_client.js?v=8e44c9f9:15794
+[   23663ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5199/node_modules/.vite/deps/react-dom_client.js?v=8e44c9f9:15794
+[   23694ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5199/healthz:1
+[   23715ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5199/api/orders/99:1
+[   23919ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5199/node_modules/.vite/deps/react-dom_client.js?v=8e44c9f9:15794
+[   24149ms] [ERROR] Failed to load resource: the server responded with a status of 402 (Payment Required) @ http://localhost:5199/api/checkout:1
+[   24531ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5199/node_modules/.vite/deps/react-dom_client.js?v=8e44c9f9:15794
+[   24569ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5199/healthz:1
+check.js
+close.js
+close5.js
+docs.js
+docs.py
+docs6.js
+docs6b.js
+fix.js
+focus.png
+keys-1280.png
+keys-390.png
+main.js
+notfound-1280.png
+notfound-390.png
+order-1280.png
+order-390.png
+orders-1280.png
+orders-390.png
+p5.js
+payment-1280.png
+payment-390.png
+pw
+ref
+ref-login-mobile.png
+ref-login.png
+ref-registration-mobile.png
+ref-registration.png
+rep.cjs
+s1.cjs
+s2.cjs
+s3.cjs
+s4.cjs
+smoke.js
+test.log
+```
+
+### [2026-12-13T12:49:06.295Z] assistant
+
+No horizontal overflow at either width, the decline and success flows work, and one socket opened per page load. Checking the screenshots.
+
+### [2026-12-13T12:49:06.730Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\orders-1280.png
+```
+
+### [2026-12-13T12:49:06.761Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:07.118Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\order-1280.png
+```
+
+### [2026-12-13T12:49:07.152Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:07.552Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\keys-1280.png
+```
+
+### [2026-12-13T12:49:07.591Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:07.987Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\orders-390.png
+```
+
+### [2026-12-13T12:49:08.019Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:08.380Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\order-390.png
+```
+
+### [2026-12-13T12:49:08.408Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:08.819Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\keys-390.png
+```
+
+### [2026-12-13T12:49:08.854Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:09.253Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\payment-390.png
+```
+
+### [2026-12-13T12:49:09.286Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:09.602Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\focus.png
+```
+
+### [2026-12-13T12:49:09.637Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:23.946Z] assistant
+
+Two visual problems: keys break mid-group at 390 px, and a purple strip shows under the light pages when the content is short. Fixing both.
+
+### [2026-12-13T12:49:27.796Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && cat > s5.cjs <<'EOF'
+const s = 'app/frontend/src/';
+module.exports = {
+	[s + 'features/orders/components/CopyKey.tsx']: [
+		['<div className="flex items-center justify-center gap-3">', '{/* A whole key does not fit beside the button on a phone, so the button goes below. */}\n			<div className="flex flex-col items-center justify-center gap-1 md:flex-row md:gap-3">'],
+		['text-lg font-extrabold break-all sm:text-3xl', 'text-base font-extrabold break-all md:text-3xl'],
+	],
+	[s + 'features/orders/components/LightPage.tsx']: [
+		["// The orders list and order page are light, unlike the rest of the site. The shadow and clip-path\n// stretch the pale background to both edges of the window.\n", "// The orders list and order page are light, unlike the rest of the site. index.css paints the\n// background of <main> around this, so that it fills the window.\n"],
+		['-my-8 min-h-[70dvh] bg-[#efeff9] py-8 text-card shadow-[0_0_0_100vmax_#efeff9] [clip-path:inset(0_-100vmax)] [color-scheme:light]', 'light-page text-card [color-scheme:light]'],
+	],
+	[s + 'index.css']: [
+		['@layer components {\n', '@layer components {\n	/* Pages wrapped in LightPage. The shadow and clip-path reach both edges of the window. */\n	main:has(> .light-page) {\n		background-color: #efeff9;\n		box-shadow: 0 0 0 100vmax #efeff9;\n		clip-path: inset(0 -100vmax);\n	}\n\n'],
+	],
+};
+EOF
+node rep.cjs s5.cjs && playwright-cli -s=f66 run-code --filename=check.js 2>&1 | grep -A2 '### Result'
+timeout: 300000
+```
+
+### [2026-12-13T12:49:33.414Z] tool
+
+**tool_result**
+
+```
+ok app/frontend/src/features/orders/components/CopyKey.tsx
+ok app/frontend/src/features/orders/components/LightPage.tsx
+ok app/frontend/src/index.css
+### Result
+{"orders-1280":0,"order-1280":0,"keys-1280":0,"notfound-1280":0,"payment-1280":0,"orders-390":0,"order-390":0,"keys-390":0,"notfound-390":0,"payment-390":0,"afterPay":"http://localhost:5199/orders/7/keys","sockets":11,"posts":[["/api/checkout",{"method":"card","test_card":"declined","expected_total_cents":599}],["/api/checkout",{"method":"card","test_card":"declined","expected_total_cents":599}],["/api/checkout",{"method":"card","test_card":"success","expected_total_cents":599}]]}
+### Ran Playwright code
+```
+
+### [2026-12-13T12:49:34.741Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\orders-1280.png
+```
+
+### [2026-12-13T12:49:34.782Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:35.140Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\keys-390.png
+```
+
+### [2026-12-13T12:49:35.176Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:35.526Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\notfound-390.png
+```
+
+### [2026-12-13T12:49:35.556Z] tool
+
+**tool_result**
+
+```
+[image omitted]
+```
+
+### [2026-12-13T12:49:38.766Z] assistant
+
+The layout is right at both widths now. Stopping my browser session and dev server, then running the final checks.
+
+### [2026-12-13T12:49:39.039Z] assistant
+
+**tool_use: TaskStop**
+
+```
+task_id: bbdw1fgs0
+```
+
+### [2026-12-13T12:49:39.066Z] tool
+
+**tool_result**
+
+```
+{"message":"Successfully stopped task: bbdw1fgs0 (cd /c/Users/user/Desktop/eneba/app/frontend && npx vite --port 5199 --strictPort --bypass-lock)","task_id":"bbdw1fgs0","task_type":"local_bash","command":"cd /c/Users/user/Desktop/eneba/app/frontend && npx vite --port 5199 --strictPort --bypass-lock"}
+```
+
+### [2026-12-13T12:49:40.658Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && playwright-cli -s=f66 close 2>&1 | tail -2; netstat -ano | grep -E ':(5199|5173)\b.*LISTENING'; cd /c/Users/user/Desktop/eneba/app/frontend && npm run lint 2>&1 | tail -3 && npm run typecheck 2>&1 | tail -3 && npm test 2>&1 | grep -E 'FAIL|Error:|Tests |Test Files'; npm run build 2>&1 | tail -4; cd /c/Users/user/Desktop/eneba && git status --short -- app/frontend app/shared; tail -5 ai-logs/frontend-developer.md
+timeout: 600000
+```
+
+### [2026-12-13T12:50:11.686Z] tool
+
+**tool_result**
+
+```
+Browser 'f66' closed
+
+  TCP    [::1]:5173             [::]:0                 LISTENING       14520
+  TCP    [::1]:5199             [::]:0                 LISTENING       12932
+> eia-app-frontend@0.0.0 lint
+> eslint .
+
+> eia-app-frontend@0.0.0 typecheck
+> tsc
+
+ Test Files  36 passed (36)
+      Tests  204 passed (204)
+dist/assets/index-BMVIeH3y.css                           36.89 kB │ gzip:   8.21 kB
+dist/assets/index-DzcQKL3D.js                           489.19 kB │ gzip: 152.11 kB
+
+[32m✓ built in 410ms[39m
+ M app/frontend/src/api/api.ts
+ M app/frontend/src/components/layout/Header.tsx
+ M app/frontend/src/features/auth/AccountMenu.test.tsx
+ M app/frontend/src/features/cart/components/CheckoutHeader.tsx
+ M app/frontend/src/index.css
+ M app/frontend/src/pages/AuthPage.test.tsx
+ M app/frontend/src/pages/CheckoutLayout.tsx
+ D app/frontend/src/pages/ComingSoonPage.tsx
+ M app/frontend/src/pages/PaymentPage.test.tsx
+ M app/frontend/src/pages/PaymentPage.tsx
+ M app/frontend/src/router/RequireAuth.test.tsx
+ M app/frontend/src/router/routes.tsx
+ M app/frontend/src/store/store.ts
+ M app/frontend/src/test/mockApi.ts
+ M app/frontend/src/test/setup.ts
+?? app/frontend/src/api/orders.test.ts
+?? app/frontend/src/api/orders.ts
+?? app/frontend/src/features/orders/
+?? app/frontend/src/pages/OrderKeysPage.test.tsx
+?? app/frontend/src/pages/OrderKeysPage.tsx
+?? app/frontend/src/pages/OrderPage.test.tsx
+?? app/frontend/src/pages/OrderPage.tsx
+?? app/frontend/src/pages/OrdersPage.test.tsx
+?? app/frontend/src/pages/OrdersPage.tsx
+?? app/frontend/src/store/socketMiddleware.test.ts
+?? app/frontend/src/store/socketMiddleware.ts
+- For the team-lead: D102, D114, dev.docs/api.md, task-frontend.md and README still use the old paths.
+
+## 2026-12-13 Owner file rename -> frontend-developer
+
+- `pages/CheckoutPage` -> `PaymentPage`, `pages/CartPage` -> `CheckoutPage` (tests too). `CheckoutLayout` and `features/cart` unchanged. This replaces "names unchanged" in the previous entry.
+```
+
+### [2026-12-13T12:50:13.197Z] assistant
+
+My dev server's child process is still listening on 5199 after the task stop. I'll confirm it is mine before stopping it.
+
+### [2026-12-13T12:50:13.740Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: $p = Get-CimInstance Win32_Process -Filter "ProcessId=12932"; $p.CommandLine; if ($p.CommandLine -match '--port 5199') { Stop-Process -Id 12932; 'stopped' }
+```
+
+### [2026-12-13T12:50:15.618Z] tool
+
+**tool_result**
+
+```
+"node"   "C:\Users\user\Desktop\eneba\app\frontend\node_modules\.bin\\..\vite\bin\vite.js" --port 5199 --strictPort --bypass-lock
+stopped
+```
+
+### [2026-12-13T12:50:17.667Z] assistant
+
+Writing the status rows and the log entry.
+
+### [2026-12-13T12:50:25.038Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad && cat > docs.cjs <<'EOF'
+const fs = require('fs');
+const root = 'c:/Users/user/Desktop/eneba/';
+function edit(file, change) {
+	let s = fs.readFileSync(root + file, 'utf8');
+	const nl = s.includes('\r\n') ? '\r\n' : '\n';
+	s = change(s.replace(/\r\n/g, '\n'));
+	fs.writeFileSync(root + file, s.replace(/\n/g, nl));
+}
+const rows = {
+	6: '`checkout`, `getOrders`, `getOrder` and the `Order` type (`api/orders.ts`), tag `Orders`. Checkout refetches cart and orders after success or failure; log in and register also refetch orders; log out drops the cache.',
+	7: '"Pay" works on `/payment`: test card radios under the card method (no inputs), total sent as `expected_total_cents`, errors announced, success goes to `/orders/<id>/keys` without passing `/checkout`.',
+	8: '`/orders/:id/keys`: step 3 header (no links back), one card per line, copy button that announces "Copied", "My orders" button, loading / not found / error.',
+	9: '`/orders`: light page, search by order ID with reset, table (cards on mobile), empty / no match / loading / error. `ComingSoonPage` removed; `AuthPage` and `RequireAuth` tests updated.',
+	11: '`/orders/:id` order page and the header "My orders" icon when signed in. `AccountMenu` test now looks inside the menu. `index.css` paints `<main>` behind the light pages.',
+	10: '`store/socketMiddleware.ts`: socket only while signed in, events invalidate tags, reconnect 1 s doubling to 30 s, both tags invalidated on every open, log out closes it. `test/setup.ts` stubs `WebSocket`.',
+};
+edit('status/frontend.md', (s) => {
+	for (const [id, text] of Object.entries(rows)) {
+		const result = id === '6' ? 'Full run for F6.6-F6.11: lint, typecheck, 204/204 tests, build pass.' : 'RTL tests; full run under F6.6.';
+		const hand = ['7', '8', '9', '11'].includes(id) ? ' Checked in Chromium at 1280 and 390 px with mocked API and socket, not against the backend.' : id === '10' ? ' Fake socket only, not tried against the backend.' : '';
+		const before = s;
+		s = s.replace(`| F6.${id} | in progress | | 2026-12-13 |`, () => `| F6.${id} | done | ${text} | 2026-12-13 | ${result}${hand} |`);
+		if (before === s) throw new Error('row ' + id);
+	}
+	return s;
+});
+edit('ai-logs/frontend-developer.md', (s) => s.replace(/\n+$/, '') + `
+
+## 2026-12-13 Phase 6b, F6.6-F6.11 -> frontend-developer
+
+- Built checkout and order endpoints, simulated paying, the keys, orders list and order pages, the header icon and the \`/ws\` middleware.
+- Lint, typecheck, 204 tests and build pass. Checked in Chromium at 1280 and 390 px with mocked API and socket; not against the real backend.
+- Not named by a task but changed: \`index.css\` (light page background), \`test/setup.ts\` (WebSocket stub), three old tests; \`ComingSoonPage\` removed.
+`);
+EOF
+node docs.cjs && cd /c/Users/user/Desktop/eneba && git diff --stat -- status/frontend.md ai-logs/frontend-developer.md && git status --short | head -50
+```
+
+### [2026-12-13T12:50:25.806Z] tool
+
+**tool_result**
+
+```
+ai-logs/frontend-developer.md | 6 ++++++
+ status/frontend.md            | 6 ++++++
+ 2 files changed, 12 insertions(+)
+ M DECISIONS.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/backend-developer.md
+ M ai-logs/frontend-developer.md
+ M ai-logs/qa-tester.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M ai-logs/raw/backend-developer.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/go.mod
+ M app/backend/go.sum
+ M app/backend/internal/cart/handler_test.go
+ M app/backend/internal/cart/repository.go
+ M app/backend/internal/cart/repository_test.go
+ M app/backend/internal/cart/service.go
+ M app/backend/internal/catalog/auth_integration_test.go
+ M app/backend/internal/catalog/home_integration_test.go
+ M app/backend/internal/catalog/product_integration_test.go
+ M app/backend/internal/catalog/repository_test.go
+ M app/backend/internal/catalog/search_integration_test.go
+ M app/backend/internal/catalog/seed.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M app/frontend/src/api/api.ts
+ M app/frontend/src/components/layout/Header.tsx
+ M app/frontend/src/features/auth/AccountMenu.test.tsx
+ M app/frontend/src/features/cart/components/CheckoutHeader.tsx
+ M app/frontend/src/index.css
+ M app/frontend/src/pages/AuthPage.test.tsx
+ M app/frontend/src/pages/CheckoutLayout.tsx
+ D app/frontend/src/pages/ComingSoonPage.tsx
+ M app/frontend/src/pages/PaymentPage.test.tsx
+ M app/frontend/src/pages/PaymentPage.tsx
+ M app/frontend/src/router/RequireAuth.test.tsx
+ M app/frontend/src/router/routes.tsx
+ M app/frontend/src/store/store.ts
+ M app/frontend/src/test/mockApi.ts
+ M app/frontend/src/test/setup.ts
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+ M status/frontend.md
+ M status/tester.md
+?? ai-logs/raw/qa-tester.full.md
+?? app/backend/internal/catalog/cart_integration_test.go
+?? app/backend/internal/catalog/license_keys_test.go
+?? app/backend/internal/orders/
+```
+
+### [2026-12-13T12:50:27.703Z] assistant
+
+Last, a quick check that my types match what the backend agent is building.
+
+### [2026-12-13T12:50:28.370Z] assistant
+
+**tool_use: Bash**
+
+```
+command: git diff api/openapi.yaml | grep '^+' | head -90; grep -rn 'json:"' app/backend/internal/orders --include='*.go' | grep -v _test | head -30
+```
+
+### [2026-12-13T12:50:29.170Z] tool
+
+**tool_result**
+
+```
++++ b/api/openapi.yaml
++  - name: orders
++    description: Simulated checkout and the order history, for signed-in users
++  /api/checkout:
++    post:
++      operationId: checkout
++      tags: [orders]
++      summary: Buy the available lines of the cart
++      description: |
++        Payment is simulated. In one transaction the server takes the license keys, runs the
++        payment, writes the order and removes the bought lines. Unavailable lines stay in the
++        cart. A failure changes nothing.
++      security:
++        - cookieAuth: []
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              $ref: "#/components/schemas/CheckoutRequest"
++      responses:
++        "201":
++          description: The new order, with its keys.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Order"
++        "400":
++          description: invalid_parameter
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "401":
++          description: unauthorized
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "402":
++          description: payment_declined
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "403":
++          description: bad_origin
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "409":
++          description: "cart_empty (no available line) or cart_changed (the total differs, or a line can no longer be filled)."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "415":
++          description: unsupported_media_type
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++  /api/orders:
++    get:
++      operationId: listOrders
++      tags: [orders]
++      summary: The user's orders
++      description: All of them, newest first. Not paginated.
++      security:
++        - cookieAuth: []
++      responses:
++        "200":
++          description: The orders.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/OrderList"
++        "401":
++          description: unauthorized
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++  /api/orders/{id}:
++    get:
++      operationId: getOrder
++      tags: [orders]
++      summary: One order with its keys
++      security:
+app/backend/internal/orders/handler.go:33:		Method        string `json:"method"`
+app/backend/internal/orders/handler.go:34:		TestCard      string `json:"test_card"`
+app/backend/internal/orders/handler.go:35:		ExpectedCents *int   `json:"expected_total_cents"`
+app/backend/internal/orders/handler.go:63:		Items []Order `json:"items"`
+app/backend/internal/orders/model.go:12:	ID         int64     `json:"id"`
+app/backend/internal/orders/model.go:13:	CreatedAt  time.Time `json:"created_at"`
+app/backend/internal/orders/model.go:14:	Method     string    `json:"method"`
+app/backend/internal/orders/model.go:15:	TotalCents int       `json:"total_cents"`
+app/backend/internal/orders/model.go:16:	Currency   string    `json:"currency"`
+app/backend/internal/orders/model.go:17:	Items      []Item    `json:"items"`
+app/backend/internal/orders/model.go:21:	ProductSlug string   `json:"product_slug"`
+app/backend/internal/orders/model.go:22:	Name        string   `json:"name"`
+app/backend/internal/orders/model.go:23:	Platform    string   `json:"platform"`
+app/backend/internal/orders/model.go:24:	Region      string   `json:"region"`
+app/backend/internal/orders/model.go:25:	CoverURL    *string  `json:"cover_url"`
+app/backend/internal/orders/model.go:26:	SellerName  string   `json:"seller_name"`
+app/backend/internal/orders/model.go:27:	PriceCents  int      `json:"price_cents"`
+app/backend/internal/orders/model.go:28:	Quantity    int      `json:"quantity"`
+app/backend/internal/orders/model.go:29:	Keys        []string `json:"keys"`
+```
+
+### [2026-12-13T12:50:35.918Z] assistant
+
+**tool_use: SubagentHandback**
+
+```
+message:
+F6.6, F6.7, F6.8, F6.9, F6.11 and F6.10 are built, in that order. Nothing has been run against the real backend.
+
+**What was built** (all under `c:\Users\user\Desktop\eneba\app\frontend\src`)
+- **F6.6:** `checkout`, `getOrders` and `getOrder`, with the `Order` type in `api\orders.ts`. Checkout refetches the cart and orders after success or failure.
+- **F6.7:** "Pay" works on `/payment`. There are test card radios and no inputs. Decline, changed cart and empty cart are announced, and success goes to the keys page without passing `/checkout`.
+- **F6.8, F6.9, F6.11:** the keys page, orders list and order page (new `features\orders\`), plus the header "My orders" icon.
+- **F6.10:** `store\socketMiddleware.ts`.
+
+**Checks**
+- Lint, typecheck and build pass; 204/204 tests pass with plain `npm test`.
+- I checked in Chromium at 1280 and 390 px with mocked API and socket: no horizontal overflow, and decline then success worked.
+- A quick field-name comparison shows my `Order` type matches the backend's `orders\model.go`.
+
+**Changes beyond what the tasks name**
+- `index.css`: paints the pale background behind the two light pages.
+- `test\setup.ts`: stubs `WebSocket` so tests open no real sockets.
+- `pages\ComingSoonPage.tsx`: deleted, as nothing uses it now.
+- Tests in `AccountMenu`, `AuthPage` and `RequireAuth`: updated for the second "My orders" link and the new `/orders` title.
+
+**Not verified**
+- The real endpoints and the real `/ws`, including the handshake through the Vite proxy and its Origin check.
+- Firefox, Safari, a screen reader, and real clipboard use (tested with a stub).
+
+**Shortcuts worth recording in `DECISIONS.md`**
+- The light-page colours are written in the orders components and `index.css`, not in `tokens.css`, which no task named. The green is darker than the `region` token so it is readable on white.
+- If the session cookie expires, the socket retries every 30 s until `getMe` reports 401.
+- The socket refetches cart and orders on every open, including the first, so there is one extra read after sign-in.
+- On step 3 the header's "Cart" and "Payment" steps are not links.
+- The order ID search filters only the loaded list and matches any part of the ID.
+- On a phone, the copy button sits below the key so the key stays on one line.
+
+A Vite dev server I did not start is running on port 5173 (PID 14520), and I left it alone. I ran mine on 5199 and stopped it.
+```
+
+### [2026-12-13T12:50:36.262Z] tool
+
+**tool_result**
+
+```
+{"success":true,"message":"Report delivered to your caller."}
+```
+

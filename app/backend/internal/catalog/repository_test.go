@@ -208,6 +208,16 @@ func TestRepository(t *testing.T) {
 			}
 			runs = append(runs, stored)
 		}
+		var wrong int
+		err := pool.QueryRow(ctx, `SELECT count(*) FROM offers o WHERE o.stock_count <>
+			(SELECT count(*) FROM license_keys k WHERE k.offer_id = o.id AND k.status = 'available')`).Scan(&wrong)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if wrong != 0 {
+			t.Errorf("%d offers have a stock_count that differs from their keys", wrong)
+		}
+
 		if len(slices.Compact(runs)) != 1 {
 			t.Errorf("counts differ between runs: %+v", runs)
 		}

@@ -56,7 +56,7 @@ func testPool(t *testing.T) *pgxpool.Pool {
 // Subtests share one schema and must run in order.
 func TestRepository(t *testing.T) {
 	pool := testPool(t)
-	service := NewService(NewRepository(pool))
+	service := NewService(NewRepository(pool), &fakeNotifier{})
 	ctx := context.Background()
 
 	exec := func(sql string, args ...any) {

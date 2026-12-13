@@ -29,7 +29,7 @@ func authAPI(t *testing.T) call {
 	pool := testPool(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	authHandler := auth.NewHandler(auth.NewService(auth.NewRepository(pool), testSecret), logger, false, func(http.ResponseWriter, *http.Request, int64) {})
-	router := server.NewRouter(logger, fakePinger{}, NewHandler(nil, logger), fakeSearch{}, fakeHome{}, authHandler, fakeCart{}, http.NotFoundHandler(), http.NotFoundHandler())
+	router := server.NewRouter(logger, fakePinger{}, NewHandler(nil, logger), fakeSearch{}, fakeHome{}, authHandler, fakeCart{}, fakeOrders{}, http.NotFoundHandler(), http.NotFoundHandler(), http.NotFoundHandler())
 
 	return func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

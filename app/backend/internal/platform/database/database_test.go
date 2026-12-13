@@ -35,7 +35,7 @@ func TestMigrate(t *testing.T) {
 		t.Error("pg_trgm extension is missing")
 	}
 
-	for _, table := range []string{"products", "sellers", "offers", "banners", "sales", "users", "carts", "cart_items"} {
+	for _, table := range []string{"products", "sellers", "offers", "banners", "sales", "users", "carts", "cart_items", "license_keys", "orders", "order_items"} {
 		if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
 			t.Fatalf("query table %s: %v", table, err)
 		}

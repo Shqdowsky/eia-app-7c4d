@@ -27,5 +27,5 @@ test('a failed check offers a retry instead of redirecting', async () => {
 test('a signed-in visitor sees the page', async () => {
 	mockAuth({ signedIn: true });
 	renderRoute('/orders');
-	expect(await screen.findByText('Coming soon.')).toBeInTheDocument();
+	expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();
 });

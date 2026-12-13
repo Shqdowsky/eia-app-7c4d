@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { Cart, CartItem } from '../api/cart';
+import type { Order, OrderItem } from '../api/orders';
 import type {
 	FilterOptions,
 	FilterValue,
@@ -296,4 +297,83 @@ export function mockCart(
 		return json(cart(items));
 	});
 	return writes;
+}
+
+export function order(overrides: Partial<Order> = {}): Order {
+	return {
+		id: 7,
+		created_at: '2026-12-13T12:00:00Z',
+		method: 'card',
+		total_cents: 1198,
+		currency: 'EUR',
+		items: [orderItem()],
+		...overrides,
+	};
+}
+
+export function orderItem(overrides: Partial<OrderItem> = {}): OrderItem {
+	return {
+		product_slug: 'star-farm',
+		name: 'Star Farm',
+		platform: 'Steam',
+		region: 'Global',
+		cover_url: null,
+		seller_name: 'KeyVault',
+		price_cents: 599,
+		quantity: 2,
+		keys: ['DEMO-1A2B3-4C5D6-7E8F9', 'DEMO-0F1E2-D3C4B-5A697'],
+		...overrides,
+	};
+}
+
+interface ShopOptions {
+	orders?: Order[];
+	items?: CartItem[];
+	signedIn?: boolean;
+	// Makes "Pay" fail with this answer.
+	failure?: { status: number; code: string };
+	// What the cart holds after a failed "Pay", as when stock or a price changed.
+	itemsAfterFailure?: CartItem[];
+	// Status for the order reads.
+	ordersStatus?: number;
+}
+
+// A stateful cart with checkout and orders: a successful checkout empties the cart and adds order 8.
+// Returns the request paths of every GET, and every write with its body.
+export function mockShop({ orders = [], items = [], signedIn = true, failure, itemsAfterFailure, ordersStatus }: ShopOptions = {}) {
+	const reads: string[] = [];
+	const writes: { path: string; body: unknown }[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const { pathname } = new URL(request.url);
+		if (request.method !== 'GET') {
+			const text = await request.text();
+			writes.push({ path: pathname, body: text ? JSON.parse(text) : undefined });
+			if (pathname === '/api/auth/logout') {
+				signedIn = false;
+				items = [];
+				orders = [];
+				return new Response(null, { status: 204 });
+			}
+			if (pathname !== '/api/checkout') return json(notFound, 404);
+			if (failure) {
+				items = itemsAfterFailure ?? items;
+				return json({ error: { code: failure.code, message: failure.code } }, failure.status);
+			}
+			const bought = order({ id: 8, total_cents: cart(items).total_cents });
+			orders = [bought, ...orders];
+			items = [];
+			return json(bought, 201);
+		}
+		reads.push(pathname);
+		if (pathname === '/api/me') return signedIn ? json(user) : json(unauthorized, 401);
+		if (pathname === '/api/cart') return json(cart(items));
+		const id = pathname.match(/^\/api\/orders(?:\/(.+))?$/);
+		if (!id) return json(notFound, 404);
+		if (!signedIn) return json(unauthorized, 401);
+		if (ordersStatus) return json({}, ordersStatus);
+		if (id[1] === undefined) return json({ items: orders });
+		const found = orders.find((item) => String(item.id) === id[1]);
+		return found ? json(found) : json(notFound, 404);
+	});
+	return { reads, writes };
 }
