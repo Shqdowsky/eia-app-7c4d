@@ -1,82 +1,44 @@
-﻿# eia-app-7c4d
+# Eneba-style game key marketplace
 
-A game-key marketplace demo in Eneba's style: a Go API, a React app and PostgreSQL. Live: https://eia-app-7c4d.onrender.com/
+A web marketplace for digital game keys, built as an internship assignment: a Go API, a React app and PostgreSQL. You can browse the store, search, compare sellers, fill a cart, pay and receive your keys.
 
-**Payment is simulated.** No money moves, no card details are entered, and every key is a made-up `DEMO-` key. This is a student project and is not connected to Eneba.
+**Live demo:** https://eia-app-7c4d.onrender.com/ (free hosting, so the first request after a quiet period is slow)
 
-## What it does
+> This is a demo and is not connected to Eneba. Payment is simulated: no money moves, no card details are entered, and every key is a made-up `DEMO-` key.
 
-- **Browse:** a homepage built from API blocks, a store with filters and sorting, typo-tolerant search with suggestions, and product pages that compare sellers.
-- **Accounts:** register and sign in with email and password.
-- **Cart:** kept on the server for guests and accounts; a guest's cart moves into the account at sign-in.
-- **Buying:** a simulated payment (a test card that succeeds or is declined, PayPal, bank transfer), then the keys and the order history.
-- **Live updates:** the cart and orders in other tabs update over a WebSocket.
+## Features
 
-## Architecture
+- **Homepage** made of independent blocks: banners, best sellers, popular products, categories and genres.
+- **Store** with filters, sorting and pagination.
+- **Search** that tolerates typos, with suggestions as you type.
+- **Product pages** that compare the offers of several sellers.
+- **Accounts** with email and password.
+- **Cart** for guests and signed-in users. A guest's cart moves into the account at sign-in.
+- **Checkout** with a simulated payment, then the keys on screen and in your order history.
+- **Live updates:** the cart and orders in your other tabs update without a reload.
 
-One Go server serves the API, the WebSocket and the built React app from a single origin.
+## How it works
 
-```mermaid
-flowchart LR
-	B["Browser: React, Redux Toolkit, RTK Query"]
-	subgraph S["Go server (chi)"]
-		A["JSON API /api/*"]
-		W["WebSocket /ws"]
-		F["Built frontend and banner images"]
-	end
-	D[("PostgreSQL")]
-	B -->|"HTTP, sign-in cookie"| A
-	B --- W
-	B -->|"HTTP"| F
-	A --> D
-	A -->|"invalidation events after a commit"| W
-```
+- **Server-side cart.** The server stores only offer ids and quantities. Prices, availability and totals are calculated on every read, so they are never stale.
+- **Stock is the number of keys.** Each unit of stock is a row in `license_keys`, and database triggers keep an offer's stock equal to its unsold keys.
+- **A key is never sold twice.** Checkout runs in one transaction and takes keys with `FOR UPDATE SKIP LOCKED`. A declined payment changes nothing.
+- **Orders keep their own copy** of names, prices and keys, so later catalog changes do not alter them.
+- **Sign-in** uses a 24-hour signed token in an httpOnly cookie. Passwords are hashed with bcrypt, and requests that change data are checked for their origin.
+- **The WebSocket carries no data.** It only tells the browser what to fetch again.
 
-| Folder | What is in it |
+## Tech stack
+
+| Part | Choice |
 |---|---|
-| `app/backend` | Go server and seed command; one package per domain under `internal/` |
-| `app/frontend` | React, TypeScript, Tailwind; one folder per feature under `src/features/` |
-| `app/shared` | Constants and design tokens used by both |
-| `api/openapi.yaml` | API contract; summary in [dev.docs/api.md](dev.docs/api.md) |
-| `build/package` | Dockerfile (Render, with a Neon database) |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, Redux Toolkit with RTK Query |
+| Backend | Go, chi, pgx with plain SQL, goose migrations, golang-jwt, coder/websocket |
+| Database | PostgreSQL with `pg_trgm` |
+| Tests | Go `testing`, Vitest and Testing Library, Playwright CLI for browser checks |
+| Hosting | Docker on Render, database on Neon |
 
-## Run it locally
+### Try a purchase
 
-You need Go 1.27.5, Node 22.13 or newer and PostgreSQL (tested with 16) with the `pg_trgm` extension available.
-
-1. Create an empty database.
-2. Create `.env` in the repository root. Never commit it.
-
-```
-DATABASE_URL=postgres://USER:PASSWORD@localhost:5432/DBNAME
-JWT_SECRET=at-least-32-random-bytes
-```
-
-`openssl rand -base64 48` makes a suitable secret. Optional: `PORT` (default 8080) and `MEDIA_BASE_URL` (put in front of image paths).
-
-3. Fill the database and start the server. Migrations run by themselves.
-
-```
-cd app/backend
-go run ./cmd/seed
-go run ./cmd/server
-```
-
-`go run ./cmd/seed -reset` replaces the catalog.
-
-4. In a second terminal, start the frontend and open the address it prints (usually http://localhost:5173).
-
-```
-cd app/frontend
-npm ci
-npm run dev
-```
-
-To serve everything from the Go server instead, run `npm run build` and open http://localhost:8080.
-
-### Trying a purchase
-
-There is no seeded test account: register your own with any made-up email. On the payment page, choose the card method and then the succeeding or the declined test card.
+There is no test account: register with any made-up email. On the payment page, choose the card method and then the succeeding or the declined test card.
 
 ## Tests
 
@@ -92,19 +54,38 @@ npm test
 
 Database tests are skipped unless `TEST_DATABASE_URL` is set in the shell. Use a database you do not mind changing.
 
+## API
+
+| Endpoints | Purpose |
+|---|---|
+| `GET /api/products`, `GET /api/products/{slug}`, `GET /api/filters` | Catalog |
+| `GET /api/search/suggest` | Search suggestions |
+| `GET /api/home/*` | Homepage blocks |
+| `POST /api/auth/register`, `/login`, `/logout`, `GET /api/me` | Accounts |
+| `GET /api/cart`, `POST /api/cart/items`, `PATCH` and `DELETE /api/cart/items/{offer_id}` | Cart |
+| `POST /api/checkout`, `GET /api/orders`, `GET /api/orders/{id}` | Buying and orders (sign-in needed) |
+| `GET /ws` | Live updates (sign-in needed) |
+| `GET /healthz` | Health check |
+
+Details are in [dev.docs/api.md](dev.docs/api.md).
+
 ## Known limitations
 
 - Payments and keys are simulated.
-- There is no CI pipeline (D51).
-- Signing out does not invalidate a copied sign-in token; it expires after 24 hours (D7).
-- The sign-in attempt limit can probably be bypassed on the live site (D106). The cart endpoints have no rate limit (D117).
-- Live updates work for one server instance only (D127).
-- The order list is not paginated (D123).
-- Cart warnings close after 2 seconds, which is short for some readers (D131).
-- On free hosting the first request after a quiet period is slow and can fail once (D25).
-- The branding, layout and some wording copy Eneba's, for this demo only (D26).
+- There is no CI pipeline.
+- Signing out does not invalidate a copied sign-in token. It expires after 24 hours.
+- The sign-in attempt limit can probably be bypassed on the live site, and the cart endpoints have no rate limit.
+- Live updates work with one server instance only.
+- The order list is not paginated.
+- Cart warnings close after 2 seconds, which is short for some readers.
+- The branding, layout and some wording copy Eneba's, for this demo only.
 - Not checked in Firefox, Safari or with a screen reader.
 
 ## How it was built
 
-In phases, with AI agents and the owner's review. Choices and shortcuts are in [DECISIONS.md](DECISIONS.md), phase handoff notes in [docs/phase-notes/](docs/phase-notes/), task briefs in `dev.docs/`, results in `status/` and agent logs in [ai-logs/](ai-logs/).
+The project was built in phases with AI agents, directed and reviewed by the owner.
+
+- [PROJECT_PLAN.md](PROJECT_PLAN.md): the original plan
+- [DECISIONS.md](DECISIONS.md): every decision and shortcut, with reasons
+- [docs/phase-notes/](docs/phase-notes/): a handoff note for each phase
+- [ai-logs/](ai-logs/): agent logs
