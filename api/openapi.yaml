@@ -1,0 +1,1291 @@
+openapi: 3.0.3
+info:
+  title: eia-app-7c4d API
+  version: 0.1.0
+  description: |
+    API contract between backend and frontend. This file is the source of truth;
+    dev.docs/api.md is the readable summary.
+
+    Conventions
+    - Domain endpoints live under /api. /healthz and /ws are at the root.
+    - JSON, UTF-8. Money is an integer number of cents plus a currency code.
+    - Timestamps are RFC 3339 in UTC.
+    - Every error response uses the ApiError shape.
+    - An unknown /api/* path returns a JSON 404 (ApiError), never index.html.
+servers:
+  - url: /
+tags:
+  - name: platform
+    description: Technical endpoints (health)
+  - name: catalog
+    description: Store listing and filter values
+  - name: search
+    description: Header search, suggestions and results
+  - name: home
+    description: Homepage blocks, each with its own endpoint
+  - name: auth
+    description: Accounts and the sign-in cookie
+  - name: cart
+    description: The server-side cart of a guest or an account
+  - name: orders
+    description: Simulated checkout and the order history, for signed-in users
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      tags: [platform]
+      summary: Liveness and database check
+      description: Pings the database. Used by the frontend footer and by deploy checks.
+      responses:
+        "200":
+          description: The server and the database are healthy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+                db: ok
+        "503":
+          description: The server is running but the database ping failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: error
+                db: error
+  /api/products:
+    get:
+      operationId: listProducts
+      tags: [catalog]
+      summary: List store products with filters, sorting and pagination
+      description: |
+        Lists products that have at least one active offer in stock. A product's price
+        (price_from_cents) is the cheapest such offer.
+
+        Values inside one filter are OR (platform=Steam&platform=Xbox); different filters
+        are AND. An unknown filter value matches nothing: the list is empty, not an error.
+        Products with equal sort keys are ordered by id. A page past the last one returns
+        an empty list with the correct total.
+
+        With `q` and no `sort`, results are ordered by relevance: the name starts with `q`,
+        then similarity, then popularity, then id. An explicit `sort` still wins.
+      parameters:
+        - name: q
+          in: query
+          description: |
+            Free text. Trimmed; blank counts as absent; longer than 100 characters is a 400.
+            Matches a product when its name starts with q (case-insensitive), or when q is similar
+            to one of its words (trigram word similarity of at least 0.4), so "wtcher" finds
+            "The Witcher 3: Wild Hunt".
+          schema:
+            type: string
+          example: wtcher
+        - name: platform
+          in: query
+          description: Repeat the parameter for several values.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Steam, Xbox]
+        - name: region
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: genre
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: country
+          in: query
+          description: >-
+            Products that activate in the country (Global everywhere, plus Europe in European
+            countries or United States in the US). Values come from /api/filters.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Germany]
+        - name: product_type
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Game, DLC]
+        - name: os
+          in: query
+          description: Matches products that run on any of the given systems.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          example: [Windows, Mac]
+        - name: price_min
+          in: query
+          description: Minimum price_from_cents, inclusive.
+          schema:
+            type: integer
+            minimum: 0
+        - name: price_max
+          in: query
+          description: Maximum price_from_cents, inclusive. Must not be less than price_min.
+          schema:
+            type: integer
+            minimum: 0
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [popularity, newest, price_asc, price_desc]
+            default: popularity
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: Values above 60 are reduced to 60.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 60
+            default: 24
+      responses:
+        "200":
+          description: One page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+        "400":
+          description: A parameter is invalid (code invalid_parameter; the message names it).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/filters:
+    get:
+      operationId: getFilters
+      tags: [catalog]
+      summary: Available filter values for the Store sidebar
+      description: |
+        Values and counts are over all listed products (the same ones /api/products can
+        return). Counts do not change with the user's current selection.
+        Lists are sorted alphabetically by value.
+        With `q`, the counts and the price range cover only the products that match `q`
+        (same matching as /api/products).
+      parameters:
+        - name: q
+          in: query
+          description: Free text, as in /api/products. Blank counts as absent; longer than 100 characters is a 400.
+          schema:
+            type: string
+          example: wtcher
+      responses:
+        "200":
+          description: Filter options.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilterOptions"
+        "400":
+          description: "`q` is longer than 100 characters."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/products/{slug}:
+    get:
+      operationId: getProduct
+      tags: [catalog]
+      summary: One product with its offers
+      description: |
+        Lists only offers that are active and in stock, cheapest first (ties by seller name, then offer id).
+        A product with no such offer still opens: `offers` is empty and `price_from_cents` is null.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+          example: the-witcher-3-wild-hunt-steam
+      responses:
+        "200":
+          description: The product and its offers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductDetail"
+        "404":
+          description: No product has this slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/search/suggest:
+    get:
+      operationId: searchSuggest
+      tags: [search]
+      summary: Up to five products for the header's suggestion list
+      description: |
+        The same matching and ranking as `/api/search`. A `q` shorter than 2 characters (after
+        trimming, or missing) returns an empty list, never an error.
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+          example: wtch
+      responses:
+        "200":
+          description: Up to five suggestions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchSuggestions"
+  /api/home/banners:
+    get:
+      operationId: getHomeBanners
+      tags: [home]
+      summary: Homepage banners
+      description: |
+        Active banners in `position` order, then `id`. `image_url` and `thumb_url` are
+        `MEDIA_BASE_URL` followed by the stored path, or relative when it is unset or empty.
+      responses:
+        "200":
+          description: The banners.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeBanners"
+  /api/home/categories:
+    get:
+      operationId: getHomeCategories
+      tags: [home]
+      summary: Category slider items (product types, then platforms)
+      description: |
+        Product types in a fixed order (Game, DLC, Software, Game points, eGift Cards,
+        Gaming eCards, Subscription, Direct Top-up), then platforms (Steam, Xbox, PlayStation,
+        Nintendo, EA App, Epic Games). Only values with at least one listed product (as in the
+        Store) are returned. A `type` item links to the Store's `product_type` filter and a
+        `platform` item to its `platform` filter.
+      responses:
+        "200":
+          description: The category items.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeCategories"
+  /api/home/best-sellers:
+    get:
+      operationId: getBestSellers
+      tags: [home]
+      summary: Products with the most sales
+      description: |
+        Ranked by total sold quantity, then `popularity`, then id. Products with no sales follow
+        the ones with sales, ordered by popularity. Only listed products (active offer in stock)
+        are returned.
+      parameters:
+        - name: product_type
+          in: query
+          description: One product type. An unknown value gives an empty list.
+          schema:
+            type: string
+          example: eGift Cards
+        - name: limit
+          in: query
+          description: Values above 20 become 20. Not an integer, or below 1, is a 400.
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+      responses:
+        "200":
+          description: The products, best selling first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeProducts"
+        "400":
+          description: A bad `limit`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/home/popular:
+    get:
+      operationId: getPopular
+      tags: [home]
+      summary: Products by popularity
+      description: Ranked by `popularity` (highest first), then id. Only listed products are returned.
+      parameters:
+        - name: product_type
+          in: query
+          description: One product type. An unknown value gives an empty list.
+          schema:
+            type: string
+          example: Game
+        - name: limit
+          in: query
+          description: Values above 20 become 20. Not an integer, or below 1, is a 400.
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+      responses:
+        "200":
+          description: The products, most popular first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeProducts"
+        "400":
+          description: A bad `limit`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/home/genres:
+    get:
+      operationId: getHomeGenres
+      tags: [home]
+      summary: Genres for the homepage squares
+      description: |
+        Genres with at least one listed product, most products first, then by name. Products with
+        an empty genre are not counted.
+      responses:
+        "200":
+          description: The genres.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeGenres"
+  /banners/{file}:
+    get:
+      operationId: getBannerImage
+      tags: [home]
+      summary: A banner image built into the server
+      description: Also answers HEAD. Cached with `public, max-age=3600`.
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+          example: banner-1.jpg
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Create an account and sign in
+      description: |
+        The email is trimmed and lower-cased. Limited to 10 requests per minute per client IP.
+        An Origin header for another host is refused. A guest cart (eia_cart cookie) moves to
+        the new account and the cookie is cleared.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: The account was created. Sets the eia_session cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: "invalid_parameter: bad JSON, email or password length."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: email_taken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: unsupported_media_type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: too_many_requests, with Retry-After.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Sign in
+      description: |
+        The same answer for an unknown email and a wrong password. Limited to 10 requests per
+        minute per client IP. An Origin header for another host is refused. A guest cart
+        (eia_cart cookie) is merged into the account's cart and the cookie is cleared.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Signed in. Sets the eia_session cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: "invalid_parameter: bad JSON or a missing field."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: invalid_credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: unsupported_media_type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: too_many_requests, with Retry-After.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Clear the sign-in cookie
+      description: No body and no sign-in needed. An Origin header for another host is refused.
+      responses:
+        "204":
+          description: The cookie is cleared.
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: The signed-in user
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: "unauthorized: no valid cookie."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/cart:
+    get:
+      operationId: getCart
+      tags: [cart]
+      summary: The current cart
+      description: |
+        A signed-in user gets the account's cart, a guest the cart named by the eia_cart cookie.
+        Without one the answer is an empty cart, and nothing is created. An invalid or expired
+        sign-in cookie counts as a guest, so no cart endpoint answers 401.
+      responses:
+        "200":
+          description: The cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+  /api/cart/items:
+    post:
+      operationId: addCartItem
+      tags: [cart]
+      summary: Add one of an offer
+      description: |
+        Creates the line, or raises its quantity by one. A guest without a cart gets one, with
+        the eia_cart cookie. An Origin header for another host is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offer_id]
+              properties:
+                offer_id:
+                  type: integer
+                  format: int64
+      responses:
+        "200":
+          description: The updated cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "400":
+          description: invalid_parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: "not_found: no such offer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: "out_of_stock, quantity_limit or cart_full."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: unsupported_media_type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/cart/items/{offer_id}:
+    parameters:
+      - name: offer_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    patch:
+      operationId: setCartItemQuantity
+      tags: [cart]
+      summary: Set a line's quantity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 1
+      responses:
+        "200":
+          description: The updated cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "400":
+          description: invalid_parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: "not_found: the offer is not in the cart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: "out_of_stock or quantity_limit."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: unsupported_media_type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: removeCartItem
+      tags: [cart]
+      summary: Remove a line
+      description: Removing a line that is not there is not an error.
+      responses:
+        "200":
+          description: The updated cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "400":
+          description: invalid_parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/checkout:
+    post:
+      operationId: checkout
+      tags: [orders]
+      summary: Buy the available lines of the cart
+      description: |
+        Payment is simulated. In one transaction the server takes the license keys, runs the
+        payment, writes the order and removes the bought lines. Unavailable lines stay in the
+        cart. A failure changes nothing.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutRequest"
+      responses:
+        "201":
+          description: The new order, with its keys.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: invalid_parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "402":
+          description: payment_declined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: "cart_empty (no available line) or cart_changed (the total differs, or a line can no longer be filled)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: unsupported_media_type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: The user's orders
+      description: All of them, newest first. Not paginated.
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderList"
+        "401":
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/orders/{id}:
+    get:
+      operationId: getOrder
+      tags: [orders]
+      summary: One order with its keys
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: "not_found: unknown id, or another user's order."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: eia_session
+  schemas:
+    Cart:
+      type: object
+      required: [items, count, total_cents, currency]
+      properties:
+        items:
+          type: array
+          description: Lines in the order they were added.
+          items:
+            $ref: "#/components/schemas/CartItem"
+        count:
+          type: integer
+          description: Units in the available lines.
+          example: 2
+        total_cents:
+          type: integer
+          description: Sum of the available lines.
+          example: 1198
+        currency:
+          type: string
+          example: EUR
+    CartItem:
+      type: object
+      required: [offer_id, product_slug, name, platform, region, cover_url, seller_name, price_cents, currency, quantity, max_quantity, line_total_cents, available]
+      properties:
+        offer_id:
+          type: integer
+          format: int64
+        product_slug:
+          type: string
+        name:
+          type: string
+        platform:
+          type: string
+          description: Empty for products tied to no platform.
+        region:
+          type: string
+        cover_url:
+          type: string
+          nullable: true
+        seller_name:
+          type: string
+        price_cents:
+          type: integer
+        currency:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        max_quantity:
+          type: integer
+          description: The lower of 10 and the stock; 0 when the offer is inactive or sold out.
+        line_total_cents:
+          type: integer
+          description: price_cents times quantity, also for an unavailable line.
+        available:
+          type: boolean
+          description: False when the offer is inactive or has less stock than the quantity.
+    CheckoutRequest:
+      type: object
+      required: [method, expected_total_cents]
+      properties:
+        method:
+          type: string
+          enum: [card, paypal, bank]
+        test_card:
+          type: string
+          enum: [success, declined]
+          description: Required for card, ignored otherwise.
+        expected_total_cents:
+          type: integer
+          minimum: 0
+          description: The cart total the user saw.
+    OrderList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Order"
+    Order:
+      type: object
+      description: Keeps its own copy of names, prices and keys, so reseeding does not change it.
+      required: [id, created_at, method, total_cents, currency, items]
+      properties:
+        id:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        method:
+          type: string
+          enum: [card, paypal, bank]
+        total_cents:
+          type: integer
+          example: 1198
+        currency:
+          type: string
+          example: EUR
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItem"
+    OrderItem:
+      type: object
+      required: [product_slug, name, platform, region, cover_url, seller_name, price_cents, quantity, keys]
+      properties:
+        product_slug:
+          type: string
+        name:
+          type: string
+        platform:
+          type: string
+          description: Empty for products tied to no platform.
+        region:
+          type: string
+        cover_url:
+          type: string
+          nullable: true
+        seller_name:
+          type: string
+        price_cents:
+          type: integer
+          description: Price of one unit.
+        quantity:
+          type: integer
+          minimum: 1
+        keys:
+          type: array
+          description: One demo key per unit.
+          items:
+            type: string
+            example: DEMO-1A2B3-4C5D6-7E8F9
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          description: 8 to 72 bytes for registration.
+    User:
+      type: object
+      required: [id, email]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+          format: email
+    HomeBanners:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeBanner"
+    HomeBanner:
+      type: object
+      required: [id, title, image_url, thumb_url, link_url]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+          description: Used as the image's accessible name.
+          example: Top Steam deals
+        image_url:
+          type: string
+          description: The full-size image (1500:400), shown when the banner is open. Full URL, or relative without MEDIA_BASE_URL.
+          example: http://localhost:5173/banners/banner-1.jpg
+        thumb_url:
+          type: string
+          description: The small image (200:400), shown when the banner is closed. Full URL, or relative without MEDIA_BASE_URL.
+          example: http://localhost:5173/banners/banner-1-thumb.jpg
+        link_url:
+          type: string
+          description: A site path, for example a Store filter.
+          example: /store?platform=Steam&sort=price_asc
+    HomeCategories:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeCategory"
+    HomeCategory:
+      type: object
+      required: [label, kind, value, icon]
+      properties:
+        label:
+          type: string
+          description: The text under the icon. The same as `value` for now.
+          example: Steam
+        kind:
+          type: string
+          enum: [type, platform]
+        value:
+          type: string
+          example: Steam
+        icon:
+          type: string
+          description: A slug the frontend maps to its own drawing (game, dlc, software, game-points, egift-card, gaming-ecard, subscription, top-up, steam, xbox, playstation, nintendo, ea-app, epic-games).
+          example: steam
+    HomeProducts:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+    HomeGenres:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+    SearchSuggestions:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/SearchSuggestion"
+    SearchSuggestion:
+      type: object
+      required: [id, slug, name, platform, price_from_cents, currency]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+          example: the-witcher-3-wild-hunt-steam
+        name:
+          type: string
+          example: "The Witcher 3: Wild Hunt"
+        platform:
+          type: string
+          description: Empty for products tied to no platform.
+          example: Steam
+        price_from_cents:
+          type: integer
+          example: 599
+        currency:
+          type: string
+          example: EUR
+    ProductDetail:
+      type: object
+      required: [id, slug, name, description, platform, region, genre, product_type, operating_systems, cover_url, release_date, price_from_cents, currency, offers]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        platform:
+          type: string
+          description: Empty for products tied to no platform.
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          description: Empty for products that are not a game or DLC.
+          example: RPG
+        product_type:
+          type: string
+          example: Game
+        operating_systems:
+          type: array
+          description: Empty for products with no operating system (consoles, cards, top-ups).
+          items:
+            type: string
+          example: [Windows]
+        cover_url:
+          type: string
+          nullable: true
+        release_date:
+          type: string
+          format: date
+        price_from_cents:
+          type: integer
+          nullable: true
+          description: The cheapest offer in stock; null when no offer is in stock.
+          example: 599
+        currency:
+          type: string
+          example: EUR
+        offers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductOffer"
+    ProductOffer:
+      type: object
+      required: [id, seller_name, seller_rating, price_cents, currency, stock_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        seller_name:
+          type: string
+          example: KeyVault
+        seller_rating:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 5
+          example: 4.7
+        price_cents:
+          type: integer
+          example: 599
+        currency:
+          type: string
+          example: EUR
+        stock_count:
+          type: integer
+          minimum: 1
+          example: 12
+    ProductSummary:
+      type: object
+      required: [id, slug, name, platform, region, genre, cover_url, release_date, price_from_cents, currency, offers_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+          example: the-witcher-3-wild-hunt-steam
+        name:
+          type: string
+        platform:
+          type: string
+          description: Empty for products tied to no platform (software, eGift cards, top-ups).
+          example: Steam
+        region:
+          type: string
+          example: Global
+        genre:
+          type: string
+          description: Empty for products that are not a game or DLC.
+          example: RPG
+        cover_url:
+          type: string
+          nullable: true
+          description: Empty (null) in Phase 1; the frontend draws a placeholder.
+        release_date:
+          type: string
+          format: date
+        price_from_cents:
+          type: integer
+          description: Cheapest active in-stock offer, in cents.
+        currency:
+          type: string
+          example: EUR
+        offers_count:
+          type: integer
+          description: Number of active in-stock offers.
+    ProductList:
+      type: object
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+          description: Number of products matching the filters, across all pages.
+    FilterValue:
+      type: object
+      required: [value, count]
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+    FilterOptions:
+      type: object
+      required: [platforms, regions, genres, countries, product_types, operating_systems, price]
+      properties:
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        countries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        product_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        operating_systems:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterValue"
+        price:
+          type: object
+          required: [min_cents, max_cents, currency]
+          description: Lowest and highest price_from_cents of listed products (0 and 0 if there are none).
+          properties:
+            min_cents:
+              type: integer
+            max_cents:
+              type: integer
+            currency:
+              type: string
+              example: EUR
+    Health:
+      type: object
+      required: [status, db]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+        db:
+          type: string
+          enum: [ok, error]
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable code in snake_case, for example not_found.
+              example: not_found
+            message:
+              type: string
+              description: Human-readable message. Never contains secrets or internal details.
+              example: resource not found

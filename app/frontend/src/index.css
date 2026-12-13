@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+@import '@fontsource/metropolis/400.css';
+@import '@fontsource/metropolis/600.css';
+@import '@fontsource/metropolis/700.css';
+@import '@fontsource/metropolis/800.css';
+@import '../../shared/styles/tokens.css';
+
+@layer base {
+	:root {
+		color-scheme: dark;
+	}
+
+	body {
+		background-color: var(--color-page);
+		color: var(--color-fg);
+		font-family: var(--font-sans);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+}
+
+@layer components {
+	/* Pages wrapped in LightPage. The shadow and clip-path reach both edges of the window. */
+	main:has(> .light-page) {
+		background-color: #efeff9;
+		box-shadow: 0 0 0 100vmax #efeff9;
+		clip-path: inset(0 -100vmax);
+	}
+
+	/* Browsers without `base-select` keep `none`: same closed box, native list. */
+	.eneba-select {
+		appearance: none;
+		width: 100%;
+		min-height: 2.5rem;
+		padding: 0 2.5rem 0 0.75rem;
+		border: 0;
+		background-color: rgb(0 0 0 / 0.2);
+		box-shadow: var(--shadow-field);
+		align-items: center;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	@supports (appearance: base-select) {
+		.eneba-select {
+			appearance: base-select;
+		}
+	}
+
+	.eneba-select::picker-icon {
+		display: none;
+	}
+
+	.eneba-select::picker(select) {
+		appearance: base-select;
+		width: anchor-size(width);
+		max-height: 10.9375rem;
+		padding: 0;
+		border: 0;
+		background-color: var(--color-surface-deep);
+		box-shadow: 0 2px 18px 0 rgb(40 20 80 / 0.33);
+	}
+
+	.eneba-select option {
+		min-height: 2.5rem;
+		padding-left: 0.8125rem;
+		background-color: var(--color-surface-deep);
+		color: var(--color-fg-muted);
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+
+	.eneba-select option::checkmark {
+		display: none;
+	}
+
+	.eneba-select option:checked,
+	.eneba-select option:hover,
+	.eneba-select option:focus {
+		background-color: var(--color-card);
+		color: var(--color-fg);
+	}
+}

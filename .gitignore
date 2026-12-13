@@ -1,0 +1,12 @@
+.playwright-cli/
+.playwright/
+
+.env
+
+node_modules/
+app/frontend/dist/
+
+app/testing/test-results/
+app/testing/playwright-report/
+
+ai-logs/.state/
