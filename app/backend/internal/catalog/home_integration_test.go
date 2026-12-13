@@ -43,7 +43,7 @@ func TestHomeAPI(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	homeHandler := home.NewHandler(home.NewService(home.NewRepository(pool), ""), logger)
 	catalogHandler := NewHandler(NewService(NewRepository(pool)), logger)
-	router := server.NewRouter(logger, fakePinger{}, catalogHandler, fakeSearch{}, homeHandler, fakeAuth{}, http.NotFoundHandler(), http.NotFoundHandler())
+	router := server.NewRouter(logger, fakePinger{}, catalogHandler, fakeSearch{}, homeHandler, fakeAuth{}, fakeCart{}, fakeOrders{}, http.NotFoundHandler(), http.NotFoundHandler(), http.NotFoundHandler())
 
 	tests := []struct {
 		name, path string

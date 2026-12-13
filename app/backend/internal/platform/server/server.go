@@ -47,9 +47,23 @@ type Auth interface {
 	RequireAuth(next http.Handler) http.Handler
 }
 
+type Cart interface {
+	Get(w http.ResponseWriter, r *http.Request)
+	Add(w http.ResponseWriter, r *http.Request)
+	SetQuantity(w http.ResponseWriter, r *http.Request)
+	Remove(w http.ResponseWriter, r *http.Request)
+}
+
+// Orders has the checkout and the order history. All of it needs a signed-in user.
+type Orders interface {
+	Checkout(w http.ResponseWriter, r *http.Request)
+	List(w http.ResponseWriter, r *http.Request)
+	Get(w http.ResponseWriter, r *http.Request)
+}
+
 // NewRouter wires the routes.
 // Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
-func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, auth Auth, media, frontend http.Handler) http.Handler {
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, auth Auth, cart Cart, orders Orders, live, media, frontend http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(httpx.Recover(logger))
 	r.Use(httpx.RequestLogger(logger))
@@ -68,6 +82,14 @@ func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest S
 	r.Post("/api/auth/login", auth.Login)
 	r.Post("/api/auth/logout", auth.Logout)
 	r.With(auth.RequireAuth).Get("/api/me", auth.Me)
+	r.Get("/api/cart", cart.Get)
+	r.Post("/api/cart/items", cart.Add)
+	r.Patch("/api/cart/items/{offer_id}", cart.SetQuantity)
+	r.Delete("/api/cart/items/{offer_id}", cart.Remove)
+	r.With(auth.RequireAuth).Post("/api/checkout", orders.Checkout)
+	r.With(auth.RequireAuth).Get("/api/orders", orders.List)
+	r.With(auth.RequireAuth).Get("/api/orders/{id}", orders.Get)
+	r.Method(http.MethodGet, "/ws", live)
 	r.Method(http.MethodGet, "/banners/*", media)
 	r.Method(http.MethodHead, "/banners/*", media)
 

@@ -13,6 +13,7 @@ type sharedFile struct {
 		OrdersInvalidated string `json:"ordersInvalidated"`
 	} `json:"events"`
 	AuthCookieName string `json:"authCookieName"`
+	CartCookieName string `json:"cartCookieName"`
 }
 
 // Tests run in this package folder: app/backend/internal/platform/constants.
@@ -36,6 +37,7 @@ func TestMatchesSharedConstants(t *testing.T) {
 		{"cartInvalidated", EventCartInvalidated, shared.Events.CartInvalidated},
 		{"ordersInvalidated", EventOrdersInvalidated, shared.Events.OrdersInvalidated},
 		{"authCookieName", AuthCookieName, shared.AuthCookieName},
+		{"cartCookieName", CartCookieName, shared.CartCookieName},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

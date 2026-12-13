@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import logo from '../../assets/eneba-logo.svg';
 import { AccountMenu } from '../../features/auth';
+import { CartButton } from '../../features/cart';
 import { CategoriesMenu } from '../../features/categories';
 import { SearchBar } from '../../features/search';
 
@@ -13,7 +14,8 @@ export default function Header() {
 				</Link>
 				<div className="flex min-w-0 flex-1 items-center justify-end gap-2 lg:justify-between lg:gap-4">
 					<SearchBar />
-					<div className="lg:ml-auto">
+					<div className="flex items-center gap-1 lg:ml-auto lg:gap-3">
+						<CartButton />
 						<AccountMenu />
 					</div>
 				</div>

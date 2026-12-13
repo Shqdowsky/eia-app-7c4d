@@ -34,3 +34,13 @@ One line per task. Label tasks `Task #N -> agent` so they match the logs.
 | 2026-12-12 | Task #27 | frontend-developer | Phase 5 frontend: F5.1–F5.4, plus owner request (Eneba-style signed-out header and greeting) | done |
 | 2026-12-12 | Task #28 | qa-tester | Phase 5 QA, T5.1 auth integration tests (3 of 3 pass on a temporary local PostgreSQL, no bugs) | done |
 | 2026-12-12 | Task #29 | team-lead | Phase 5 close: `api.md` status, `DECISIONS.md` D104–D108, handoff note, README, timeline | done (live check pending, D106 open) |
+| 2026-12-13 | Task #30 | orchestrator | Phase 6 discussion and split into 6a and 6b, contract (`api/openapi.yaml`, `dev.docs/api.md`), task files, `DECISIONS.md` D109–D118 | done |
+| 2026-12-13 | Task #31 | backend-developer | Phase 6a backend: B6.1–B6.4 (`cart` package, merge at sign-in) | done |
+| 2026-12-13 | Task #32 | frontend-developer | Phase 6a frontend: F6.1–F6.5, plus owner requests (`/checkout` and `/payment`, cart dropdown, "Add to cart" on cards, D120) | done |
+| 2026-12-13 | Task #33 | qa-tester | Phase 6a QA, T6.1 cart integration tests (3 of 3 pass) and T6.2 browser run, no bugs | done |
+| 2026-12-13 | Task #34 | orchestrator | Migration `0008` (`license_keys`, stock follows keys), Phase 6b decisions D121–D125, task files | done |
+| 2026-12-13 | Task #35 | backend-developer | Phase 6b backend: B6.5–B6.9 (checkout, orders, `/ws`) | done |
+| 2026-12-13 | Task #36 | frontend-developer | Phase 6b frontend: F6.6–F6.11 (payment, keys, orders, live updates) | done |
+| 2026-12-13 | Task #37 | orchestrator | Header orders icon removed at the owner's request, `DECISIONS.md` D126–D128, `api.md` status | done |
+| 2026-12-13 | Task #38 | qa-tester | Phase 6b QA, T6.3 checkout integration tests (3 of 3 pass) and T6.4 two-tab browser run, no bugs | done |
+| 2026-12-13 | Task #39 | orchestrator | Phase 6 close: `api.md` verified, handoff note, README, timeline | done (live check pending) |

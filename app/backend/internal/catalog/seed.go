@@ -126,6 +126,11 @@ func insert(ctx context.Context, tx pgx.Tx, sellers []seedSeller, products []see
 	if err != nil {
 		return fmt.Errorf("insert offers: %w", err)
 	}
+	// One key per unit of stock; the database then keeps stock_count equal to the available keys.
+	_, err = tx.Exec(ctx, "INSERT INTO license_keys (offer_id) SELECT id FROM offers, generate_series(1, stock_count)")
+	if err != nil {
+		return fmt.Errorf("insert license keys: %w", err)
+	}
 
 	now := time.Now()
 	var sales [][]any

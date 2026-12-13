@@ -3,7 +3,9 @@ package httpx
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,6 +14,8 @@ import (
 
 	"github.com/go-chi/chi/v5/middleware"
 )
+
+const maxBody = 4 << 10
 
 type errorBody struct {
 	Error errorDetail `json:"error"`
@@ -54,6 +58,37 @@ func QueryInt(q url.Values, name string, lowest int) (*int, error) {
 		return nil, fmt.Errorf("%s must be a whole number, at least %d", name, lowest)
 	}
 	return &n, nil
+}
+
+// SameOrigin refuses requests sent by another site's page. A missing Origin header is allowed.
+func SameOrigin(w http.ResponseWriter, r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	if u, err := url.Parse(origin); err == nil && strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	WriteError(w, http.StatusForbidden, "bad_origin", "request from another origin")
+	return false
+}
+
+// RequireJSON refuses a body that is not declared as JSON.
+func RequireJSON(w http.ResponseWriter, r *http.Request) bool {
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err == nil && mediaType == "application/json" {
+		return true
+	}
+	WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
+	return false
+}
+
+// DecodeJSON reads one JSON value of at most 4 KB from the body into dst.
+func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, dst)
 }
 
 func NotFound(w http.ResponseWriter, _ *http.Request) {

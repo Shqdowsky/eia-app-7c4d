@@ -2,15 +2,11 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"math"
-	"mime"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -19,10 +15,7 @@ import (
 	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
 )
 
-const (
-	maxBody           = 4 << 10
-	requestsPerMinute = 10
-)
+const requestsPerMinute = 10
 
 type userIDKey struct{}
 
@@ -32,15 +25,19 @@ func UserID(ctx context.Context) (int64, bool) {
 	return id, ok
 }
 
+// SignInHook runs after a successful register or login, before the response is written.
+type SignInHook func(w http.ResponseWriter, r *http.Request, userID int64)
+
 type Handler struct {
 	service    *Service
 	logger     *slog.Logger
 	production bool
 	limiter    *limiter
+	onSignIn   SignInHook
 }
 
-func NewHandler(service *Service, logger *slog.Logger, production bool) *Handler {
-	return &Handler{service: service, logger: logger, production: production,
+func NewHandler(service *Service, logger *slog.Logger, production bool, onSignIn SignInHook) *Handler {
+	return &Handler{service: service, logger: logger, production: production, onSignIn: onSignIn,
 		limiter: newLimiter(requestsPerMinute, time.Minute)}
 }
 
@@ -58,7 +55,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		h.internalError(w, "register", err)
 	default:
-		h.signIn(w, http.StatusCreated, user)
+		h.signIn(w, r, http.StatusCreated, user)
 	}
 }
 
@@ -74,12 +71,12 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		h.internalError(w, "log in", err)
 	default:
-		h.signIn(w, http.StatusOK, user)
+		h.signIn(w, r, http.StatusOK, user)
 	}
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(w, r) {
+	if !httpx.SameOrigin(w, r) {
 		return
 	}
 	http.SetCookie(w, h.cookie("", -1))
@@ -118,11 +115,7 @@ func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 
 // credentials runs the checks shared by register and login, and reads the body.
 func (h *Handler) credentials(w http.ResponseWriter, r *http.Request) (email, password string, ok bool) {
-	if !sameOrigin(w, r) {
-		return "", "", false
-	}
-	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		httpx.WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
+	if !httpx.SameOrigin(w, r) || !httpx.RequireJSON(w, r) {
 		return "", "", false
 	}
 	if allowed, retryAfter := h.limiter.allow(h.clientIP(r)); !allowed {
@@ -135,11 +128,7 @@ func (h *Handler) credentials(w http.ResponseWriter, r *http.Request) (email, pa
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-	if err == nil {
-		err = json.Unmarshal(data, &body)
-	}
-	if err != nil || body.Email == "" || body.Password == "" {
+	if err := httpx.DecodeJSON(w, r, &body); err != nil || body.Email == "" || body.Password == "" {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", "send a JSON body with email and password")
 		return "", "", false
 	}
@@ -163,13 +152,14 @@ func (h *Handler) clientIP(r *http.Request) string {
 	return host
 }
 
-func (h *Handler) signIn(w http.ResponseWriter, status int, user User) {
+func (h *Handler) signIn(w http.ResponseWriter, r *http.Request, status int, user User) {
 	token, err := h.service.IssueToken(user.ID)
 	if err != nil {
 		h.internalError(w, "issue token", err)
 		return
 	}
 	http.SetCookie(w, h.cookie(token, int(tokenLifetime.Seconds())))
+	h.onSignIn(w, r, user.ID)
 	httpx.WriteJSON(w, status, user)
 }
 
@@ -188,19 +178,6 @@ func (h *Handler) cookie(value string, maxAge int) *http.Cookie {
 func (h *Handler) internalError(w http.ResponseWriter, action string, err error) {
 	h.logger.Error(action, "error", err)
 	httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
-}
-
-// sameOrigin refuses requests sent by another site's page. A missing Origin header is allowed.
-func sameOrigin(w http.ResponseWriter, r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true
-	}
-	if u, err := url.Parse(origin); err == nil && strings.EqualFold(u.Host, r.Host) {
-		return true
-	}
-	httpx.WriteError(w, http.StatusForbidden, "bad_origin", "request from another origin")
-	return false
 }
 
 func unauthorized(w http.ResponseWriter) {

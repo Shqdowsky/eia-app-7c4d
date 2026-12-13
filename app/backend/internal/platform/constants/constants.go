@@ -5,4 +5,5 @@ const (
 	EventCartInvalidated   = "cart.invalidated"
 	EventOrdersInvalidated = "orders.invalidated"
 	AuthCookieName         = "eia_session"
+	CartCookieName         = "eia_cart"
 )

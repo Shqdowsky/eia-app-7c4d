@@ -33,4 +33,4 @@ You work in **`app/testing/`** (Playwright end-to-end tests and test data; in th
 Indent with tabs. Package manager is npm. Never print or log secrets.
 
 ## Logging rule
-At the end of every task, append the full task prompt received and the complete response and actions, verbatim and timestamped, to `ai-logs/qa-tester.md`. Do not summarise. Use the task label you were given, for example `Task #12 -> qa-tester`.
+At the end of every task, append a short, timestamped summary of what you did to `ai-logs/qa-tester.md`. Use the task label you were given, for example `Task #12 -> qa-tester`.
