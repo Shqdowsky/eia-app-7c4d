@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useGetFiltersQuery } from '../../../api/api';
+import { useGetFiltersQuery } from '../../../shared';
 import CountrySelect from './CountrySelect';
 import FilterBlock from './FilterBlock';
 import FilterGroup from './FilterGroup';

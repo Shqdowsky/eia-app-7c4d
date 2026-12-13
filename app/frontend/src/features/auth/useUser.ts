@@ -1,4 +1,4 @@
-import { useGetMeQuery } from '../../api/api';
+import { useGetMeQuery } from './api/authApi';
 
 export function useUser() {
 	const { data, error, isLoading, refetch } = useGetMeQuery();

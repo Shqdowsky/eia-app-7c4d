@@ -1,17 +1,9 @@
 import { vi } from 'vitest';
-import type { Cart, CartItem } from '../api/cart';
-import type { Order, OrderItem } from '../api/orders';
-import type {
-	FilterOptions,
-	FilterValue,
-	HomeBanner,
-	HomeCategory,
-	ProductDetail,
-	ProductList,
-	ProductOffer,
-	ProductSummary,
-	SearchSuggestion,
-} from '../api/catalog';
+import type { Cart, CartItem } from '../features/cart';
+import type { Order, OrderItem } from '../features/orders';
+import type { FilterOptions, FilterValue, ProductDetail, ProductList, ProductOffer, ProductSummary } from '../shared';
+import type { SearchSuggestion } from '../features/search';
+import type { HomeBanner, HomeCategory } from '../features/home';
 
 export function product(overrides: Partial<ProductSummary> = {}): ProductSummary {
 	return {

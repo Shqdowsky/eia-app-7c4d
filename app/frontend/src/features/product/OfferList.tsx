@@ -1,5 +1,4 @@
-import type { ProductOffer } from '../../api/catalog';
-import { formatPrice } from '../../shared';
+import { CartIcon, formatPrice, type ProductOffer } from '../../shared';
 
 function byRatingThenPrice(a: ProductOffer, b: ProductOffer) {
 	return b.seller_rating - a.seller_rating || a.price_cents - b.price_cents || a.id - b.id;
@@ -7,10 +6,11 @@ function byRatingThenPrice(a: ProductOffer, b: ProductOffer) {
 
 interface Actions {
 	onBuyNow: (offerId: number) => void;
+	onAddToCart: (offerId: number) => void;
 	busy: boolean;
 }
 
-function OfferRow({ offer: { id, seller_name, seller_rating, price_cents, currency, stock_count }, onBuyNow, busy }: Actions & { offer: ProductOffer }) {
+function OfferRow({ offer: { id, seller_name, seller_rating, price_cents, currency, stock_count }, onBuyNow, onAddToCart, busy }: Actions & { offer: ProductOffer }) {
 	return (
 		<li className="flex items-center gap-3 bg-surface p-3">
 			<div className="flex-1">
@@ -28,6 +28,16 @@ function OfferRow({ offer: { id, seller_name, seller_rating, price_cents, curren
 				className="h-8 shrink-0 cursor-pointer bg-accent px-4 text-xs font-extrabold text-on-accent aria-disabled:cursor-wait aria-disabled:opacity-60"
 			>
 				Buy now
+			</button>
+			<button
+				type="button"
+				aria-label={`Add to cart: ${seller_name}`}
+				title="Add to cart"
+				aria-disabled={busy}
+				onClick={() => onAddToCart(id)}
+				className="flex size-8 shrink-0 cursor-pointer items-center justify-center border border-badge hover:bg-fg/10 aria-disabled:cursor-wait aria-disabled:opacity-60"
+			>
+				<CartIcon className="size-5" />
 			</button>
 		</li>
 	);

@@ -1,4 +1,4 @@
-import type { ListKey } from '../../../api/catalog';
+import type { ListKey } from '../api/storeApi';
 import { formatPrice } from '../../../shared';
 import { useStoreParams } from '../hooks/useStoreParams';
 

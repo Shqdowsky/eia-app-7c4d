@@ -1,4 +1,4 @@
-import type { OrderItem } from '../../../api/orders';
+import type { OrderItem } from '../api/ordersApi';
 import { ProductCover } from '../../../shared';
 import CopyKey from './CopyKey';
 

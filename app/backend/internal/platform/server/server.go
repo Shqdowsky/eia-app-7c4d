@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -61,48 +60,75 @@ type Orders interface {
 	Get(w http.ResponseWriter, r *http.Request)
 }
 
+// Deps is everything the router serves.
+type Deps struct {
+	Logger   *slog.Logger
+	DB       health.Pinger
+	Catalog  Catalog
+	Suggest  Suggest
+	Home     Home
+	Auth     Auth
+	Cart     Cart
+	Orders   Orders
+	Live     http.Handler
+	Media    http.Handler
+	Frontend http.Handler
+}
+
 // NewRouter wires the routes.
 // Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
-func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, auth Auth, cart Cart, orders Orders, live, media, frontend http.Handler) http.Handler {
+func NewRouter(d Deps) http.Handler {
 	r := chi.NewRouter()
-	r.Use(httpx.Recover(logger))
-	r.Use(httpx.RequestLogger(logger))
+	r.Use(httpx.Recover(d.Logger), httpx.RequestLogger(d.Logger))
 
-	r.Get("/healthz", health.Handler(db))
-	r.Get("/api/products", catalog.ListProducts)
-	r.Get("/api/products/{slug}", catalog.Product)
-	r.Get("/api/filters", catalog.Filters)
-	r.Get("/api/search/suggest", suggest.Suggest)
-	r.Get("/api/home/banners", home.Banners)
-	r.Get("/api/home/categories", home.Categories)
-	r.Get("/api/home/best-sellers", home.BestSellers)
-	r.Get("/api/home/popular", home.Popular)
-	r.Get("/api/home/genres", home.Genres)
-	r.Post("/api/auth/register", auth.Register)
-	r.Post("/api/auth/login", auth.Login)
-	r.Post("/api/auth/logout", auth.Logout)
-	r.With(auth.RequireAuth).Get("/api/me", auth.Me)
-	r.Get("/api/cart", cart.Get)
-	r.Post("/api/cart/items", cart.Add)
-	r.Patch("/api/cart/items/{offer_id}", cart.SetQuantity)
-	r.Delete("/api/cart/items/{offer_id}", cart.Remove)
-	r.With(auth.RequireAuth).Post("/api/checkout", orders.Checkout)
-	r.With(auth.RequireAuth).Get("/api/orders", orders.List)
-	r.With(auth.RequireAuth).Get("/api/orders/{id}", orders.Get)
-	r.Method(http.MethodGet, "/ws", live)
-	r.Method(http.MethodGet, "/banners/*", media)
-	r.Method(http.MethodHead, "/banners/*", media)
+	r.Get("/healthz", health.Handler(d.DB))
+	r.Route("/api", d.apiRoutes)
 
-	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
-			httpx.NotFound(w, req)
-			return
-		}
-		frontend.ServeHTTP(w, req)
-	})
+	r.Method(http.MethodGet, "/ws", d.Live)
+	r.Method(http.MethodGet, "/banners/*", d.Media)
+	r.Method(http.MethodHead, "/banners/*", d.Media)
+
+	r.NotFound(d.Frontend.ServeHTTP)
 	r.MethodNotAllowed(httpx.MethodNotAllowed)
 
 	return r
+}
+
+func (d Deps) apiRoutes(r chi.Router) {
+	r.NotFound(httpx.NotFound) // unknown API paths never reach the frontend
+
+	r.Get("/products", d.Catalog.ListProducts)
+	r.Get("/products/{slug}", d.Catalog.Product)
+	r.Get("/filters", d.Catalog.Filters)
+	r.Get("/search/suggest", d.Suggest.Suggest)
+
+	r.Route("/home", func(r chi.Router) {
+		r.Get("/banners", d.Home.Banners)
+		r.Get("/categories", d.Home.Categories)
+		r.Get("/best-sellers", d.Home.BestSellers)
+		r.Get("/popular", d.Home.Popular)
+		r.Get("/genres", d.Home.Genres)
+	})
+
+	r.Route("/auth", func(r chi.Router) {
+		r.Post("/register", d.Auth.Register)
+		r.Post("/login", d.Auth.Login)
+		r.Post("/logout", d.Auth.Logout)
+	})
+
+	r.Get("/cart", d.Cart.Get)
+	r.Post("/cart/items", d.Cart.Add)
+	r.Patch("/cart/items/{offer_id}", d.Cart.SetQuantity)
+	r.Delete("/cart/items/{offer_id}", d.Cart.Remove)
+
+	r.Group(func(r chi.Router) {
+		r.Use(d.Auth.RequireAuth)
+
+		r.Get("/me", d.Auth.Me)
+		r.Post("/checkout", d.Orders.Checkout)
+		r.Get("/orders", d.Orders.List)
+		r.Get("/orders/{id}", d.Orders.Get)
+	})
 }
 
 func NewHTTPServer(addr string, handler http.Handler) *http.Server {

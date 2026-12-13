@@ -1,6 +1,5 @@
 import { useParams } from 'react-router';
-import { useGetOrderQuery } from '../api/api';
-import { LightPage, OrderDetails, OrderState } from '../features/orders';
+import { LightPage, OrderDetails, OrderState, useGetOrderQuery } from '../features/orders';
 
 export default function OrderPage() {
 	const { id = '' } = useParams();

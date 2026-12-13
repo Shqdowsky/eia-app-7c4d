@@ -1,17 +1,19 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { Link } from 'react-router';
-import { useAddCartItemMutation, useLazyGetProductQuery } from '../api/api';
-import type { ProductSummary } from '../api/catalog';
-import { cartErrorMessage, openCartPanel } from '../features/cart';
+import { cartErrorMessage, openCartAdded, useAddCartItemMutation } from '../features/cart';
+import { useLazyGetProductQuery, type ProductSummary } from './api/catalogApi';
 import { formatPrice } from './formatPrice';
 import ProductCover from './ProductCover';
+import { useAutoDismiss } from './useAutoDismiss';
 
 export default function ProductCard({ product }: { product: ProductSummary }) {
 	const { slug, name, platform, region, cover_url, price_from_cents, currency, offers_count } = product;
 	const [getProduct, { isFetching }] = useLazyGetProductQuery();
 	const [addItem, { isLoading: adding }] = useAddCartItemMutation();
 	const [error, setError] = useState('');
+	const clearError = useCallback(() => setError(''), []);
+	useAutoDismiss(error, clearError);
 	const dispatch = useDispatch();
 	const busy = isFetching || adding;
 	const to = `/products/${slug}`;
@@ -25,7 +27,7 @@ export default function ProductCard({ product }: { product: ProductSummary }) {
 			const [best] = offers.filter((offer) => offer.stock_count > 0).sort((a, b) => a.price_cents - b.price_cents);
 			if (!best) return setError('This item is out of stock.');
 			await addItem(best.id).unwrap();
-			dispatch(openCartPanel());
+			dispatch(openCartAdded());
 		} catch (failure) {
 			setError(cartErrorMessage(failure));
 		}

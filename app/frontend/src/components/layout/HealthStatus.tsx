@@ -1,4 +1,4 @@
-import { useGetHealthQuery } from '../../api/api';
+import { useGetHealthQuery } from './healthApi';
 
 export default function HealthStatus() {
 	const { data, isError } = useGetHealthQuery();

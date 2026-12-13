@@ -2,10 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test } from 'vitest';
 import doc from '../../../../../docs/eneba-categories.md?raw';
-import { toSearchParams } from '../../api/catalog';
+import { parseStoreParams, toSearchParams } from '../store';
 import { mockApi } from '../../test/mockApi';
 import { renderRoute } from '../../test/render';
-import { parseStoreParams } from '../store';
 import { categories, type Category } from './menu';
 
 // jsdom has no modal dialogs.

@@ -29,13 +29,13 @@ async function addFromCard(offers: ReturnType<typeof offer>[]) {
 	return added;
 }
 
-test('"Add to cart" adds the cheapest offer in stock and opens the cart', async () => {
+test('"Add to cart" adds the cheapest offer in stock and says so', async () => {
 	const added = await addFromCard([
 		offer({ id: 1, price_cents: 900 }),
 		offer({ id: 2, price_cents: 500, stock_count: 0 }),
 		offer({ id: 3, price_cents: 700 }),
 	]);
-	expect(await screen.findByRole('dialog', { name: 'My shopping cart' })).toBeInTheDocument();
+	expect(await screen.findByRole('dialog', { name: 'Added to cart' })).toBeInTheDocument();
 	expect(added).toEqual([3]);
 });
 

@@ -1,5 +1,4 @@
-import { useGetOrdersQuery } from '../api/api';
-import { LightPage, OrderList } from '../features/orders';
+import { LightPage, OrderList, useGetOrdersQuery } from '../features/orders';
 
 export default function OrdersPage() {
 	const { data, isError, refetch } = useGetOrdersQuery();

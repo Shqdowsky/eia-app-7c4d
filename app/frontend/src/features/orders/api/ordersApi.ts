@@ -1,3 +1,5 @@
+import { api } from '../../../api/base';
+
 export type PaymentMethod = 'card' | 'paypal' | 'bank';
 
 export const METHOD_NAMES: Record<PaymentMethod, string> = {
@@ -33,3 +35,27 @@ export interface CheckoutRequest {
 	test_card?: 'success' | 'declined';
 	expected_total_cents: number;
 }
+
+export const ordersApi = api.injectEndpoints({
+	endpoints: (build) => ({
+		// After a failure too: a changed cart is the usual reason, and a lost answer may mean the order exists.
+		checkout: build.mutation<Order, CheckoutRequest>({
+			query: (body) => ({ url: 'api/checkout', method: 'POST', body }),
+			invalidatesTags: ['Cart', 'Orders'],
+		}),
+		getOrders: build.query<{ items: Order[] }, void>({
+			query: () => 'api/orders',
+			providesTags: ['Orders'],
+		}),
+		getOrder: build.query<Order, string>({
+			query: (id) => `api/orders/${encodeURIComponent(id)}`,
+			providesTags: ['Orders'],
+		}),
+	}),
+});
+
+export const {
+	useCheckoutMutation,
+	useGetOrdersQuery,
+	useGetOrderQuery,
+} = ordersApi;

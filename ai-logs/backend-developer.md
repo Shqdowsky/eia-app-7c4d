@@ -1463,3 +1463,9 @@ Checks are done. I will stop the temporary database, remove my scratch files, an
 
 [Result: ok]
 
+
+## Router cleanup -> backend-developer (2026-12-13 19:42:21 +0200)
+
+- `server.NewRouter` now takes a `server.Deps` struct; API routes moved to `apiRoutes`, with `/home` and `/auth` sub-routes and one `RequireAuth` group. `/api` has its own JSON 404.
+- Updated the callers: `cmd/server/main.go`, `server_test.go` and five `catalog/*_integration_test.go` files. The protected-route test now also covers checkout and orders.
+- `gofmt`, `go vet`, `go build` and `go test -p 1 ./...` against a temporary Postgres all pass.

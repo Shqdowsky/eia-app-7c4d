@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import type { HomeProducts } from '../../api/catalog';
+import type { HomeProducts } from './api/homeApi';
 import { Chevron, ProductCard } from '../../shared';
 import HomeBlock from './HomeBlock';
 import Section, { outlineButtonClass } from './Section';

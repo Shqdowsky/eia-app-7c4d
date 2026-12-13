@@ -1,5 +1,5 @@
 import { useSearchParams, type NavigateOptions } from 'react-router';
-import { LIST_KEYS, SORTS, toSearchParams, type ListKey, type StoreParams } from '../../../api/catalog';
+import { LIST_KEYS, SORTS, toSearchParams, type ListKey, type StoreParams } from '../api/storeApi';
 
 // The API rejects a longer q.
 const MAX_QUERY = 100;

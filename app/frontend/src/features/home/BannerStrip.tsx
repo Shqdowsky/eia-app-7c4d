@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from 'react';
 import { Link } from 'react-router';
-import { useGetHomeBannersQuery } from '../../api/api';
+import { useGetHomeBannersQuery } from './api/homeApi';
 import HomeBlock from './HomeBlock';
 
 const imageClass = 'absolute inset-0 bg-cover bg-center transition-opacity duration-250 motion-reduce:transition-none';

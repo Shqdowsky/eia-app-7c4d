@@ -130,8 +130,32 @@ func TestRouter(t *testing.T) {
 	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("frontend"))
 	})
-	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, fakeCart{}, fakeOrders{}, live, media, frontend)
-	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, fakeCart{}, fakeOrders{}, live, media, frontend)
+	healthy := NewRouter(Deps{
+		Logger:   discard,
+		DB:       fakePinger{},
+		Catalog:  fakeCatalog{},
+		Suggest:  fakeSearch{},
+		Home:     fakeHome{},
+		Auth:     fakeAuth{},
+		Cart:     fakeCart{},
+		Orders:   fakeOrders{},
+		Live:     live,
+		Media:    media,
+		Frontend: frontend,
+	})
+	broken := NewRouter(Deps{
+		Logger:   discard,
+		DB:       fakePinger{err: errors.New("down")},
+		Catalog:  fakeCatalog{},
+		Suggest:  fakeSearch{},
+		Home:     fakeHome{},
+		Auth:     fakeAuth{},
+		Cart:     fakeCart{},
+		Orders:   fakeOrders{},
+		Live:     live,
+		Media:    media,
+		Frontend: frontend,
+	})
 
 	tests := []struct {
 		name       string
@@ -191,13 +215,34 @@ func TestRouter(t *testing.T) {
 	}
 }
 
-func TestOnlyMeIsProtected(t *testing.T) {
-	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, fakeCart{}, fakeOrders{}, live, media, http.NotFoundHandler())
-	for target, want := range map[string]string{"/api/me": "yes", "/api/products": ""} {
+func TestProtectedRoutes(t *testing.T) {
+	router := NewRouter(Deps{
+		Logger:   discard,
+		DB:       fakePinger{},
+		Catalog:  fakeCatalog{},
+		Suggest:  fakeSearch{},
+		Home:     fakeHome{},
+		Auth:     fakeAuth{},
+		Cart:     fakeCart{},
+		Orders:   fakeOrders{},
+		Live:     live,
+		Media:    media,
+		Frontend: http.NotFoundHandler(),
+	})
+	tests := []struct{ method, target, want string }{
+		{http.MethodGet, "/api/me", "yes"},
+		{http.MethodPost, "/api/checkout", "yes"},
+		{http.MethodGet, "/api/orders", "yes"},
+		{http.MethodGet, "/api/orders/7", "yes"},
+		{http.MethodGet, "/api/products", ""},
+		{http.MethodGet, "/api/cart", ""},
+		{http.MethodPost, "/api/auth/login", ""},
+	}
+	for _, tt := range tests {
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
-		if got := rec.Header().Get("X-Protected"); got != want {
-			t.Errorf("%s: protected = %q, want %q", target, got, want)
+		router.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.target, nil))
+		if got := rec.Header().Get("X-Protected"); got != tt.want {
+			t.Errorf("%s %s: protected = %q, want %q", tt.method, tt.target, got, tt.want)
 		}
 	}
 }
@@ -206,7 +251,19 @@ func TestRouterPanicReturnsJSON500(t *testing.T) {
 	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("boom")
 	})
-	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, fakeCart{}, fakeOrders{}, live, media, frontend)
+	router := NewRouter(Deps{
+		Logger:   discard,
+		DB:       fakePinger{},
+		Catalog:  fakeCatalog{},
+		Suggest:  fakeSearch{},
+		Home:     fakeHome{},
+		Auth:     fakeAuth{},
+		Cart:     fakeCart{},
+		Orders:   fakeOrders{},
+		Live:     live,
+		Media:    media,
+		Frontend: frontend,
+	})
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))

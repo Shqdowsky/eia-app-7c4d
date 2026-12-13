@@ -1,7 +1,6 @@
-import { useState } from 'react';
-import { useRemoveCartItemMutation, useSetCartQuantityMutation } from '../../../api/api';
-import type { CartItem } from '../../../api/cart';
-import { formatPrice, ProductCover } from '../../../shared';
+import { useCallback, useState } from 'react';
+import { useRemoveCartItemMutation, useSetCartQuantityMutation, type CartItem } from '../api/cartApi';
+import { formatPrice, ProductCover, useAutoDismiss } from '../../../shared';
 import { cartErrorMessage } from '../utils/cartErrorMessage';
 
 // aria-disabled, not disabled: a disabled button would drop keyboard focus.
@@ -25,6 +24,8 @@ export default function CartLines({ items, soldBy = false, large = false, onRemo
 	const [setQuantity, { isLoading: saving }] = useSetCartQuantityMutation();
 	const [remove, { isLoading: removing }] = useRemoveCartItemMutation();
 	const [error, setError] = useState('');
+	const clearError = useCallback(() => setError(''), []);
+	useAutoDismiss(error, clearError);
 	// One write at a time, so answers cannot arrive out of order.
 	const busy = saving || removing;
 
