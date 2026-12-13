@@ -1,4 +1,4 @@
-import type { SortValue } from '../../../api/catalog';
+import type { SortValue } from '../api/storeApi';
 
 const LABELS: Record<SortValue, string> = {
 	relevance: 'Relevance',

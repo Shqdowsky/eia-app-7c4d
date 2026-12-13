@@ -11,6 +11,10 @@ General rules for every task:
 - Tests must be deterministic: no fixed sleeps, wait on conditions.
 - Never copy cookie, token or secret values into reports or logs.
 
+## Phase 7: Styling, hardening, delivery
+
+**No tester tasks.** The owner checks everything and makes the changes themselves. The qa-tester starts no Phase 7 work, including the regression and accessibility checks in `PROJECT_PLAN.md`; if the owner asks for one specific check, do only that, under the general rules above. The Phase 6 tasks below are done.
+
 ## Phase 6a: Cart and payment page
 
 Two tasks. CI is still missing (D51).

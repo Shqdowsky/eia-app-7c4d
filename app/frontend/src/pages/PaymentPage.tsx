@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import { Navigate } from 'react-router';
-import { useCheckoutMutation, useGetCartQuery } from '../api/api';
-import { METHOD_NAMES, type CheckoutRequest, type PaymentMethod } from '../api/orders';
-import { cartErrorCode, CartLines, CartStatus } from '../features/cart';
+import { useCheckoutMutation, METHOD_NAMES, type CheckoutRequest, type PaymentMethod } from '../features/orders';
+import { cartErrorCode, CartLines, CartStatus, useGetCartQuery } from '../features/cart';
 import { formatPrice } from '../shared';
 
 const METHODS = Object.keys(METHOD_NAMES) as PaymentMethod[];

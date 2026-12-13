@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { useSearchSuggestQuery } from '../../api/api';
-import type { SearchSuggestion } from '../../api/catalog';
+import { useSearchSuggestQuery, type SearchSuggestion } from './api/searchApi';
 import { BackIcon, CloseIcon, SearchIcon } from './Icons';
 import { optionId, ProductSuggestions, RecentSearches } from './SuggestionList';
 import { useDebounced } from './useDebounced';

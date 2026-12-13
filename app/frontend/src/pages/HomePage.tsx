@@ -1,5 +1,11 @@
-import { useGetBestSellersQuery, useGetPopularQuery } from '../api/api';
-import { BannerStrip, CategorySlider, GenreSquares, ProductSlider } from '../features/home';
+import {
+	BannerStrip,
+	CategorySlider,
+	GenreSquares,
+	ProductSlider,
+	useGetBestSellersQuery,
+	useGetPopularQuery,
+} from '../features/home';
 
 export default function HomePage() {
 	const recommended = useGetBestSellersQuery({ limit: 5 });

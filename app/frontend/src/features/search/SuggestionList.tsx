@@ -1,4 +1,4 @@
-import type { SearchSuggestion } from '../../api/catalog';
+import type { SearchSuggestion } from './api/searchApi';
 import { formatPrice, ProductCover } from '../../shared';
 import { ClockIcon, CloseIcon } from './Icons';
 

@@ -54,7 +54,8 @@ function Drawer({ onClose }: { onClose: () => void }) {
 						×
 					</button>
 				</div>
-				<ul className="flex-1 overflow-y-auto py-2">
+				{/* relative keeps the absolutely positioned sr-only text inside this scroll area, not the dialog's. */}
+				<ul className="relative flex-1 overflow-y-auto py-2">
 					{(current?.items ?? categories).map((item) => (
 						<li key={item.name}>
 							{item.items ? (

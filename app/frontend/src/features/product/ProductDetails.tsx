@@ -1,5 +1,4 @@
-import type { ProductDetail } from '../../api/catalog';
-import { ProductCover } from '../../shared';
+import { ProductCover, type ProductDetail } from '../../shared';
 import RegionCheck from './RegionCheck';
 
 const badgeClass = 'rounded-pill border border-fg-muted px-2 text-fg-secondary';
@@ -31,12 +30,6 @@ export default function ProductDetails({ product }: { product: ProductDetail }) 
 						<p className="font-bold">Digital key</p>
 						<p className="text-fg-secondary">
 							This is a digital edition of the product (CD-KEY). <span className="text-discount">Instant delivery</span>
-						</p>
-					</div>
-					<div className="text-sm">
-						<p className="font-bold">Instant refunds</p>
-						<p className="text-fg-secondary">
-							Unlike in other marketplaces, get an instant refund for unviewed keys, under the Vendor's refund terms.
 						</p>
 					</div>
 				</div>

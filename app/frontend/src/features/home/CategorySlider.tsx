@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Link } from 'react-router';
-import { useGetHomeCategoriesQuery } from '../../api/api';
+import { useGetHomeCategoriesQuery } from './api/homeApi';
 import { Chevron } from '../../shared';
 import HomeBlock from './HomeBlock';
 import { categoryIcons, GenericCategoryIcon } from './icons/categoryIcons';

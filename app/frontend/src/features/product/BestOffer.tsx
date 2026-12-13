@@ -1,5 +1,4 @@
-import type { ProductOffer } from '../../api/catalog';
-import { formatPrice } from '../../shared';
+import { formatPrice, type ProductOffer } from '../../shared';
 
 interface Props {
 	offers: ProductOffer[];

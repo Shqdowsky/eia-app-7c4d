@@ -2647,3 +2647,24 @@ Last, a quick check that my types match what the backend agent is building.
 
 [Result: ok]
 
+
+## 2026-12-13 Refactor: split API -> frontend-developer
+
+Split `app/frontend/src/api/api.ts` into one `injectEndpoints` slice per feature (auth, cart, orders, catalog, home, health) and updated imports. No behaviour change. Lint, typecheck, 202/202 tests and build pass.
+
+## 2026-12-13 Refactor: API into feature folders -> frontend-developer
+
+Moved each API slice into its feature folder; `src/api/` now holds only `base.ts`. Shared catalog endpoints went to `shared/api/`, health next to `HealthStatus`. No behaviour change. Updated the `organizing-frontend-features` skill. Lint, typecheck, build pass; 202/202 tests on the last run, earlier runs had load timeouts.
+
+## 2026-12-13 Fix: categories menu double scroll -> frontend-developer
+
+`sr-only` spans had no positioned ancestor inside the list, so they stretched the dialog (1012 px in 720). Added `relative` to the list; the dialog is 720 in 720 afterwards. Lint, typecheck, 202/202 tests, build pass.
+
+## 2026-12-13 Cart changes (owner) -> frontend-developer
+
+- Added a cart button to each offer row; moved the cart icon to `shared/CartIcon`.
+- Removed the "Instant refunds" block from the product page.
+- Cart warnings now close after 2 s (`shared/useAutoDismiss`).
+- Added the "Added to cart" pop-up after eneba.com; adding no longer opens the cart dropdown.
+- "Could not update the cart" on product cards: the running dev server served a half-updated `ProductCard`. Touched the changed files so it reloaded them; no code change.
+- Last run: lint, typecheck, 203/203 tests, build pass.

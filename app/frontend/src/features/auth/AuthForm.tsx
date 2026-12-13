@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { Link, useLocation } from 'react-router';
-import { useLoginMutation, useRegisterMutation } from '../../api/api';
+import { useLoginMutation, useRegisterMutation } from './api/authApi';
 
 const COPY = {
 	login: { title: 'Log in', question: 'New user?', other: 'Create one', to: '/register', button: 'Log in', password: 'current-password' },

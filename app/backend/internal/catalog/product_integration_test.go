@@ -68,7 +68,19 @@ func TestProductDetailAPI(t *testing.T) {
 	}
 
 	handler := NewHandler(NewService(NewRepository(pool)), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, fakeHome{}, fakeAuth{}, fakeCart{}, fakeOrders{}, http.NotFoundHandler(), http.NotFoundHandler(), http.NotFoundHandler())
+	router := server.NewRouter(server.Deps{
+		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		DB:       fakePinger{},
+		Catalog:  handler,
+		Suggest:  fakeSearch{},
+		Home:     fakeHome{},
+		Auth:     fakeAuth{},
+		Cart:     fakeCart{},
+		Orders:   fakeOrders{},
+		Live:     http.NotFoundHandler(),
+		Media:    http.NotFoundHandler(),
+		Frontend: http.NotFoundHandler(),
+	})
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

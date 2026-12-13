@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { useLogoutMutation } from '../../api/api';
+import { useLogoutMutation } from './api/authApi';
 import { Chevron } from '../../shared';
 import { useUser } from './useUser';
 
