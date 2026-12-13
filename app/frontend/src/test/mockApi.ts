@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { Cart, CartItem } from '../api/cart';
 import type {
 	FilterOptions,
 	FilterValue,
@@ -96,6 +97,7 @@ export function mockApi(
 		const url = new URL(request.url);
 		if (url.pathname === '/api/filters') return json(filters);
 		if (url.pathname === '/api/me') return json(unauthorized, 401);
+		if (url.pathname === '/api/cart') return json(cart());
 		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
 		const slug = url.pathname.match(/^\/api\/products\/(.+)$/)?.[1];
 		if (slug !== undefined) {
@@ -146,6 +148,7 @@ export function mockHome(overrides: {
 		const url = new URL(request.url);
 		if (url.pathname === '/api/filters') return json(filters);
 		if (url.pathname === '/api/me') return json(unauthorized, 401);
+		if (url.pathname === '/api/cart') return json(cart());
 		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
 		if (url.pathname === '/api/home/banners') return json({ items: banners }, status.banners ?? 200);
 		if (url.pathname === '/api/home/categories') return json({ items: categories }, status.categories ?? 200);
@@ -178,6 +181,7 @@ export function mockSearch(
 		const url = new URL(request.url);
 		if (url.pathname === '/api/filters') return json(filters);
 		if (url.pathname === '/api/me') return json(unauthorized, 401);
+		if (url.pathname === '/api/cart') return json(cart());
 		if (url.pathname === '/healthz') return json({ status: 'ok', db: 'ok' });
 		const detail = url.pathname.match(/^\/api\/products\/(.+)$/);
 		if (detail) return json(productDetail({ slug: decodeURIComponent(detail[1]) }));
@@ -198,6 +202,7 @@ export function mockAuth({ signedIn = false, failure }: { signedIn?: boolean; fa
 	vi.stubGlobal('fetch', async (request: Request) => {
 		const { pathname } = new URL(request.url);
 		if (pathname === '/api/me') return signedIn ? json(user) : json(unauthorized, 401);
+		if (pathname === '/api/cart') return json(cart());
 		if (!pathname.startsWith('/api/auth/')) return json(notFound, 404);
 		const text = await request.text();
 		posts.push({ path: pathname, body: text ? JSON.parse(text) : undefined });
@@ -214,4 +219,81 @@ export function mockAuth({ signedIn = false, failure }: { signedIn?: boolean; fa
 		return json(user, pathname === '/api/auth/register' ? 201 : 200);
 	});
 	return posts;
+}
+
+export function cartItem(overrides: Partial<CartItem> = {}): CartItem {
+	const item = {
+		offer_id: 1,
+		product_slug: 'star-farm',
+		name: 'Star Farm',
+		platform: 'Steam',
+		region: 'Global',
+		cover_url: null,
+		seller_name: 'KeyVault',
+		price_cents: 599,
+		currency: 'EUR',
+		quantity: 1,
+		max_quantity: 10,
+		available: true,
+		...overrides,
+	};
+	return { line_total_cents: item.price_cents * item.quantity, ...item };
+}
+
+export function cart(items: CartItem[] = []): Cart {
+	const available = items.filter((item) => item.available);
+	return {
+		items,
+		count: available.reduce((sum, item) => sum + item.quantity, 0),
+		total_cents: available.reduce((sum, item) => sum + item.line_total_cents, 0),
+		currency: 'EUR',
+	};
+}
+
+// A stateful cart, plus the product page and sign-in endpoints. Set `failure` to make cart writes fail.
+// Returns every POST, PATCH and DELETE, in order.
+export function mockCart(
+	initial: CartItem[] = [],
+	{ signedIn = false, failure }: { signedIn?: boolean; failure?: { status: number; code: string } } = {},
+) {
+	let items = initial;
+	const writes: { method: string; path: string; body: unknown }[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const { pathname } = new URL(request.url);
+		const { method } = request;
+		if (method === 'GET') {
+			if (pathname === '/api/cart') return json(cart(items));
+			if (pathname === '/api/me') return signedIn ? json(user) : json(unauthorized, 401);
+			if (pathname === '/api/filters') return json(filters);
+			if (pathname === '/api/products/star-farm') return json(productDetail());
+			return json(notFound, 404);
+		}
+		const text = await request.text();
+		const body = text ? JSON.parse(text) : undefined;
+		writes.push({ method, path: pathname, body });
+		if (pathname === '/api/auth/login' || pathname === '/api/auth/register') {
+			signedIn = true;
+			// The server merges the guest cart into the account's.
+			items = [...items, cartItem({ offer_id: 99, name: 'Saved Game' })];
+			return json(user);
+		}
+		if (pathname === '/api/auth/logout') {
+			signedIn = false;
+			items = [];
+			return new Response(null, { status: 204 });
+		}
+		if (failure) return json({ error: { code: failure.code, message: failure.code } }, failure.status);
+		const offerId = method === 'POST' ? body.offer_id : Number(pathname.split('/').at(-1));
+		const line = items.find((item) => item.offer_id === offerId);
+		if (method === 'DELETE') items = items.filter((item) => item !== line);
+		else if (!line) items = [...items, cartItem({ offer_id: offerId })];
+		else {
+			const quantity = method === 'POST' ? line.quantity + 1 : body.quantity;
+			items = items.map((item) =>
+				item === line ? cartItem({ ...line, quantity, line_total_cents: line.price_cents * quantity, available: true }) : item,
+			);
+		}
+		return json(cart(items));
+	});
+	return writes;
 }

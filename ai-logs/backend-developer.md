@@ -929,3 +929,304 @@ Phase 5 backend (B5.1-B5.4) is done. Most of the code was already there; I fixed
 - The rate limit trusts the first `X-Forwarded-For` entry in production; a client may be able to fake it. Verify on the live site.
 
 Not done or checked: frontend (F5) and tester (T5.1) tasks, the migration's down section, a Docker build, the live site.
+
+---
+
+## Task #B6.1-B6.4 -> backend-developer (2026-12-13 01:09:44 +0200)
+
+### Prompt (verbatim)
+Please implement your Phase 6a tasks, B6.1 to B6.4, from dev.docs/task-backend.md, in that order. The contract is dev.docs/api.md (the "Cart" section) and api/openapi.yaml (tag cart); decisions D109-D117 in DECISIONS.md apply. This is a student demo marketplace (a shopping cart feature) that the owner is building; the owner asked for these tasks to be run.
+
+Context: the branch feature/phase-6-cart-checkout is already checked out. The uncommitted changes in docs and ai-logs are expected; leave them. An earlier run was stopped before it changed any file, so start from the beginning. Do not run git commands that change anything. Do not commit. Do not read, print or edit .env. If TEST_DATABASE_URL is not already set in your environment, you may use a temporary local PostgreSQL for the database checks if one is available, and clean it up afterwards; otherwise say plainly which tests were skipped. Stop only processes you started.
+
+The owner's rules: indent with tabs, write tests for new code, and after the change run gofmt, go vet, go build and go test, and report the results in status/backend.md as your task file describes. Only touch the files and folders your tasks name; if another file seems to need a change, report it instead of changing it.
+
+Your final report should list: what was built per task, files changed, test results (including anything skipped), any deviation from the contract, and shortcuts for DECISIONS.md.
+
+### Actions
+1. Read the plan, task files, API notes, the OpenAPI diff, decisions, status and the backend code.
+2. Added `in progress` rows B6.1-B6.4 to `status/backend.md`.
+3. Wrote `0007_cart.sql` and `internal/cart` (model, repository, service, handler); added the cart cookie constant; moved the origin and JSON checks to `httpx`; added the sign-in hook to `auth`; wired routes, cleanup and merge in `server` and `main.go`; updated existing tests. Python is not installed, so the edits were redone with Node after the first attempt did nothing.
+4. Wrote `internal/cart/handler_test.go`, `internal/cart/repository_test.go` and a hook test in `auth`.
+5. Created a temporary PostgreSQL 16 cluster in the session scratchpad (port 54399, trust, localhost only). The first database run panicked in the `catalog` integration tests (nil cart passed to `NewRouter`); added `fakeCart`. Ran `gofmt -w` on that test file.
+6. Ran the built server and seed command against a database in that cluster: get, add, set, register with merge, get, remove, startup cleanup.
+7. Final run: `gofmt -l .` clean, `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 -v ./...` pass, no FAIL or SKIP. Stopped and deleted the cluster and the built binaries. `.env` was not read.
+8. Updated rows B6.1-B6.4 to `done`.
+
+### Response (verbatim)
+Phase 6a backend (B6.1-B6.4) is done. `gofmt -l .` is clean; `go vet ./...`, `go build ./...` and `go test -count=1 -p 1 ./...` pass with no failures and no skips. The database tests ran against a temporary PostgreSQL 16 cluster of my own (now stopped and deleted), not the dev database; `.env` was not read. A run of the built server confirmed add, set, register with cart merge, remove and the startup cleanup.
+
+**Built**
+- B6.1: migration `0007_cart.sql` (with down section), migration test extended, `eia_cart` in `constants.json` and the Go constants.
+- B6.2: `internal/cart` with the four endpoints. Limits are checked in the same transaction as the write, with the cart row locked (15 parallel adds stop at 10). `SameOrigin`, `RequireJSON` and `DecodeJSON` moved to `httpx` and are shared with `auth`.
+- B6.3: register and login merge the guest cart through a hook passed into `auth`; guest carts older than 30 days are deleted at server start.
+- B6.4: handler and service tests with a fake repository, database tests for merge, cleanup, parallel adds and re-seeding over a filled cart, and a hook test in `auth`.
+
+**Files** (under `c:\Users\user\Desktop\eneba`)
+- New: `app/backend/internal/cart/` (`model.go`, `repository.go`, `service.go`, `handler.go`, `handler_test.go`, `repository_test.go`), `app/backend/internal/platform/database/migrations/0007_cart.sql`
+- Changed: `app/backend/cmd/server/main.go`; under `app/backend/internal/`: `auth/handler.go`, `auth/handler_test.go`, `platform/httpx/httpx.go`, `platform/server/server.go`, `platform/server/server_test.go`, `platform/constants/constants.go`, `platform/constants/constants_test.go`, `platform/database/database_test.go`, `catalog/{auth,home,product,search}_integration_test.go` (only so they compile with the new router and `auth.NewHandler` arguments, plus a `fakeCart`)
+- Also: `app/shared/constants.json`, `status/backend.md`, `ai-logs/backend-developer.md`
+
+**Deviations from the contract:** none found in paths, bodies, status codes or cookie attributes.
+
+**For DECISIONS.md**
+- When adding, a guest cookie that matches no cart (deleted, or made up by the client) is reused as the cart identifier rather than replaced.
+- The quantity limits are not database constraints; they rely on the cart row lock in the service's one write path.
+
+**For the team-lead (not changed, not named by my tasks)**
+- `app/shared/README.md` still says `constants.json` holds only the auth cookie name.
+- `dev.docs/api.md` still marks the four cart endpoints `planned`; they can be `built`.
+
+Not checked: the migration's down section, a Docker build, the dev database and the live site.
+## Transcript agent-a84358fe1087b2d00.jsonl
+
+### [2026-12-12T22:58:19.854Z] user
+
+Please implement your Phase 6a tasks, B6.1 to B6.4, from dev.docs/task-backend.md, in that order. The contract is dev.docs/api.md (the "Cart" section) and api/openapi.yaml (tag cart); decisions D109-D117 in DECISIONS.md apply. This is a student demo marketplace (a shopping cart feature) that the owner is building; the owner asked for these tasks to be run.
+
+Context: the branch feature/phase-6-cart-checkout is already checked out. The uncommitted changes in docs and ai-logs are expected; leave them. An earlier run was stopped before it changed any file, so start from the beginning. Do not run git commands that change anything. Do not commit. Do not read, print or edit .env. If TEST_DATABASE_URL is not already set in your environment, you may use a temporary local PostgreSQL for the database checks if one is available, and clean it up afterwards; otherwise say plainly which tests were skipped. Stop only processes you started.
+
+The owner's rules: indent with tabs, write tests for new code, and after the change run gofmt, go vet, go build and go test, and report the results in status/backend.md as your task file describes. Only touch the files and folders your tasks name; if another file seems to need a change, report it instead of changing it.
+
+Your final report should list: what was built per task, files changed, test results (including anything skipped), any deviation from the contract, and shortcuts for DECISIONS.md.
+
+### [2026-12-12T22:58:22.249Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; cat PROJECT_PLAN.md | head -150; wc -l PROJECT_PLAN.md dev.docs/task-backend.md dev.d...]
+
+### [2026-12-12T22:58:23.389Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; grep -n "B6\.\|Phase 6" -A0 dev.docs/task-backend.md; grep -n "^## " dev.docs/api.md;...]
+
+### [2026-12-12T22:58:24.088Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:58:25.235Z] tool
+
+[Result: error]
+
+### [2026-12-12T22:58:27.058Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; cat dev.docs/task-backend.md; cat dev.docs/api.md; sed -n 100,130p DECISIONS.md; cat ...]
+
+### [2026-12-12T22:58:27.468Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; git diff api/openapi.yaml]
+
+### [2026-12-12T22:58:28.112Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; cat cmd/server/main.go internal/platform/server/server.go internal/auth/{...]
+
+### [2026-12-12T22:58:28.659Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app; cat shared/constants.json shared/README.md backend/internal/platform/constants/*....]
+
+### [2026-12-12T22:58:28.907Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:58:29.813Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:58:30.719Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:58:31.733Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:58:33.305Z] assistant
+
+[Read: C:\Users\user\.claude\projects\c--Users-user-Desktop-eneba\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tool-results\bzlbp85e...]
+
+### [2026-12-12T22:58:33.651Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:58:34.431Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/platform/database/database.go internal/platform/database/dat...]
+
+### [2026-12-12T22:58:35.577Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/catalog/repository.go internal/catalog/model.go internal/cat...]
+
+### [2026-12-12T22:58:35.793Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:58:36.335Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:58:38.867Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/catalog/seed.go; grep -n "server.NewRouter\|NewRouter(" -r -...]
+
+### [2026-12-12T22:58:41.779Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:58:46.250Z] assistant
+
+[PowerShell: Get-ChildItem 'C:\Program Files\PostgreSQL','C:\Program Files (x86)\PostgreSQL','D:\PostgreSQL','D:\Program Files\Pos...]
+
+### [2026-12-12T22:58:48.342Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:59:49.838Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; cat dev.docs/task-tester.md; grep -n "^go \|chi \|pgx" app/backend/go.mod; ls "/c/Pro...]
+
+### [2026-12-12T22:59:51.810Z] tool
+
+[Result: ok]
+
+### [2026-12-12T22:59:56.257Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; sed -n 1,20p status/backend.md; date '+%F %T'; tail -c 300 status/backend.md | od -c ...]
+
+### [2026-12-12T22:59:59.231Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:01:03.863Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; python - <<'EOF' p='status/backend.md' s=open(p,encoding='utf-8',newline='').read() i...]
+
+### [2026-12-12T23:01:07.711Z] tool
+
+[Result: error]
+
+### [2026-12-12T23:01:10.495Z] assistant
+
+Python is not installed here, so the two edit scripts did not run (the new files were written). I will redo those edits with Node.
+
+### [2026-12-12T23:01:29.792Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; cat > /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/edit.js <<'EO...]
+
+### [2026-12-12T23:01:32.074Z] tool
+
+[Result: error]
+
+### [2026-12-12T23:01:34.101Z] assistant
+
+The count was wrong (four router calls, not five). Everything before that line was applied, so I will run only the rest.
+
+### [2026-12-12T23:01:39.064Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; S=/c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad; node - "$S/edit....]
+
+### [2026-12-12T23:01:46.838Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:01:49.200Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; grep -n "maxBody" internal/auth/*.go]
+
+### [2026-12-12T23:01:50.200Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:01:52.337Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; sed -i '83s/strings.Repeat("a", maxBody)/strings.Repeat("a", 4<<10)/' int...]
+
+### [2026-12-12T23:02:51.356Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:03:49.179Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; cat > internal/cart/handler_test.go <<'EOF' package cart import ( "bytes"...]
+
+### [2026-12-12T23:04:05.982Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:04:08.334Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; export TEST_DATABASE_URL='postgres://postgres@127.0.0.1:54399/postgres?ss...]
+
+### [2026-12-12T23:05:46.573Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:05:50.254Z] assistant
+
+The catalog integration tests need a cart fake: passing `nil` panics when the router takes the method values. That only shows with a database, so it was worth running.
+
+### [2026-12-12T23:05:51.381Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend/internal/catalog; sed -i 's/fakeAuth{}, nil, http.NotFoundHandler(),/fakeA...]
+
+### [2026-12-12T23:05:52.792Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:05:56.013Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; node - <<'EOF' const fs = require('fs'); const p = 'internal/catalog/prod...]
+
+### [2026-12-12T23:07:49.387Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:07:52.739Z] assistant
+
+All packages pass with the database and nothing is skipped. `gofmt` still flags one test file I edited. Then a live run of the built server, to check the wiring in `main.go`.
+
+### [2026-12-12T23:07:53.639Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; gofmt -d internal/catalog/product_integration_test.go | head -30; gofmt -...]
+
+### [2026-12-12T23:07:55.192Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:08:03.174Z] assistant
+
+[Bash: S=/c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad; cd /c/Users/user/Desktop/eneba/app/backend; go b...]
+
+### [2026-12-12T23:08:12.227Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:08:24.080Z] assistant
+
+[Bash: S=/c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad; cd /c/Users/user/Desktop/eneba/app/backend; sed ...]
+
+### [2026-12-12T23:09:29.795Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:09:42.994Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; S=/c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad; cat > $S/status....]
+
+### [2026-12-12T23:09:44.608Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:09:52.807Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; cat >> ai-logs/backend-developer.md <<'EOF' Phase 6a backend (B6.1-B6.4) is done. `go...]
+
+### [2026-12-12T23:09:54.108Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:10:00.934Z] assistant
+
+[SubagentHandback: Phase 6a backend (B6.1-B6.4) is done. `gofmt -l .` is clean; `go vet ./...`, `go build ./...` and `go test -count=1 -...]
+
+### [2026-12-12T23:10:01.068Z] tool
+
+[Result: ok]
+

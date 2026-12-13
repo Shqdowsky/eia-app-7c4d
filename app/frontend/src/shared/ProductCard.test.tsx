@@ -1,16 +1,49 @@
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
-import { expect, test } from 'vitest';
-import { product } from '../test/mockApi';
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { CartButton } from '../features/cart';
+import { cart, cartItem, offer, product, productDetail } from '../test/mockApi';
+import { renderWithRouter } from '../test/render';
 import ProductCard from './ProductCard';
 
 function renderCard(overrides = {}) {
-	return render(
-		<MemoryRouter>
-			<ProductCard product={product(overrides)} />
-		</MemoryRouter>,
-	);
+	return renderWithRouter(<ProductCard product={product(overrides)} />);
 }
+
+// Renders a card beside the header's cart icon and returns the added offer ids.
+async function addFromCard(offers: ReturnType<typeof offer>[]) {
+	const added: number[] = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		const { pathname } = new URL(request.url);
+		if (pathname === '/api/products/star-farm') return new Response(JSON.stringify(productDetail({ offers })));
+		if (request.method === 'POST') added.push((await request.json()).offer_id);
+		return new Response(JSON.stringify(cart(added.map((offer_id) => cartItem({ offer_id })))));
+	});
+	renderWithRouter(
+		<>
+			<CartButton />
+			<ProductCard product={product()} />
+		</>,
+	);
+	await userEvent.click(screen.getByRole('button', { name: 'Add to cart: Star Farm' }));
+	return added;
+}
+
+test('"Add to cart" adds the cheapest offer in stock and opens the cart', async () => {
+	const added = await addFromCard([
+		offer({ id: 1, price_cents: 900 }),
+		offer({ id: 2, price_cents: 500, stock_count: 0 }),
+		offer({ id: 3, price_cents: 700 }),
+	]);
+	expect(await screen.findByRole('dialog', { name: 'My shopping cart' })).toBeInTheDocument();
+	expect(added).toEqual([3]);
+});
+
+test('"Add to cart" says so when nothing is in stock', async () => {
+	const added = await addFromCard([offer({ stock_count: 0 })]);
+	expect(await screen.findByRole('alert')).toHaveTextContent('This item is out of stock.');
+	expect(added).toEqual([]);
+});
 
 test('is one link to the product page, named after the product', () => {
 	renderCard();

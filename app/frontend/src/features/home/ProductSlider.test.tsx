@@ -1,18 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
 import { expect, test, vi } from 'vitest';
 import { product } from '../../test/mockApi';
+import { renderWithRouter } from '../../test/render';
 import ProductSlider from './ProductSlider';
 
 function renderSlider(count: number) {
 	const items = Array.from({ length: count }, (_, index) => product({ id: index + 1, slug: `p-${index + 1}`, name: `Product ${index + 1}` }));
 	const query = { data: { items }, isError: false, refetch: () => {} };
-	return render(
-		<MemoryRouter>
-			<ProductSlider heading="Top games" query={query} to="/store?product_type=Game" />
-		</MemoryRouter>,
-	);
+	return renderWithRouter(<ProductSlider heading="Top games" query={query} to="/store?product_type=Game" />);
 }
 
 const previous = () => screen.queryByRole('button', { name: 'Previous: Top games' });

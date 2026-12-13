@@ -10,4 +10,4 @@ Values that the backend and the frontend must agree on.
 
 ## Files
 
-- `constants.json`: realtime event names and the auth cookie name.
+- `constants.json`: realtime event names and the auth and cart cookie names.

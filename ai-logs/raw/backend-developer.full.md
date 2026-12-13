@@ -3603,3 +3603,5212 @@ I still haven't done your earlier request to append that conversation to `ai-log
 
 **Not done or checked:** I marked B0.6 `done` because the files are written. If you want it to say `in progress` until the Docker build is tested, I'll change the row.
 
+## Transcript agent-a84358fe1087b2d00.jsonl
+
+### [2026-12-12T22:58:19.854Z] user
+
+Please implement your Phase 6a tasks, B6.1 to B6.4, from dev.docs/task-backend.md, in that order. The contract is dev.docs/api.md (the "Cart" section) and api/openapi.yaml (tag cart); decisions D109-D117 in DECISIONS.md apply. This is a student demo marketplace (a shopping cart feature) that the owner is building; the owner asked for these tasks to be run.
+
+Context: the branch feature/phase-6-cart-checkout is already checked out. The uncommitted changes in docs and ai-logs are expected; leave them. An earlier run was stopped before it changed any file, so start from the beginning. Do not run git commands that change anything. Do not commit. Do not read, print or edit .env. If TEST_DATABASE_URL is not already set in your environment, you may use a temporary local PostgreSQL for the database checks if one is available, and clean it up afterwards; otherwise say plainly which tests were skipped. Stop only processes you started.
+
+The owner's rules: indent with tabs, write tests for new code, and after the change run gofmt, go vet, go build and go test, and report the results in status/backend.md as your task file describes. Only touch the files and folders your tasks name; if another file seems to need a change, report it instead of changing it.
+
+Your final report should list: what was built per task, files changed, test results (including anything skipped), any deviation from the contract, and shortcuts for DECISIONS.md.
+
+### [2026-12-12T22:58:22.249Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba; cat PROJECT_PLAN.md | head -150; wc -l PROJECT_PLAN.md dev.docs/task-backend.md dev.docs/api.md api/openapi.yaml DECISIONS.md; ls . dev.docs status ai-logs; git status --short
+```
+
+### [2026-12-12T22:58:23.389Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba; grep -n "B6\.\|Phase 6" -A0 dev.docs/task-backend.md; grep -n "^## " dev.docs/api.md; grep -n "D109\|D11[0-7]" DECISIONS.md; find app/backend app/shared -type f | grep -v node_modules; env | grep -c TEST_DATABASE_URL; which psql pg_ctl initdb docker
+```
+
+### [2026-12-12T22:58:24.088Z] tool
+
+**tool_result**
+
+````
+# Eneba Marketplace — Project Plan
+
+Internship assignment: a marketplace web app in Eneba's style. This plan is the working brief for the team-lead agent and its sub-agents (`backend-developer`, `frontend-developer`, `qa-tester`).
+
+---
+
+## 1. Goals and principles
+
+- Deliver every part required by the assignment: **Store, Homepage, Search, Product page, Checkout, Authentication, Eneba styling**.
+- **Depth over breadth.** Go deepest on checkout (safe key delivery + live cart sync), search (typo tolerance) and styling. Keep the rest simple but complete.
+- **Every phase is a vertical slice:** backend + frontend + tests, deployed and demoable at the end of the phase.
+- **Everything must be explainable.** The owner is a developer with a JS/TS/React background who recently learned Go. Prefer simple, idiomatic, readable Go. No clever abstractions. Add short comments where Go differs from what a JS developer would expect.
+- **Shortcuts are allowed but must be recorded** in `DECISIONS.md` with a one-to-two line justification.
+- **No real money, no scraped assets.** Seed data and images are generated or placeholders. Do not copy Eneba's images, logos or text.
+- **Agents never touch git or GitHub.** The owner does all branching, commits, pushes, PRs, merges and tags manually (see §4).
+
+## 2. Tech stack
+
+| Layer | Choice |
+|---|---|
+| Frontend | React + Vite + TypeScript, Tailwind CSS, React Router |
+| Frontend state | Redux Toolkit with **RTK Query** for all server data (tag-based invalidation). Plain slices only for client-only UI state. Do not add TanStack Query. |
+| Backend | Go, `chi` router, `pgx`, plain SQL (optionally `sqlc`), `goose` migrations, `golang-jwt/jwt/v5`, WebSocket via `coder/websocket` or `gorilla/websocket` |
+| Database | PostgreSQL (`pg_trgm` extension for search) |
+| Auth | Email + password (bcrypt); **JWT** (HS256) carried in an httpOnly cookie |
+| Payments | Fully simulated behind a `PaymentProvider` interface |
+| Testing | Go `testing` (table-driven + DB integration tests), Vitest/RTL for components, Playwright for end-to-end |
+| Hosting | Single Heroku app (container stack) + Heroku Postgres |
+
+## 3. Architecture
+
+**Modular monolith, REST API, one Postgres database, one deployable.**
+
+- The Go server serves the **REST API under `/api/*`**, the **WebSocket at `/ws`**, and the **built React app** as static files (with fallback to `index.html` for client-side routes).
+- Single origin means no CORS, first-party cookies in every browser, and a simple WebSocket handshake.
+- Locally, the Vite dev server proxies `/api` and `/ws` to the Go server, so the two sides are developed separately.
+- **Homepage blocks** are independent backend modules with their own endpoints and tables. The frontend renders only what they return; each block loads, fails and renders empty on its own. Nothing is hardcoded in the frontend. In the write-up, justify this as "service boundaries inside a monolith; trivially splittable later".
+
+### Go project layout
+
+The layout follows the community-standard Go project layout (`cmd`, `internal`, `api`, `web`, `build`, `test`, `docs`, `scripts`).
+
+Rules:
+
+- **`/cmd/<app>`:** one directory per executable, named after the executable. `main.go` stays tiny: load config, wire dependencies, start the server. No business logic.
+- **`/internal`:** all application code lives here, so the Go compiler enforces that nothing outside the module can import it. Nothing in this project is meant to be reused by other projects, so **there is no `/pkg`** (record this in `DECISIONS.md`).
+- **One package per domain** under `/internal` (`catalog`, `search`, `home`, `auth`, `cart`, `orders`, `payment`, `realtime`). Each contains `handler.go` (HTTP), `service.go` (business rules), `repository.go` (SQL) and `*_test.go`. Dependencies point one way: handler → service → repository. Domain packages do not import each other's handlers or repositories; they talk through small interfaces defined where they are used.
+- **`/internal/platform`:** shared technical plumbing (config, database connection and migrations, HTTP helpers, logger). No business rules.
+- **`/api`:** the OpenAPI spec (`openapi.yaml`) is the API contract and the single source of truth for backend and frontend. Optionally generate TypeScript types from it.
+- **`/web`:** the React application (the layout's slot for SPAs).
+- **`/test`:** end-to-end tests (Playwright) and test data.
+- **`/build/package`:** the Dockerfile. `heroku.yml` must stay in the repository root and point at it.
+- **`/docs`:** design notes and per-phase notes. **`/scripts`:** helper scripts (build, seed, log export).
+- **Do not create:** `/src`, `/vendor` (the module proxy is enough), `/pkg`.
+
+### Live cart sync (WebSocket)
+
+- Pattern: **push a tiny invalidation event, refetch the truth from Postgres.** The socket never carries cart data.
+- Event shape: `{ "type": "cart.invalidated" }` (later also `orders.invalidated`).
+- Triggers: cart changed in another tab or device, offer price/stock changed, checkout completed.
+- Go side: in-process hub (`internal/realtime`) mapping `userID → connections`; services call `hub.Notify(userID, event)` after a successful DB commit. The WebSocket handshake authenticates with the same JWT cookie. Ping every ~25 s (Heroku closes idle connections at 55 s).
+- Frontend: one socket opened after login, reconnect with backoff, and on every (re)connect call `api.util.invalidateTags([...])` because events may have been missed.
+- Scaling note for the write-up: with more than one instance, use Postgres `LISTEN/NOTIFY` or Redis pub/sub.
+
+## 4. Repository, branches and git workflow
+
+Single monorepo:
+
+```
+/
+├── api/
+│   └── openapi.yaml          # API contract (source of truth)
+├── build/
+│   └── package/Dockerfile
+├── cmd/
+│   ├── server/main.go        # small main: config, wiring, start
+│   └── seed/main.go          # seed data loader
+├── docs/
+│   ├── design-notes.md       # Eneba design tokens and component notes
+│   └── phase-notes/          # one handoff note per phase (see below)
+├── internal/
+│   ├── platform/             # config, database (+ embedded migrations), httpx, logger
+│   ├── auth/
+│   ├── catalog/
+│   ├── search/
+│   ├── home/
+│   ├── cart/
+│   ├── orders/
+│   ├── payment/
+│   └── realtime/             # WebSocket hub
+├── scripts/
+├── test/
+│   └── e2e/                  # Playwright
+├── web/                      # React + TS app
+├── ai-logs/                  # full agent conversation logs (see §6)
+├── .env.example
+├── DECISIONS.md
+├── PROJECT_PLAN.md
+├── README.md
+├── go.mod
+└── heroku.yml
+```
+
+Branches (managed by the owner):
+
+```
+main           ← final release only
+development    ← integration branch, deployed to Heroku
+feature/phase-N-<name>   ← one branch per phase
+```
+
+**Who does what with git:**
+
+- **The owner does everything:** creating and switching branches, commits, pushes, PRs, merges, tags and the Heroku deploy settings.
+- **Agents must not run any git command that changes anything** (`add`, `commit`, `push`, `checkout`, `switch`, `branch`, `merge`, `rebase`, `reset`, `stash`, `tag`, and the `gh` CLI). Read-only commands (`git status`, `git diff`, `git log`) are fine. Agents never create branches or PRs.
+- Before each phase, the owner switches to that phase's `feature/phase-N-<name>` branch. Agents assume they are already on it and just edit files.
+- At the end of each phase the **team-lead writes `docs/phase-notes/phase-N-<name>.md`**: what changed, acceptance criteria status, test results, a suggested commit message (or messages) and a draft PR description. The owner copies from it when committing. The owner writes the actual commit messages, so no commit-message convention is imposed on the agents.
+
+Flow:
+
+- Each phase branch starts from the latest `development`.
+- When a phase's acceptance criteria and tests pass, the owner opens a PR into `development` and merges it with a merge commit (`--no-ff`), then tags the result `phase-N-<name>`.
+- `development` is protected with a required CI check, and auto-deployed to Heroku (wait for CI) from the first phase onward, so deployment problems surface early.
+- `main` receives **only the final merge** once all phases are done. Then tag `v1.0` and point Heroku auto-deploy at `main`.
+- Agents working in the same phase share one working tree. They stay in their own areas (backend: `cmd/`, `internal/`; frontend: `web/`; QA: `test/`, `*_test.go`). Shared files (`api/openapi.yaml`, migrations) have one owner per phase. If two agents would edit the same file, run them one after another instead of in parallel.
+- `.env` is git-ignored; `.env.example` is committed. Secrets (including `JWT_SECRET`) are never printed, logged or committed.
+
+## 5. Agent roles and phase workflow
+
+| Agent | Responsibility |
+|---|---|
+| **team-lead** (orchestrator) | Reads this plan, writes the phase brief and API contract, delegates, reviews, writes the phase handoff note, updates `DECISIONS.md` and `timeline.md` |
+| **backend-developer** | Go code, migrations, seed data, API handlers, backend tests |
+| **frontend-developer** | React/TS UI, RTK Query endpoints, styling, component tests |
+| **qa-tester** | Integration and Playwright tests, bug reports back to the owning agent (does not silently fix) |
+
+Per-phase loop:
+
+1. Team-lead writes the phase brief: goal, API contract (added to `api/openapi.yaml`), acceptance criteria.
+2. Backend and frontend build against the contract (the frontend may mock the API until the backend is ready).
+3. QA writes and runs tests, and reports failures.
+4. Fix and re-test until the acceptance criteria are met.
+5. Team-lead updates `DECISIONS.md` and `ai-logs/timeline.md`, writes the phase handoff note, and tells the owner the phase is ready for commit, PR and merge.
+
+## 6. AI usage logging (required deliverable)
+
+The full conversations (prompts and responses) must be submitted.
+
+```
+ai-logs/
+   294 PROJECT_PLAN.md
+    49 dev.docs/task-backend.md
+   363 dev.docs/api.md
+  1098 api/openapi.yaml
+   125 DECISIONS.md
+  1929 total
+.:
+DECISIONS.md
+PROJECT_PLAN.md
+README.md
+ai-logs
+api
+app
+build
+dev.docs
+docs
+scripts
+status
+
+ai-logs:
+00-orchestrator.md
+README.md
+backend-developer.md
+frontend-developer.md
+qa-tester.md
+raw
+timeline.md
+
+dev.docs:
+api.md
+task-backend.md
+task-frontend.md
+task-tester.md
+
+status:
+backend.md
+frontend.md
+tester.md
+ M DECISIONS.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+````
+
+### [2026-12-12T22:58:25.235Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 3
+5:Task IDs: `B<phase>.<number>`, for example `B6.1` is task 1 of phase 6. Each task lists what to build, where, and when it is done.
+--
+15:## Phase 6a: Cart
+--
+19:Order: B6.1, B6.2, B6.3, B6.4.
+--
+21:### B6.1 Tables and cookie name
+--
+27:### B6.2 `cart` package
+--
+38:### B6.3 Merge and cleanup
+--
+46:### B6.4 Unit tests
+5:## Conventions
+22:## Endpoints
+64:| D58 | 2 (buttons enabled by D114) | "Add to cart" is disabled until Phase 6 | Owner decision. The button is visible, so the layout is final, but it does nothing. |
+116:| D109 | 6 | Owner decision: Phase 6 is built in two parts. 6a: the cart, the cart page and the payment page. 6b: simulated payment, key delivery, the orders page and live sync (`/ws`) | Each part can be checked on its own. Moves the `/ws` work of D102 to 6b. |
+117:| D110 | 6 | Owner decision: the server holds the cart and stores only offer ids and quantities. Prices, availability and totals are calculated on every read | A stored price or total could go stale. An offer id means the same as product plus seller. |
+118:| D111 | 6 | A guest's cart is found by a random value in the httpOnly cookie `eia_cart`; only its hash is stored. Guest carts unchanged for 30 days are deleted when the server starts. An account's cart is kept | JavaScript cannot read the identifier. Startup cleanup needs no scheduler. |
+119:| D112 | 6 | At most 10 of one offer (or the stock, if lower) and 20 lines per cart. Login and registration merge the guest cart into the account's: the higher quantity wins and all lines are kept, even past 20. A failed merge does not stop the sign-in | Nothing doubles or disappears at sign-in. The line limit only blocks adding. |
+120:| D113 | 6 | A line whose offer is inactive or short of stock stays in the cart, marked unavailable and left out of the total. The cart reserves nothing | The user sees what happened. Keys are reserved at payment, in 6b. |
+121:| D114 | 6 | `/cart` is open to guests and `/checkout` needs sign-in. "Add to cart" opens a cart panel; "Buy now" adds the item and opens `/cart` | Guests can collect items; only paying needs an account. |
+122:| D115 | 6 | Owner request: the cart panel, cart page and payment page follow Eneba's screenshots, including the three-step header. Cashback, service fee, donation, discount code, wishlist, marketing checkboxes, legal text, wallet and language selector are left out | Matches the reference. There is no data or feature behind the omitted parts. |
+123:| D116 | 6 | In 6a the payment page has three method choices (card, PayPal, bank transfer) without brand logos or card fields, a disabled "Pay" button and the demo notice | A look-alike page must not collect card numbers or suggest that real providers are connected. |
+124:| D117 | 6 | Known risk: the cart endpoints have no rate limit, so someone can create many guest carts | Accepted for a demo; the 30-day cleanup removes them. |
+app/backend/cmd/seed/main.go
+app/backend/cmd/server/main.go
+app/backend/go.mod
+app/backend/go.sum
+app/backend/internal/auth/handler.go
+app/backend/internal/auth/handler_test.go
+app/backend/internal/auth/limiter.go
+app/backend/internal/auth/model.go
+app/backend/internal/auth/repository.go
+app/backend/internal/auth/service.go
+app/backend/internal/catalog/auth_integration_test.go
+app/backend/internal/catalog/countries.go
+app/backend/internal/catalog/countries_test.go
+app/backend/internal/catalog/handler.go
+app/backend/internal/catalog/handler_test.go
+app/backend/internal/catalog/home_integration_test.go
+app/backend/internal/catalog/model.go
+app/backend/internal/catalog/product_integration_test.go
+app/backend/internal/catalog/query.go
+app/backend/internal/catalog/query_test.go
+app/backend/internal/catalog/repository.go
+app/backend/internal/catalog/repository_test.go
+app/backend/internal/catalog/search_integration_test.go
+app/backend/internal/catalog/seed.go
+app/backend/internal/catalog/seed_data.go
+app/backend/internal/catalog/seed_test.go
+app/backend/internal/catalog/service.go
+app/backend/internal/home/handler.go
+app/backend/internal/home/handler_test.go
+app/backend/internal/home/model.go
+app/backend/internal/home/repository.go
+app/backend/internal/home/service.go
+app/backend/internal/platform/config/config.go
+app/backend/internal/platform/config/config_test.go
+app/backend/internal/platform/constants/constants.go
+app/backend/internal/platform/constants/constants_test.go
+app/backend/internal/platform/database/database.go
+app/backend/internal/platform/database/database_test.go
+app/backend/internal/platform/database/migrations/0001_init.sql
+app/backend/internal/platform/database/migrations/0002_catalog.sql
+app/backend/internal/platform/database/migrations/0003_filters.sql
+app/backend/internal/platform/database/migrations/0004_search.sql
+app/backend/internal/platform/database/migrations/0005_home.sql
+app/backend/internal/platform/database/migrations/0006_users.sql
+app/backend/internal/platform/health/health.go
+app/backend/internal/platform/health/health_test.go
+app/backend/internal/platform/httpx/httpx.go
+app/backend/internal/platform/httpx/httpx_test.go
+app/backend/internal/platform/logger/logger.go
+app/backend/internal/platform/logger/logger_test.go
+app/backend/internal/platform/media/files/banners/banner-1-thumb.jpg
+app/backend/internal/platform/media/files/banners/banner-1.jpg
+app/backend/internal/platform/media/files/banners/banner-2-thumb.jpg
+app/backend/internal/platform/media/files/banners/banner-2.jpg
+app/backend/internal/platform/media/files/banners/banner-3-thumb.jpg
+app/backend/internal/platform/media/files/banners/banner-3.jpg
+app/backend/internal/platform/media/files/banners/banner-4-thumb.jpg
+app/backend/internal/platform/media/files/banners/banner-4.jpg
+app/backend/internal/platform/media/media.go
+app/backend/internal/platform/media/media_test.go
+app/backend/internal/platform/server/server.go
+app/backend/internal/platform/server/server_test.go
+app/backend/internal/platform/web/web.go
+app/backend/internal/platform/web/web_test.go
+app/backend/internal/search/handler.go
+app/backend/internal/search/handler_test.go
+app/backend/internal/search/model.go
+app/backend/internal/search/repository.go
+app/backend/internal/search/service.go
+app/shared/constants.json
+app/shared/README.md
+app/shared/styles/tokens.css
+0
+which: no psql in (/c/Users/user/bin:/mingw64/bin:/usr/local/bin:/usr/bin:/bin:/mingw64/bin:/usr/bin:/c/Users/user/bin:/c/Program Files (x86)/Common Files/Oracle/Java/javapath:/c/WINDOWS/system32:/c/WINDOWS:/c/WINDOWS/System32/Wbem:/c/WINDOWS/System32/WindowsPowerShell/v1.0:/c/WINDOWS/System32/OpenSSH:/c/Program Files/7-Zip:/c/Program Files/dotnet:/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common:/c/Program Files (x86)/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/DTS/Binn:/cmd:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Program Files/k6:/c/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR:/c/Program Files/Docker/Docker/resources/bin:/d/nodejs:/c/Program Files/Go/bin:/c/Users/user/AppData/Local/Programs/Python/Launcher:/c/Users/user/AppData/Local/Microsoft/WindowsApps:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin:/c/Users/user/AppData/Local/GitHubDesktop/bin:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Users/user/AppData/Local/Python/bin:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin/copilot-shim:/c/Users/user/AppData/Roaming/npm:/c/Users/user/.local/bin:/c/Program Files/heroku/bin:/c/Users/user/go/bin:/usr/bin/vendor_perl:/usr/bin/core_perl)
+which: no pg_ctl in (/c/Users/user/bin:/mingw64/bin:/usr/local/bin:/usr/bin:/bin:/mingw64/bin:/usr/bin:/c/Users/user/bin:/c/Program Files (x86)/Common Files/Oracle/Java/javapath:/c/WINDOWS/system32:/c/WINDOWS:/c/WINDOWS/System32/Wbem:/c/WINDOWS/System32/WindowsPowerShell/v1.0:/c/WINDOWS/System32/OpenSSH:/c/Program Files/7-Zip:/c/Program Files/dotnet:/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common:/c/Program Files (x86)/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/DTS/Binn:/cmd:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Program Files/k6:/c/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR:/c/Program Files/Docker/Docker/resources/bin:/d/nodejs:/c/Program Files/Go/bin:/c/Users/user/AppData/Local/Programs/Python/Launcher:/c/Users/user/AppData/Local/Microsoft/WindowsApps:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin:/c/Users/user/AppData/Local/GitHubDesktop/bin:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Users/user/AppData/Local/Python/bin:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin/copilot-shim:/c/Users/user/AppData/Roaming/npm:/c/Users/user/.local/bin:/c/Program Files/heroku/bin:/c/Users/user/go/bin:/usr/bin/vendor_perl:/usr/bin/core_perl)
+which: no initdb in (/c/Users/user/bin:/mingw64/bin:/usr/local/bin:/usr/bin:/bin:/mingw64/bin:/usr/bin:/c/Users/user/bin:/c/Program Files (x86)/Common Files/Oracle/Java/javapath:/c/WINDOWS/system32:/c/WINDOWS:/c/WINDOWS/System32/Wbem:/c/WINDOWS/System32/WindowsPowerShell/v1.0:/c/WINDOWS/System32/OpenSSH:/c/Program Files/7-Zip:/c/Program Files/dotnet:/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common:/c/Program Files (x86)/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/Tools/Binn:/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn:/c/Program Files/Microsoft SQL Server/160/DTS/Binn:/cmd:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Program Files/k6:/c/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR:/c/Program Files/Docker/Docker/resources/bin:/d/nodejs:/c/Program Files/Go/bin:/c/Users/user/AppData/Local/Programs/Python/Launcher:/c/Users/user/AppData/Local/Microsoft/WindowsApps:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin:/c/Users/user/AppData/Local/GitHubDesktop/bin:/c/Users/user/AppData/Local/nvm:/c/nvm4w/nodejs:/c/Users/user/AppData/Local/Python/bin:/c/Users/user/AppData/Local/Programs/Microsoft VS Code/bin/copilot-shim:/c/Users/user/AppData/Roaming/npm:/c/Users/user/.local/bin:/c/Program Files/heroku/bin:/c/Users/user/go/bin:/usr/bin/vendor_perl:/usr/bin/core_perl)
+/c/Program Files/Docker/Docker/resources/bin/docker
+```
+
+### [2026-12-12T22:58:27.058Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba; cat dev.docs/task-backend.md; cat dev.docs/api.md; sed -n 100,130p DECISIONS.md; cat status/backend.md | tail -30
+```
+
+### [2026-12-12T22:58:27.468Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba; git diff api/openapi.yaml
+```
+
+### [2026-12-12T22:58:28.112Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; cat cmd/server/main.go internal/platform/server/server.go internal/auth/{handler,service,repository,model}.go internal/platform/httpx/httpx.go
+```
+
+### [2026-12-12T22:58:28.659Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app; cat shared/constants.json shared/README.md backend/internal/platform/constants/*.go backend/internal/platform/database/migrations/{0002,0003,0006}*.sql
+```
+
+### [2026-12-12T22:58:28.907Z] tool
+
+**tool_result**
+
+```
+<persisted-output>
+Output too large (41.8KB). Full output saved to: C:\Users\user\.claude\projects\c--Users-user-Desktop-eneba\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tool-results\bzlbp85es.txt
+
+Preview (first 2KB):
+# Backend tasks (backend-developer)
+
+Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `B<phase>.<number>`, for example `B6.1` is task 1 of phase 6. Each task lists what to build, where, and when it is done.
+
+General rules for every task:
+- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
+- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
+- Indent with tabs. Write tests for new code. Run `gofmt -l .`, `go vet ./...`, `go build ./...` and `go test -count=1 -p 1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
+- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+- Never run git commands that change anything. Never print or log secrets, passwords or tokens.
+
+## Phase 6a: Cart
+
+Contract: `dev.docs/api.md` (the "Cart" section) and `api/openapi.yaml` (tag `cart`). Decisions D109–D117 apply. Payment, keys, orders and `/ws` are 6b: do not build them.
+
+Order: B6.1, B6.2, B6.3, B6.4.
+
+### B6.1 Tables and cookie name
+- What:
+  - Migration `0007_cart.sql` (with a down section). `carts`: `id`, `user_id` (unique, nullable, references `users`, cascade), `token_hash` (unique, nullable), `updated_at`. `cart_items`: `cart_id` (cascade), `offer_id` (references `offers`, **cascade**, because the seed command deletes offers), `quantity` (> 0), `added_at`; primary key `(cart_id, offer_id)`. Extend the migration test.
+  - The cart cookie name `eia_cart` in `app/shared/constants.json` and `internal/platform/constants`, like the sign-in cookie.
+...
+</persisted-output>
+```
+
+### [2026-12-12T22:58:29.813Z] tool
+
+**tool_result**
+
+```
+diff --git a/api/openapi.yaml b/api/openapi.yaml
+index 811e5b4..1571f33 100644
+--- a/api/openapi.yaml
++++ b/api/openapi.yaml
+@@ -25,6 +25,8 @@ tags:
+     description: Homepage blocks, each with its own endpoint
+   - name: auth
+     description: Accounts and the sign-in cookie
++  - name: cart
++    description: The server-side cart of a guest or an account
+ paths:
+   /healthz:
+     get:
+@@ -411,7 +413,8 @@ paths:
+       summary: Create an account and sign in
+       description: |
+         The email is trimmed and lower-cased. Limited to 10 requests per minute per client IP.
+-        An Origin header for another host is refused.
++        An Origin header for another host is refused. A guest cart (eia_cart cookie) moves to
++        the new account and the cookie is cleared.
+       requestBody:
+         required: true
+         content:
+@@ -462,7 +465,8 @@ paths:
+       summary: Sign in
+       description: |
+         The same answer for an unknown email and a wrong password. Limited to 10 requests per
+-        minute per client IP. An Origin header for another host is refused.
++        minute per client IP. An Origin header for another host is refused. A guest cart
++        (eia_cart cookie) is merged into the account's cart and the cookie is cleared.
+       requestBody:
+         required: true
+         content:
+@@ -541,6 +545,162 @@ paths:
+             application/json:
+               schema:
+                 $ref: "#/components/schemas/ApiError"
++  /api/cart:
++    get:
++      operationId: getCart
++      tags: [cart]
++      summary: The current cart
++      description: |
++        A signed-in user gets the account's cart, a guest the cart named by the eia_cart cookie.
++        Without one the answer is an empty cart, and nothing is created. An invalid or expired
++        sign-in cookie counts as a guest, so no cart endpoint answers 401.
++      responses:
++        "200":
++          description: The cart.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Cart"
++  /api/cart/items:
++    post:
++      operationId: addCartItem
++      tags: [cart]
++      summary: Add one of an offer
++      description: |
++        Creates the line, or raises its quantity by one. A guest without a cart gets one, with
++        the eia_cart cookie. An Origin header for another host is refused.
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [offer_id]
++              properties:
++                offer_id:
++                  type: integer
++                  format: int64
++      responses:
++        "200":
++          description: The updated cart.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Cart"
++        "400":
++          description: invalid_parameter
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "403":
++          description: bad_origin
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "404":
++          description: "not_found: no such offer."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "409":
++          description: "out_of_stock, quantity_limit or cart_full."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "415":
++          description: unsupported_media_type
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++  /api/cart/items/{offer_id}:
++    parameters:
++      - name: offer_id
++        in: path
++        required: true
++        schema:
++          type: integer
++          format: int64
++    patch:
++      operationId: setCartItemQuantity
++      tags: [cart]
++      summary: Set a line's quantity
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [quantity]
++              properties:
++                quantity:
++                  type: integer
++                  minimum: 1
++      responses:
++        "200":
++          description: The updated cart.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Cart"
++        "400":
++          description: invalid_parameter
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "403":
++          description: bad_origin
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "404":
++          description: "not_found: the offer is not in the cart."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "409":
++          description: "out_of_stock or quantity_limit."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "415":
++          description: unsupported_media_type
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++    delete:
++      operationId: removeCartItem
++      tags: [cart]
++      summary: Remove a line
++      description: Removing a line that is not there is not an error.
++      responses:
++        "200":
++          description: The updated cart.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Cart"
++        "400":
++          description: invalid_parameter
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
++        "403":
++          description: bad_origin
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/ApiError"
+ components:
+   securitySchemes:
+     cookieAuth:
+@@ -548,6 +708,63 @@ components:
+       in: cookie
+       name: eia_session
+   schemas:
++    Cart:
++      type: object
++      required: [items, count, total_cents, currency]
++      properties:
++        items:
++          type: array
++          description: Lines in the order they were added.
++          items:
++            $ref: "#/components/schemas/CartItem"
++        count:
++          type: integer
++          description: Units in the available lines.
++          example: 2
++        total_cents:
++          type: integer
++          description: Sum of the available lines.
++          example: 1198
++        currency:
++          type: string
++          example: EUR
++    CartItem:
++      type: object
++      required: [offer_id, product_slug, name, platform, region, cover_url, seller_name, price_cents, currency, quantity, max_quantity, line_total_cents, available]
++      properties:
++        offer_id:
++          type: integer
++          format: int64
++        product_slug:
++          type: string
++        name:
++          type: string
++        platform:
++          type: string
++          description: Empty for products tied to no platform.
++        region:
++          type: string
++        cover_url:
++          type: string
++          nullable: true
++        seller_name:
++          type: string
++        price_cents:
++          type: integer
++        currency:
++          type: string
++        quantity:
++          type: integer
++          minimum: 1
++        max_quantity:
++          type: integer
++          description: The lower of 10 and the stock; 0 when the offer is inactive or sold out.
++        line_total_cents:
++          type: integer
++          description: price_cents times quantity, also for an unavailable line.
++        available:
++          type: boolean
++          description: False when the offer is inactive or has less stock than the quantity.
+     Credentials:
+       type: object
+       required: [email, password]
+```
+
+### [2026-12-12T22:58:30.719Z] tool
+
+**tool_result**
+
+```
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "fatal:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	log := logger.New(os.Stdout, cfg.IsProduction())
+
+	// The context is cancelled on Ctrl+C or SIGTERM (Heroku), which starts the graceful shutdown.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Error("database connection failed", "error", err)
+		return err
+	}
+	defer pool.Close()
+
+	if err := database.Migrate(ctx, pool); err != nil {
+		log.Error("database migration failed", "error", err)
+		return err
+	}
+
+	catalogHandler := catalog.NewHandler(catalog.NewService(catalog.NewRepository(pool)), log)
+	searchHandler := search.NewHandler(search.NewService(search.NewRepository(pool)), log)
+	homeHandler := home.NewHandler(home.NewService(home.NewRepository(pool), cfg.MediaBaseURL), log)
+	authHandler := auth.NewHandler(auth.NewService(auth.NewRepository(pool), cfg.JWTSecret), log, cfg.IsProduction())
+	router := server.NewRouter(log, pool, catalogHandler, searchHandler, homeHandler, authHandler, media.Handler(), web.Handler(cfg.WebDir, log))
+	return server.Run(ctx, server.NewHTTPServer(cfg.Addr(), router), log)
+}
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const shutdownTimeout = 10 * time.Second
+
+type Catalog interface {
+	ListProducts(w http.ResponseWriter, r *http.Request)
+	Product(w http.ResponseWriter, r *http.Request)
+	Filters(w http.ResponseWriter, r *http.Request)
+}
+
+// Suggest is the header search's autocomplete dropdown; the product list search is now
+// GET /api/products' own q parameter (D74), so this interface no longer needs a Search method.
+type Suggest interface {
+	Suggest(w http.ResponseWriter, r *http.Request)
+}
+
+// Home has one handler per homepage block.
+type Home interface {
+	Banners(w http.ResponseWriter, r *http.Request)
+	Categories(w http.ResponseWriter, r *http.Request)
+	BestSellers(w http.ResponseWriter, r *http.Request)
+	Popular(w http.ResponseWriter, r *http.Request)
+	Genres(w http.ResponseWriter, r *http.Request)
+}
+
+// Auth has the account endpoints and the middleware that protects signed-in routes.
+type Auth interface {
+	Register(w http.ResponseWriter, r *http.Request)
+	Login(w http.ResponseWriter, r *http.Request)
+	Logout(w http.ResponseWriter, r *http.Request)
+	Me(w http.ResponseWriter, r *http.Request)
+	RequireAuth(next http.Handler) http.Handler
+}
+
+// NewRouter wires the routes.
+// Anything that is not a known route goes to the frontend, except /api/*, which gets a JSON 404.
+func NewRouter(logger *slog.Logger, db health.Pinger, catalog Catalog, suggest Suggest, home Home, auth Auth, media, frontend http.Handler) http.Handler {
+	r := chi.NewRouter()
+	r.Use(httpx.Recover(logger))
+	r.Use(httpx.RequestLogger(logger))
+
+	r.Get("/healthz", health.Handler(db))
+	r.Get("/api/products", catalog.ListProducts)
+	r.Get("/api/products/{slug}", catalog.Product)
+	r.Get("/api/filters", catalog.Filters)
+	r.Get("/api/search/suggest", suggest.Suggest)
+	r.Get("/api/home/banners", home.Banners)
+	r.Get("/api/home/categories", home.Categories)
+	r.Get("/api/home/best-sellers", home.BestSellers)
+	r.Get("/api/home/popular", home.Popular)
+	r.Get("/api/home/genres", home.Genres)
+	r.Post("/api/auth/register", auth.Register)
+	r.Post("/api/auth/login", auth.Login)
+	r.Post("/api/auth/logout", auth.Logout)
+	r.With(auth.RequireAuth).Get("/api/me", auth.Me)
+	r.Method(http.MethodGet, "/banners/*", media)
+	r.Method(http.MethodHead, "/banners/*", media)
+
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api" || strings.HasPrefix(req.URL.Path, "/api/") {
+			httpx.NotFound(w, req)
+			return
+		}
+		frontend.ServeHTTP(w, req)
+	})
+	r.MethodNotAllowed(httpx.MethodNotAllowed)
+
+	return r
+}
+
+func NewHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
+// Run starts the server and blocks until ctx is cancelled (SIGINT or SIGTERM),
+// then lets in-flight requests finish before returning.
+func Run(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("server listening", "addr", srv.Addr)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		logger.Info("shutting down")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+	return nil
+}
+package auth
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"math"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const (
+	maxBody           = 4 << 10
+	requestsPerMinute = 10
+)
+
+type userIDKey struct{}
+
+// UserID returns the signed-in user of a request that went through RequireAuth.
+func UserID(ctx context.Context) (int64, bool) {
+	id, ok := ctx.Value(userIDKey{}).(int64)
+	return id, ok
+}
+
+type Handler struct {
+	service    *Service
+	logger     *slog.Logger
+	production bool
+	limiter    *limiter
+}
+
+func NewHandler(service *Service, logger *slog.Logger, production bool) *Handler {
+	return &Handler{service: service, logger: logger, production: production,
+		limiter: newLimiter(requestsPerMinute, time.Minute)}
+}
+
+func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
+	email, password, ok := h.credentials(w, r)
+	if !ok {
+		return
+	}
+	user, err := h.service.Register(r.Context(), email, password)
+	switch {
+	case errors.Is(err, ErrInvalidEmail), errors.Is(err, ErrInvalidPassword):
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", err.Error())
+	case errors.Is(err, ErrEmailTaken):
+		httpx.WriteError(w, http.StatusConflict, "email_taken", err.Error())
+	case err != nil:
+		h.internalError(w, "register", err)
+	default:
+		h.signIn(w, http.StatusCreated, user)
+	}
+}
+
+func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
+	email, password, ok := h.credentials(w, r)
+	if !ok {
+		return
+	}
+	user, err := h.service.Login(r.Context(), email, password)
+	switch {
+	case errors.Is(err, ErrInvalidCredentials):
+		httpx.WriteError(w, http.StatusUnauthorized, "invalid_credentials", err.Error())
+	case err != nil:
+		h.internalError(w, "log in", err)
+	default:
+		h.signIn(w, http.StatusOK, user)
+	}
+}
+
+func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(w, r) {
+		return
+	}
+	http.SetCookie(w, h.cookie("", -1))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
+	id, _ := UserID(r.Context())
+	user, err := h.service.User(r.Context(), id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		unauthorized(w)
+	case err != nil:
+		h.internalError(w, "load user", err)
+	default:
+		httpx.WriteJSON(w, http.StatusOK, user)
+	}
+}
+
+// RequireAuth lets a request through only with a valid sign-in cookie.
+func (h *Handler) RequireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(constants.AuthCookieName)
+		if err != nil {
+			unauthorized(w)
+			return
+		}
+		id, err := h.service.ParseToken(cookie.Value)
+		if err != nil {
+			unauthorized(w)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userIDKey{}, id)))
+	})
+}
+
+// credentials runs the checks shared by register and login, and reads the body.
+func (h *Handler) credentials(w http.ResponseWriter, r *http.Request) (email, password string, ok bool) {
+	if !sameOrigin(w, r) {
+		return "", "", false
+	}
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		httpx.WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
+		return "", "", false
+	}
+	if allowed, retryAfter := h.limiter.allow(h.clientIP(r)); !allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retryAfter.Seconds()))))
+		httpx.WriteError(w, http.StatusTooManyRequests, "too_many_requests", "too many attempts, try again later")
+		return "", "", false
+	}
+
+	var body struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err == nil {
+		err = json.Unmarshal(data, &body)
+	}
+	if err != nil || body.Email == "" || body.Password == "" {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", "send a JSON body with email and password")
+		return "", "", false
+	}
+	return body.Email, body.Password, true
+}
+
+// clientIP is the connection's address, except in production, where that is Render's proxy
+// and the client is the first X-Forwarded-For entry.
+func (h *Handler) clientIP(r *http.Request) string {
+	if h.production {
+		first, _, _ := strings.Cut(r.Header.Get("X-Forwarded-For"), ",")
+		// shortcut: Render may keep a client-sent entry in front, which would get past the limit; verify on the live site.
+		if ip := net.ParseIP(strings.TrimSpace(first)); ip != nil {
+			return ip.String()
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func (h *Handler) signIn(w http.ResponseWriter, status int, user User) {
+	token, err := h.service.IssueToken(user.ID)
+	if err != nil {
+		h.internalError(w, "issue token", err)
+		return
+	}
+	http.SetCookie(w, h.cookie(token, int(tokenLifetime.Seconds())))
+	httpx.WriteJSON(w, status, user)
+}
+
+func (h *Handler) cookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name:     constants.AuthCookieName,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   h.production,
+		SameSite: http.SameSiteLaxMode,
+	}
+}
+
+func (h *Handler) internalError(w http.ResponseWriter, action string, err error) {
+	h.logger.Error(action, "error", err)
+	httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+}
+
+// sameOrigin refuses requests sent by another site's page. A missing Origin header is allowed.
+func sameOrigin(w http.ResponseWriter, r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	if u, err := url.Parse(origin); err == nil && strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	httpx.WriteError(w, http.StatusForbidden, "bad_origin", "request from another origin")
+	return false
+}
+
+func unauthorized(w http.ResponseWriter) {
+	httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "sign in first")
+}
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/mail"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+)
+
+const (
+	tokenLifetime = 24 * time.Hour
+	maxEmail      = 254
+	minPassword   = 8
+	maxPassword   = 72
+)
+
+type Repository interface {
+	Create(ctx context.Context, email, passwordHash string) (int64, error)
+	ByEmail(ctx context.Context, email string) (User, string, error)
+	ByID(ctx context.Context, id int64) (User, error)
+}
+
+type Service struct {
+	repo   Repository
+	secret []byte
+	// dummyHash is compared for unknown emails, so they take as long as a wrong password.
+	dummyHash []byte
+}
+
+func NewService(repo Repository, secret string) *Service {
+	// Cannot fail: the input is short and the cost is valid.
+	dummy, _ := bcrypt.GenerateFromPassword([]byte("dummy password"), bcrypt.DefaultCost)
+	return &Service{repo: repo, secret: []byte(secret), dummyHash: dummy}
+}
+
+func (s *Service) Register(ctx context.Context, email, password string) (User, error) {
+	email = normalizeEmail(email)
+	if !validEmail(email) {
+		return User{}, ErrInvalidEmail
+	}
+	if len(password) < minPassword || len(password) > maxPassword {
+		return User{}, ErrInvalidPassword
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return User{}, fmt.Errorf("hash password: %w", err)
+	}
+	id, err := s.repo.Create(ctx, email, string(hash))
+	if err != nil {
+		return User{}, err
+	}
+	return User{ID: id, Email: email}, nil
+}
+
+func (s *Service) Login(ctx context.Context, email, password string) (User, error) {
+	email = normalizeEmail(email)
+	user, hash, err := User{}, "", ErrNotFound
+	if validEmail(email) {
+		user, hash, err = s.repo.ByEmail(ctx, email)
+	}
+	if errors.Is(err, ErrNotFound) {
+		_ = bcrypt.CompareHashAndPassword(s.dummyHash, []byte(password))
+		return User{}, ErrInvalidCredentials
+	}
+	if err != nil {
+		return User{}, err
+	}
+	// bcrypt ignores everything past 72 bytes, so a longer password must not match.
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil || len(password) > maxPassword {
+		return User{}, ErrInvalidCredentials
+	}
+	return user, nil
+}
+
+func (s *Service) User(ctx context.Context, id int64) (User, error) {
+	return s.repo.ByID(ctx, id)
+}
+
+func (s *Service) IssueToken(userID int64) (string, error) {
+	now := time.Now()
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
+		Subject:   strconv.FormatInt(userID, 10),
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(tokenLifetime)),
+	}).SignedString(s.secret)
+}
+
+// ParseToken returns the user id of a valid token. Only HS256 is accepted, and exp is required.
+func (s *Service) ParseToken(token string) (int64, error) {
+	var claims jwt.RegisteredClaims
+	_, err := jwt.ParseWithClaims(token, &claims,
+		func(*jwt.Token) (any, error) { return s.secret, nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithExpirationRequired())
+	if err != nil {
+		return 0, fmt.Errorf("parse token: %w", err)
+	}
+	return strconv.ParseInt(claims.Subject, 10, 64)
+}
+
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// validEmail accepts a bare address only, not forms like "Name <a@b.com>".
+func validEmail(email string) bool {
+	address, err := mail.ParseAddress(email)
+	return err == nil && address.Address == email && utf8.RuneCountInString(email) <= maxEmail
+}
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const uniqueViolation = "23505"
+
+type PostgresRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{pool: pool}
+}
+
+func (r *PostgresRepository) Create(ctx context.Context, email, passwordHash string) (int64, error) {
+	var id int64
+	err := r.pool.QueryRow(ctx,
+		"INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id",
+		email, passwordHash).Scan(&id)
+
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+		return 0, ErrEmailTaken
+	}
+	if err != nil {
+		return 0, fmt.Errorf("insert user: %w", err)
+	}
+	return id, nil
+}
+
+func (r *PostgresRepository) ByEmail(ctx context.Context, email string) (User, string, error) {
+	user := User{Email: email}
+	var hash string
+	err := r.pool.QueryRow(ctx, "SELECT id, password_hash FROM users WHERE email = $1", email).Scan(&user.ID, &hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, "", ErrNotFound
+	}
+	if err != nil {
+		return User{}, "", fmt.Errorf("query user by email: %w", err)
+	}
+	return user, hash, nil
+}
+
+func (r *PostgresRepository) ByID(ctx context.Context, id int64) (User, error) {
+	user := User{ID: id}
+	err := r.pool.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&user.Email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("query user by id: %w", err)
+	}
+	return user, nil
+}
+package auth
+
+import "errors"
+
+type User struct {
+	ID    int64  `json:"id"`
+	Email string `json:"email"`
+}
+
+var (
+	ErrEmailTaken         = errors.New("email is already taken")
+	ErrNotFound           = errors.New("user not found")
+	ErrInvalidCredentials = errors.New("wrong email or password")
+	ErrInvalidEmail       = errors.New("email must be a plain address of at most 254 characters")
+	ErrInvalidPassword    = errors.New("password must be 8 to 72 bytes")
+)
+package httpx
+
+import (
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5/middleware"
+)
+
+type errorBody struct {
+	Error errorDetail `json:"error"`
+}
+
+type errorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func WriteJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		slog.Error("write json response", "error", err)
+	}
+}
+
+// WriteError sends the error shape from dev.docs/api.md.
+func WriteError(w http.ResponseWriter, status int, code, message string) {
+	WriteJSON(w, status, errorBody{Error: errorDetail{Code: code, Message: message}})
+}
+
+// OrEmpty makes a nil slice encode as [] in JSON instead of null.
+func OrEmpty[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
+
+// QueryInt parses an optional integer query parameter, trimmed; empty counts as not given (nil, no error).
+func QueryInt(q url.Values, name string, lowest int) (*int, error) {
+	text := strings.TrimSpace(q.Get(name))
+	if text == "" {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < lowest {
+		return nil, fmt.Errorf("%s must be a whole number, at least %d", name, lowest)
+	}
+	return &n, nil
+}
+
+func NotFound(w http.ResponseWriter, _ *http.Request) {
+	WriteError(w, http.StatusNotFound, "not_found", "resource not found")
+}
+
+func MethodNotAllowed(w http.ResponseWriter, _ *http.Request) {
+	WriteError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+}
+
+func RequestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+
+			next.ServeHTTP(ww, r)
+
+			logger.Info("request",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", ww.Status(),
+				"bytes", ww.BytesWritten(),
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		})
+	}
+}
+
+// Recover turns a panic in a handler into a JSON 500. The details go to the log only.
+func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				rec := recover()
+				if rec == nil {
+					return
+				}
+				if rec == http.ErrAbortHandler {
+					panic(rec)
+				}
+				logger.Error("panic in handler", "panic", rec, "method", r.Method, "path", r.URL.Path)
+				WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+			}()
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+```
+
+### [2026-12-12T22:58:31.733Z] tool
+
+**tool_result**
+
+```
+{
+	"events": {
+		"cartInvalidated": "cart.invalidated",
+		"ordersInvalidated": "orders.invalidated"
+	},
+	"authCookieName": "eia_session"
+}
+# Shared
+
+Values that the backend and the frontend must agree on.
+
+## Rules
+
+- Only plain data and styles live here (JSON, CSS). No code.
+- Go cannot import files outside its module (`app/backend`), so the backend keeps its own copy in `internal/platform/constants` and a test fails if the copy differs from `constants.json`.
+- A change here needs a task that names the file, and both sides must be updated in the same task.
+
+## Files
+
+- `constants.json`: realtime event names and the auth cookie name.
+package constants
+
+// Keep in sync with app/shared/constants.json (constants_test.go fails if they differ).
+const (
+	EventCartInvalidated   = "cart.invalidated"
+	EventOrdersInvalidated = "orders.invalidated"
+	AuthCookieName         = "eia_session"
+)
+package constants
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+type sharedFile struct {
+	Events struct {
+		CartInvalidated   string `json:"cartInvalidated"`
+		OrdersInvalidated string `json:"ordersInvalidated"`
+	} `json:"events"`
+	AuthCookieName string `json:"authCookieName"`
+}
+
+// Tests run in this package folder: app/backend/internal/platform/constants.
+func TestMatchesSharedConstants(t *testing.T) {
+	path := filepath.Join("..", "..", "..", "..", "shared", "constants.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read shared constants: %v", err)
+	}
+
+	var shared sharedFile
+	if err := json.Unmarshal(data, &shared); err != nil {
+		t.Fatalf("parse shared constants: %v", err)
+	}
+
+	tests := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"cartInvalidated", EventCartInvalidated, shared.Events.CartInvalidated},
+		{"ordersInvalidated", EventOrdersInvalidated, shared.Events.OrdersInvalidated},
+		{"authCookieName", AuthCookieName, shared.AuthCookieName},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.got != tt.want {
+				t.Errorf("Go constant = %q, constants.json = %q", tt.got, tt.want)
+			}
+		})
+	}
+}
+-- +goose Up
+CREATE TABLE products (
+	id bigserial PRIMARY KEY,
+	slug text NOT NULL UNIQUE,
+	name text NOT NULL,
+	description text NOT NULL,
+	platform text NOT NULL,
+	region text NOT NULL,
+	genre text NOT NULL,
+	cover_url text,
+	release_date date NOT NULL,
+	popularity integer NOT NULL DEFAULT 0,
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE sellers (
+	id bigserial PRIMARY KEY,
+	name text NOT NULL,
+	rating numeric(2,1) NOT NULL CHECK (rating BETWEEN 0 AND 5)
+);
+
+CREATE TABLE offers (
+	id bigserial PRIMARY KEY,
+	product_id bigint NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+	seller_id bigint NOT NULL REFERENCES sellers (id),
+	price_cents integer NOT NULL CHECK (price_cents > 0),
+	currency text NOT NULL DEFAULT 'EUR',
+	stock_count integer NOT NULL CHECK (stock_count >= 0),
+	active boolean NOT NULL DEFAULT true,
+	UNIQUE (product_id, seller_id)
+);
+
+CREATE INDEX offers_product_id_idx ON offers (product_id);
+CREATE INDEX products_platform_region_idx ON products (platform, region);
+CREATE INDEX products_genre_idx ON products (genre);
+
+-- +goose Down
+DROP TABLE offers;
+DROP TABLE sellers;
+DROP TABLE products;
+-- +goose Up
+ALTER TABLE products
+	ADD COLUMN product_type text NOT NULL DEFAULT 'Game',
+	ADD COLUMN operating_systems text[] NOT NULL DEFAULT '{}';
+
+-- +goose Down
+ALTER TABLE products
+	DROP COLUMN product_type,
+	DROP COLUMN operating_systems;
+-- +goose Up
+CREATE TABLE users (
+	id bigserial PRIMARY KEY,
+	email text NOT NULL UNIQUE,
+	password_hash text NOT NULL,
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- +goose Down
+DROP TABLE users;
+```
+
+### [2026-12-12T22:58:33.305Z] assistant
+
+**tool_use: Read**
+
+```
+file_path: C:\Users\user\.claude\projects\c--Users-user-Desktop-eneba\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tool-results\bzlbp85es.txt
+```
+
+### [2026-12-12T22:58:33.651Z] tool
+
+**tool_result**
+
+````
+1	# Backend tasks (backend-developer)
+2	
+3	Written by the team-lead after each phase discussion. The backend-developer reads this file and `dev.docs/api.md`, and reports progress in `status/backend.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+4	
+5	Task IDs: `B<phase>.<number>`, for example `B6.1` is task 1 of phase 6. Each task lists what to build, where, and when it is done.
+6	
+7	General rules for every task:
+8	- Work in `app/backend/` (Go module `github.com/Shqdowsky/eia-app-7c4d/app/backend`) and only in the shared files a task names.
+9	- Simple, idiomatic, readable Go. Few comments: only where the main idea is not clear from the code. Never comment the whole flow.
+10	- Indent with tabs. Write tests for new code. Run `gofmt -l .`, `go vet ./...`, `go build ./...` and `go test -count=1 -p 1 ./...` inside `app/backend/` and report the results in `status/backend.md`.
+11	- Integration tests read `TEST_DATABASE_URL` and skip if it is unset. The owner's `.env` has it.
+12	- Record any shortcut in the Notes column of your status row so the team-lead can add it to `DECISIONS.md`.
+13	- Never run git commands that change anything. Never print or log secrets, passwords or tokens.
+14	
+15	## Phase 6a: Cart
+16	
+17	Contract: `dev.docs/api.md` (the "Cart" section) and `api/openapi.yaml` (tag `cart`). Decisions D109–D117 apply. Payment, keys, orders and `/ws` are 6b: do not build them.
+18	
+19	Order: B6.1, B6.2, B6.3, B6.4.
+20	
+21	### B6.1 Tables and cookie name
+22	- What:
+23	  - Migration `0007_cart.sql` (with a down section). `carts`: `id`, `user_id` (unique, nullable, references `users`, cascade), `token_hash` (unique, nullable), `updated_at`. `cart_items`: `cart_id` (cascade), `offer_id` (references `offers`, **cascade**, because the seed command deletes offers), `quantity` (> 0), `added_at`; primary key `(cart_id, offer_id)`. Extend the migration test.
+24	  - The cart cookie name `eia_cart` in `app/shared/constants.json` and `internal/platform/constants`, like the sign-in cookie.
+25	- Done when: the migration runs on a fresh database and seeding still works with a filled cart.
+26	
+27	### B6.2 `cart` package
+28	- What: a new `internal/cart` package with repository, service and handler for the four endpoints.
+29	  - No price or total is stored. A read joins the current offers, products and sellers.
+30	  - Limits: 10 per offer or the stock if lower, 20 lines. Check them inside the same transaction as the write, so two quick clicks cannot pass them.
+31	  - Guest identifier: 32 random bytes in the cookie, its SHA-256 in `token_hash`. Cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, max age 30 days, `Secure` in production; renewed on each change.
+32	  - A cart is created only by adding an item. Every change updates `updated_at`.
+33	  - A valid sign-in cookie means the account's cart; an invalid or missing one means guest, never 401. Reuse the token check of `auth`.
+34	  - Writes check `Origin` (move `sameOrigin` to `httpx` and share it); bodies are JSON with the same content type and size checks as `auth`.
+35	- Where: `internal/cart/`, `internal/auth/`, `internal/platform/httpx/`, `internal/platform/server/`, `cmd/server/main.go`. Update the `NewRouter` calls in the existing tests.
+36	- Done when: the endpoints behave as documented against a real database.
+37	
+38	### B6.3 Merge and cleanup
+39	- What:
+40	  - After a successful register or login with a guest cart cookie: give the cart to the account, or merge it into the account's cart (higher quantity wins, all lines kept even past 20), delete the guest cart and clear the cookie. If the merge fails, log it and sign in anyway, keeping the cookie.
+41	  - `auth` should not depend on the `cart` package's details: pass in a small function or interface.
+42	  - At server start, delete guest carts not changed for 30 days.
+43	- Where: `internal/cart/`, `internal/auth/`, `cmd/server/main.go`.
+44	- Done when: both merge cases and the cleanup work against a real database.
+45	
+46	### B6.4 Unit tests
+47	- What: handler and service tests with a fake repository: input validation, foreign `Origin`, wrong content type, the error codes, the cookie attributes, and availability and totals.
+48	  - Do not repeat T6.1's cases.
+49	- Done when: the tests pass with `go test -count=1 -p 1 ./...`.
+50	# API overview
+51	
+52	Written by the team-lead after each phase discussion. The frontend-developer reads this to know which endpoints exist and where to fetch data from. The formal contract is `api/openapi.yaml`; this file is the readable summary and must match it. If they differ, `api/openapi.yaml` wins and the team-lead fixes this file.
+53	
+54	## Conventions
+55	
+56	- **Paths:** domain endpoints live under `/api`. `/healthz` and `/ws` are at the root. In development the Vite dev server proxies `/api`, `/ws` and `/healthz` to the Go server (default `http://localhost:8080`). In production one Go server serves everything on one origin, so there is no CORS.
+57	- **Format:** JSON, UTF-8.
+58	- **Errors:** every error response has this shape. `code` is stable, snake_case and meant for code; `message` is meant for people.
+59	
+60	```json
+61	{ "error": { "code": "not_found", "message": "resource not found" } }
+62	```
+63	
+64	- **Unknown API paths:** `/api/<anything unknown>` returns a JSON 404 in the error shape above, never the HTML page. Other unknown GET paths return the SPA `index.html` (the frontend router shows its own 404 page).
+65	- **Lists:** paginated lists use `page` (from 1) and `page_size`, and return `{ "items": [...], "page", "page_size", "total" }`. `total` counts all matches, not just this page.
+66	- **Money:** integer cents plus a currency code (for example `price_cents: 1999`, `currency: "EUR"`).
+67	- **Timestamps:** RFC 3339, UTC.
+68	- **Auth (Phase 5):** JWT in an httpOnly cookie named `eia_session`. The frontend never reads it.
+69	- **Shared constants:** values both sides must agree on (event names, cookie name) live in `app/shared/constants.json`.
+70	
+71	## Endpoints
+72	
+73	Status values: `planned` (agreed, not built), `built` (backend done), `verified` (tested by QA).
+74	
+75	### GET /healthz
+76	- Phase: 0
+77	- Status: built (checked by hand on the live site, 2026-12-10; no automated QA test yet)
+78	- Auth: public
+79	- Response 200: `{ "status": "ok", "db": "ok" }`
+80	- Response 503: `{ "status": "error", "db": "error" }` (the database ping failed)
+81	- Used by: footer status in the layout ("API: ok"), deploy checks
+82	- Tasks: B0.3, F0.4, T0.1, T0.3
+83	
+84	### GET /api/products
+85	- Phase: 1
+86	- Status: verified (T1.2 not run; `q` checked by T3.1 on 2026-12-12; the rest built, B1.6)
+87	- Auth: public
+88	- What it lists: products with at least one active offer in stock. `price_from_cents` is the cheapest such offer; the price filter and price sort use it.
+89	- Query (all optional):
+90	  - `q` (Phase 3): free text. Trimmed; blank counts as not given; longer than 100 characters is 400 `invalid_parameter`. A product matches when its name starts with `q` (case-insensitive), or when `q` is similar to one of its words (trigram word similarity of at least 0.4), so `wtcher` finds "The Witcher 3: Wild Hunt". `%`, `_` and `\` in `q` are literal. The same matching applies to `GET /api/filters`.
+91	  - `platform`, `region`, `genre`: repeat the parameter for several values (`platform=Steam&platform=Xbox`). Values are the exact display text from `/api/filters`. Several values of one filter are OR; different filters are AND. An unknown value matches nothing (empty list, no error).
+92	  - `product_type`, `os`: same rules. Product types: `Game`, `DLC`, `Software`, `Game points`, `eGift Cards`, `Gaming eCards`, `Subscription`, `Direct Top-up`. Operating systems: `Windows`, `Mac`, `Linux`. A product can have several operating systems or none (console games, cards, top-ups), and matches if it has any of the chosen ones.
+93	  - `country`: products that activate in that country: `Global` everywhere, plus `Europe` in European countries or `United States` in the US. Values come from `/api/filters`. Several countries are OR.
+94	  - `price_min`, `price_max`: integer cents, inclusive. `price_min` must not be greater than `price_max`.
+95	  - An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given.
+96	- `genre` is `""` for products that are not a game or DLC, and `platform` is `""` for products tied to no platform (software, eGift cards, top-ups).
+97	  - `sort`: `popularity` (default, highest first; with `q` and no `sort` the default is `relevance`: name starts with `q`, then similarity, then popularity, then id; `relevance` cannot be sent explicitly), `newest` (latest `release_date` first), `price_asc`, `price_desc`. Ties are ordered by `id`.
+98	  - `page` (default 1), `page_size` (default 24, values above 60 become 60).
+99	- Response 200:
+100	
+101	```json
+102	{
+103		"items": [
+104			{
+105				"id": 12,
+106				"slug": "the-witcher-3-wild-hunt-steam",
+107				"name": "The Witcher 3: Wild Hunt",
+108				"platform": "Steam",
+109				"region": "Global",
+110				"genre": "RPG",
+111				"cover_url": null,
+112				"release_date": "2015-05-19",
+113				"price_from_cents": 599,
+114				"currency": "EUR",
+115				"offers_count": 4
+116			}
+117		],
+118		"page": 1,
+119		"page_size": 24,
+120		"total": 148
+121	}
+122	```
+123	
+124	- Errors: 400 `invalid_parameter` for an unknown `sort`, a non-integer or negative number, `page < 1`, `page_size < 1`, or `price_min > price_max`; the message names the parameter. A page past the last one is not an error: `items` is empty and `total` is correct.
+125	- Used by: Store page (`/store`). Each product card links to `/products/:slug` (Phase 2).
+126	- Tasks: B1.3, B1.4, B1.7, F1.2, F1.4, F1.5, T1.2, T1.3
+127	
+128	### GET /api/filters
+129	- Phase: 1
+130	- Status: built (B1.6 done, 2026-12-10; no QA test yet)
+131	- Auth: public
+132	- Response 200: values with counts, sorted alphabetically, over all listed products (counts do not change with the current selection):
+133	
+134	```json
+135	{
+136		"platforms": [{ "value": "Steam", "count": 41 }],
+137		"regions": [{ "value": "Global", "count": 90 }],
+138		"genres": [{ "value": "RPG", "count": 22 }],
+139		"countries": [{ "value": "Germany", "count": 120 }],
+140		"product_types": [{ "value": "Game", "count": 144 }],
+141		"operating_systems": [{ "value": "Windows", "count": 90 }],
+142		"price": { "min_cents": 199, "max_cents": 6999, "currency": "EUR" }
+143	}
+144	```
+145	
+146	- Products with an empty `genre` or `platform` are not counted in those lists. A country's count is the number of products that activate there.
+147	- Empty catalog: empty lists and `price` of `0`, `0`, `"EUR"`.
+148	- Phase 3: takes the same optional `q` as `/api/products`. With `q`, counts and the price range cover only the matching products.
+149	- Errors: 400 `invalid_parameter` when `q` is longer than 100 characters.
+150	- Used by: filter sidebar in the Store page
+151	- Tasks: B1.5, B1.7, B3.4, F1.2, F1.3, F3.2, F3.4, T1.2, T3.1
+152	
+153	### GET /api/products/{slug}
+154	- Phase: 2
+155	- Status: verified (T2.1 passed against the dev Postgres, 2026-12-11; frontend F2.1–F2.4 done)
+156	- Auth: public
+157	- Path: `slug`, the product's slug (as in `/api/products`). Any other value is a 404, never a 400.
+158	- What it lists: the product and its offers that are **active and in stock**. Inactive offers and offers with `stock_count` 0 are left out, not shown as sold out.
+159	- Offers are sorted by `price_cents` (cheapest first), then by `seller_name`, then by `id`.
+160	- A product with no in-stock offer still opens: `offers` is `[]` and `price_from_cents` is `null`. The Store never lists such products, so this is reached only by a direct link.
+161	- Response 200:
+162	
+163	```json
+164	{
+165		"id": 12,
+166		"slug": "the-witcher-3-wild-hunt-steam",
+167		"name": "The Witcher 3: Wild Hunt",
+168		"description": "An open-world RPG set in a dark fantasy world...",
+169		"platform": "Steam",
+170		"region": "Global",
+171		"genre": "RPG",
+172		"product_type": "Game",
+173		"operating_systems": ["Windows"],
+174		"cover_url": null,
+175		"release_date": "2015-05-19",
+176		"price_from_cents": 599,
+177		"currency": "EUR",
+178		"offers": [
+179			{ "id": 31, "seller_name": "KeyVault", "seller_rating": 4.7, "price_cents": 599, "currency": "EUR", "stock_count": 12 }
+180		]
+181	}
+182	```
+183	
+184	- `platform` and `genre` can be empty strings, and `operating_systems` can be `[]`, as in `/api/products`. Show nothing for an empty value.
+185	- Errors: 404 `not_found` (`message`: "product not found") for an unknown slug.
+186	- Used by: product page (`/products/:slug`), reached from a product card
+187	- Tasks: B2.1, B2.2, F2.1, F2.2, F2.3, F2.4, T2.1
+188	
+189	### GET /api/search/suggest
+190	- Phase: 3
+191	- Status: verified (T3.1 passed against the dev Postgres, 2026-12-12)
+192	- Auth: public
+193	- Query: `q` (optional). Trimmed; fewer than 2 characters, or missing, returns an empty list (no error).
+194	- Matching and ranking: the same as `GET /api/products?q=` (relevance order).
+195	- Note: `GET /api/search` (a full result list) was removed in Phase 3 (D74). Search results live on the Store page: `/store?q=<text>`.
+196	- Response 200:
+197	
+198	```json
+199	{
+200		"items": [
+201			{ "id": 12, "slug": "the-witcher-3-wild-hunt-steam", "name": "The Witcher 3: Wild Hunt", "platform": "Steam", "price_from_cents": 599, "currency": "EUR" }
+202		]
+203	}
+204	```
+205	
+206	- At most 5 items. `platform` is `""` for products tied to no platform.
+207	- Used by: header search suggestions (debounced while typing)
+208	- Tasks: B3.1, B3.2, F3.1, F3.2, T3.1
+209	
+210	### Homepage blocks (Phase 4)
+211	
+212	Each homepage block has its own endpoint and is fetched on its own, so one failing block never breaks the others. Home lists return `{ "items": [...] }` only (no `page` or `total`). Product items are the same `ProductSummary` as in `GET /api/products`, so the Store's product card is reused. Only listed products (an active offer in stock, D37) appear.
+213	
+214	### GET /api/home/banners
+215	- Phase: 4
+216	- Status: built
+217	- Auth: public
+218	- Response 200: active banners in `position` order, then `id`:
+219	
+220	```json
+221	{
+222		"items": [
+223			{ "id": 1, "title": "Top Steam deals", "image_url": "http://localhost:5173/banners/banner-1.jpg", "thumb_url": "http://localhost:5173/banners/banner-1-thumb.jpg", "link_url": "/store?platform=Steam&sort=price_asc" }
+224		]
+225	}
+226	```
+227	
+228	- `image_url` is the full-size image (1500:400), shown when the banner is open. `thumb_url` is the small image (200:400), shown when it is closed. `title` is the images' accessible name. `link_url` is a site path and never changes.
+229	- `image_url` and `thumb_url` are `MEDIA_BASE_URL` followed by the stored path. If `MEDIA_BASE_URL` is unset or empty, they are relative (`/banners/banner-1.jpg`).
+230	- The images are served by the backend at `GET` and `HEAD /banners/*`, with `Cache-Control: public, max-age=3600`. A missing image is 404 `not_found`.
+231	- Used by: banner strip on the homepage
+232	- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.2, B4.5, B4.6, B4.7, B4.8, F4.7, F4.8, T4.1
+233	
+234	### GET /api/home/categories
+235	- Phase: 4
+236	- Status: built
+237	- Auth: public
+238	- Response 200: product types first (Game, DLC, Software, Game points, eGift Cards, Gaming eCards, Subscription, Direct Top-up), then platforms (Steam, Xbox, PlayStation, Nintendo, EA App, Epic Games). Only values that have a listed product are returned, so up to 14 items:
+239	
+240	```json
+241	{
+242		"items": [
+243			{ "label": "Game", "kind": "type", "value": "Game", "icon": "game" },
+244			{ "label": "Steam", "kind": "platform", "value": "Steam", "icon": "steam" }
+245		]
+246	}
+247	```
+248	
+249	- A `type` item opens `/store?product_type=<value>`, a `platform` item opens `/store?platform=<value>` (one filter only). `icon` is a slug; the frontend maps it to its own drawing. Slugs: `game`, `dlc`, `software`, `game-points`, `egift-card`, `gaming-ecard`, `subscription`, `top-up`, `steam`, `xbox`, `playstation`, `nintendo`, `ea-app`, `epic-games`.
+250	- Used by: category slider on the homepage
+251	- Tasks: B4.3, B4.4, F4.1, F4.3, T4.1
+252	
+253	### GET /api/home/best-sellers
+254	- Phase: 4
+255	- Status: built
+256	- Auth: public
+257	- Query (optional): `product_type` (one value, for example `eGift Cards`; an unknown value gives an empty list), `limit` (default 10, values above 20 become 20; not an integer or below 1 is 400 `invalid_parameter`).
+258	- Ranking: total sold quantity (highest first), then `popularity`, then `id`. Products with no sales come after the ones with sales, ordered by popularity.
+259	- Response 200: `{ "items": [ProductSummary, ...] }`, best selling first.
+260	- Used by: "Recommended for you" (`limit=5`, no type), "Best selling eGift Cards" (`product_type=eGift Cards`, `limit=15`), "Best selling gift cards" (`product_type=Gaming eCards`, `limit=15`)
+261	- Tasks: B4.1, B4.2, B4.3, B4.4, F4.1, F4.4, T4.1
+262	
+263	### GET /api/home/popular
+264	- Phase: 4
+265	- Status: built
+266	- Auth: public
+267	- Query (optional): `product_type` and `limit`, as in best-sellers.
+268	- Ranking: `popularity` (highest first), then `id`.
+269	- Response 200: `{ "items": [ProductSummary, ...] }`
+270	- Used by: "Top games by popularity" (`product_type=Game`, `limit=15`)
+271	- Tasks: B4.3, B4.4, F4.1, F4.4, T4.1
+272	
+273	### GET /api/home/genres
+274	- Phase: 4
+275	- Status: built
+276	- Auth: public
+277	- Response 200: genres that have a listed product, most products first, then by name. Products with an empty genre are not counted:
+278	
+279	```json
+280	{ "items": [{ "value": "RPG", "count": 22 }] }
+281	```
+282	
+283	- Used by: genre squares at the bottom of the homepage (each opens `/store?genre=<value>`)
+284	- Tasks: B4.3, B4.4, F4.1, F4.5, T4.1
+285	
+286	### Authentication (Phase 5)
+287	
+288	A signed token (HS256, 24 h) in the httpOnly cookie `eia_session`, `SameSite=Lax`, `Secure` in production. JavaScript never sees it. A user is `{ "id": 1, "email": "a@example.com" }`. An `Origin` header for another host on a `POST` here is 403 `bad_origin`.
+289	
+290	### POST /api/auth/register
+291	- Phase: 5
+292	- Status: built
+293	- Auth: public
+294	- Body (`application/json`): `{ "email": "...", "password": "..." }`. The email is trimmed and lower-cased; the password is 8 to 72 bytes.
+295	- Response 201: the user, and the cookie is set (you are signed in).
+296	- Errors: 400 `invalid_parameter`, 409 `email_taken`, 415 `unsupported_media_type`, 429 `too_many_requests` (10 per minute per IP).
+297	- Used by: register page
+298	- Tasks: B5.1, B5.2, B5.3, B5.4, F5.1, F5.2, T5.1
+299	
+300	### POST /api/auth/login
+301	- Phase: 5
+302	- Status: built
+303	- Auth: public
+304	- Body: as for register.
+305	- Response 200: the user, and the cookie is set.
+306	- Errors: 400 `invalid_parameter`, 401 `invalid_credentials` (same for an unknown email and a wrong password), 415, 429.
+307	- Used by: log in page
+308	- Tasks: B5.2, B5.3, B5.4, F5.1, F5.2, T5.1
+309	
+310	### POST /api/auth/logout
+311	- Phase: 5
+312	- Status: built
+313	- Auth: public
+314	- No body.
+315	- Response 204: the cookie is cleared.
+316	- Used by: header account menu
+317	- Tasks: B5.2, B5.3, F5.1, F5.3, T5.1
+318	
+319	### GET /api/me
+320	- Phase: 5
+321	- Status: built
+322	- Auth: signed-in
+323	- Response 200: the user.
+324	- Errors: 401 `unauthorized`.
+325	- Used by: header and protected pages
+326	- Tasks: B5.2, B5.3, F5.1, F5.3, F5.4, T5.1
+327	
+328	### Cart (Phase 6a)
+329	
+330	The server holds the cart. A signed-in user gets the account's cart; a guest gets the cart named by the httpOnly cookie `eia_cart` (`SameSite=Lax`, `Secure` in production, 30 days, renewed on each change). An invalid or expired sign-in counts as a guest, so no cart endpoint answers 401. Every endpoint returns the whole cart:
+331	
+332	```json
+333	{
+334		"items": [
+335			{
+336				"offer_id": 31,
+337				"product_slug": "the-witcher-3-wild-hunt-steam",
+338				"name": "The Witcher 3: Wild Hunt",
+339				"platform": "Steam",
+340				"region": "Global",
+341				"cover_url": null,
+342				"seller_name": "KeyVault",
+343				"price_cents": 599,
+344				"currency": "EUR",
+345				"quantity": 2,
+346				"max_quantity": 10,
+347				"line_total_cents": 1198,
+348				"available": true
+349			}
+350		],
+351		"count": 2,
+352		"total_cents": 1198,
+353		"currency": "EUR"
+354	}
+355	```
+356	
+357	- Lines are in the order they were added. Prices are current on every read.
+358	- `available` is `false` when the offer is inactive or has less stock than `quantity`. Such a line is kept, and left out of `count` and `total_cents`.
+359	- `max_quantity` is the lower of 10 and the stock, or 0 when the offer is inactive or sold out.
+360	- Login and registration merge the guest cart into the account's cart (higher quantity wins, all lines kept) and clear `eia_cart`.
+361	- Writes: an `Origin` header for another host is 403 `bad_origin`; a body must be `application/json` (415).
+362	
+363	### GET /api/cart
+364	- Phase: 6
+365	- Status: planned
+366	- Auth: public
+367	- Response 200: the cart. With no cart yet: `items` `[]`, `count` 0, `total_cents` 0, `currency` `"EUR"`; nothing is created.
+368	- Used by: header cart icon, cart panel, `/cart`, `/checkout`
+369	- Tasks: B6.1, B6.2, F6.1, F6.2, T6.1
+370	
+371	### POST /api/cart/items
+372	- Phase: 6
+373	- Status: planned
+374	- Auth: public
+375	- Body: `{ "offer_id": 31 }`. Adds one; a new line starts at 1.
+376	- Response 200: the cart.
+377	- Errors: 400 `invalid_parameter`, 403, 404 `not_found` (no such offer), 409 `out_of_stock` (inactive or sold out), 409 `quantity_limit`, 409 `cart_full` (20 lines), 415.
+378	- Used by: "Add to cart" and "Buy now" on the product page, "+" in the cart
+379	- Tasks: B6.2, F6.3, T6.1, T6.2
+380	
+381	### PATCH /api/cart/items/{offer_id}
+382	- Phase: 6
+383	- Status: planned
+384	- Auth: public
+385	- Body: `{ "quantity": 3 }` (1 or more; removing is `DELETE`).
+386	- Response 200: the cart.
+387	- Errors: 400, 403, 404 `not_found` (not in the cart), 409 `out_of_stock`, 409 `quantity_limit`, 415.
+388	- Used by: quantity controls
+389	- Tasks: B6.2, F6.2, T6.1
+390	
+391	### DELETE /api/cart/items/{offer_id}
+392	- Phase: 6
+393	- Status: planned
+394	- Auth: public
+395	- Response 200: the cart, also when the line was not there.
+396	- Errors: 400, 403.
+397	- Used by: remove buttons
+398	- Tasks: B6.2, F6.2, T6.1
+399	
+400	<!--
+401	Template for each endpoint:
+402	
+403	### GET /api/example
+404	- Phase: N
+405	- Status: planned
+406	- Auth: public | signed-in
+407	- Query: `name` (type, required/optional), ...
+408	- Response 200: `{ "field": "type" }`
+409	- Errors: 400, 404, ...
+410	- Used by: page or component that fetches it
+411	- Tasks: B1.2, F1.3
+412	-->
+413	| D93 | 4 | Owner request 2026-12-12: the genre squares show product counts, 7 first, then "Load more". Their purple (`#7a4edf`) is written in `GenreSquares.tsx`, not in `tokens.css` | Matches Eneba. The hardcoded color is a shortcut against D86: the task named only that file. Upgrade: move it to the tokens. |
+414	| D94 | 4 | The six platform items in the category slider share one generic device icon; the eight type items each have their own. The slider arrows are not disabled at the ends | Separate platform drawings risked echoing brand logos (D84), and the label tells them apart. |
+415	| D95 | 4 | Known duplication: `internal/home` holds a third copy of the in-stock offer join (D37), and `home.Product` repeats `catalog.Product` | Extends D78. The copies must change together; a shared place is still undecided. |
+416	| D96 | 4 | Seeded gift card names carry no amounts, most new gaming cards have an empty `platform`, and `sold_at` is relative to the seeding time | Seed prices are random and would not match an amount in the name. Only the ages of the sales rows are deterministic. |
+417	| D97 | 5 | Owner decision: people sign in with email and password. No passwordless links or codes (which Eneba uses), social buttons, offers checkbox, terms line or "forgot password" | Follows the plan and needs no email service. There is nothing behind the dropped controls. |
+418	| D98 | 5 (greeting superseded by D104) | Owner decision: the log in and register pages look like Eneba's, with our own greeting. Both say "Demo site, not the real Eneba. Do not use a real password." | Owner wants the Eneba look. The notice is the team-lead's addition: a public look-alike sign-in form must not collect real passwords. |
+419	| D99 | 5 | Sign-in is the JWT cookie of D7. `Secure` is set in production only. `POST` requests are protected by `SameSite=Lax`, an `Origin` check and, for register and login, a JSON content type | Safari does not send `Secure` cookies over plain `http://localhost`. A missing `Origin` header is allowed, so tools and tests work. |
+420	| D100 | 5 | Passwords are 8 to 72 bytes with no other rules. Emails are trimmed and lower-cased. Registering signs you in. Registration says when an email is taken; login never says whether an account exists | bcrypt ignores bytes past 72. Hiding a taken email would need email confirmation. |
+421	| D101 | 5 | Register and login allow 10 requests per minute per client IP, counted in the server's memory | A shortcut: a restart resets the counts, and several instances would not share them. |
+422	| D102 | 5 | `/checkout` and `/orders` are "Coming soon" pages behind sign-in. The `/ws` sign-in check moves to Phase 6. The return path after sign-in (`ref`) accepts site paths only | Both pages and `/ws` are Phase 6 work. Outside addresses in `ref` would allow open redirects. |
+423	| D103 | 5 | Owner decision: Phase 5 QA is three simple Go integration tests (T5.1). Playwright is omitted. CI is still missing (D51) | Owner asked for few, simple tests. The plan lists a Playwright flow. |
+424	| D104 | 5 | Owner request: the sign-in greeting is Eneba's own wording, "Hi! It's nice to see you!" | Replaces our greeting from D98. Copies Eneba's text, like D65 and D77; accepted as a demo risk. The demo notice stays. |
+425	| D105 | 5 | Owner request: the signed-out header follows Eneba: a person icon with "Log in \| Register" on desktop, and on mobile the icon opens a panel with both. The sign-in pages omit Eneba's footer links. The account menu is a disclosure moved through with Tab, without arrow keys | Matches the reference. There is nothing behind the footer links. |
+426	| D106 | 5 | Known risk: in production the rate limit takes the client IP from the first `X-Forwarded-For` entry, which a client can probably set itself | `RemoteAddr` is Render's proxy. Not yet checked on the live site; if confirmed, a new fake value per request gets past D101. |
+427	| D107 | 5 | Register and login share one limit counter, in a fixed one-minute window | A shortcut: up to 20 requests can pass around a window boundary. |
+428	| D108 | 5 | The form's email check is looser than the API's, and the API's 400 shows the general message. If `/api/me` fails with anything but 401, a protected page shows "Try again" instead of redirecting | The API is the authority on emails. A failed check does not mean signed out. |
+429	| D109 | 6 | Owner decision: Phase 6 is built in two parts. 6a: the cart, the cart page and the payment page. 6b: simulated payment, key delivery, the orders page and live sync (`/ws`) | Each part can be checked on its own. Moves the `/ws` work of D102 to 6b. |
+430	| D110 | 6 | Owner decision: the server holds the cart and stores only offer ids and quantities. Prices, availability and totals are calculated on every read | A stored price or total could go stale. An offer id means the same as product plus seller. |
+431	| D111 | 6 | A guest's cart is found by a random value in the httpOnly cookie `eia_cart`; only its hash is stored. Guest carts unchanged for 30 days are deleted when the server starts. An account's cart is kept | JavaScript cannot read the identifier. Startup cleanup needs no scheduler. |
+432	| D112 | 6 | At most 10 of one offer (or the stock, if lower) and 20 lines per cart. Login and registration merge the guest cart into the account's: the higher quantity wins and all lines are kept, even past 20. A failed merge does not stop the sign-in | Nothing doubles or disappears at sign-in. The line limit only blocks adding. |
+433	| D113 | 6 | A line whose offer is inactive or short of stock stays in the cart, marked unavailable and left out of the total. The cart reserves nothing | The user sees what happened. Keys are reserved at payment, in 6b. |
+434	| D114 | 6 | `/cart` is open to guests and `/checkout` needs sign-in. "Add to cart" opens a cart panel; "Buy now" adds the item and opens `/cart` | Guests can collect items; only paying needs an account. |
+435	| D115 | 6 | Owner request: the cart panel, cart page and payment page follow Eneba's screenshots, including the three-step header. Cashback, service fee, donation, discount code, wishlist, marketing checkboxes, legal text, wallet and language selector are left out | Matches the reference. There is no data or feature behind the omitted parts. |
+436	| D116 | 6 | In 6a the payment page has three method choices (card, PayPal, bank transfer) without brand logos or card fields, a disabled "Pay" button and the demo notice | A look-alike page must not collect card numbers or suggest that real providers are connected. |
+437	| D117 | 6 | Known risk: the cart endpoints have no rate limit, so someone can create many guest carts | Accepted for a demo; the 30-day cleanup removes them. |
+438	| D118 | 6 | QA for 6a is three Go integration tests and one browser run. CI is still missing (D51) | The owner asks for few, simple tests. |
+439	| B1.4 | done | `GET /api/products`: handler, service, validation, with tests for defaults, each 400 case, clamping and the JSON shape. | 2026-12-10 | An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given. NUL bytes and invalid UTF-8 in a filter value are replaced, so they match nothing instead of causing a 500. |
+440	| B1.5 | done | `GET /api/filters` with counts and price range, with handler and database tests. | 2026-12-10 | Values are sorted with the database collation (`Racing` before `RPG`). |
+441	| B1.6 | done | Both routes registered (`NewRouter` takes a small `Catalog` interface), wired in `cmd/server/main.go`; `/healthz` ping timeout 2 s to 5 s, with a test. | 2026-12-10 | Server started against a seeded schema: both endpoints, `/healthz` and the JSON 404 behaved as specified. For the team-lead: `dev.docs/api.md` can mark both endpoints `built`. |
+442	| B1.7 | done | Owner request: `country`, `product_type` and `os` filters on `GET /api/products`, the same three lists in `GET /api/filters`, migration `0003_filters.sql`, 30 non-game seed products (174 products, 690 offers), `dev.docs/api.md` and `api/openapi.yaml` updated with the owner's approval. | 2026-12-10 | `gofmt`, `go vet`, `go build ./...`, `go test -count=1 ./...` pass. For `DECISIONS.md`: country is derived from region, with a fixed list of 39 countries in `countries.go` (United Kingdom, Norway, Switzerland and Iceland count as Europe); operating systems of games are generated (fixed seed), not real; non-game products have an empty `genre` and some an empty `platform`; response items do not carry `product_type` or operating systems. Replaces "about 150 products" in B1.2. For the team-lead: the frontend and tester tasks do not cover these filters yet. |
+443	
+444	| B2.1 | done | `GET /api/products/{slug}`: `ProductDetail`/`ProductOffer` models, `Repository.Product` (one query for the product, one for its offers joined to `sellers`, ordered by price then seller name then id, active and in-stock only), `Service.Product` (`price_from_cents`/`currency` from the first offer or `null`/`EUR`; `offers` and `operating_systems` never `null`), handler with the `not_found` 404, route registered in `internal/platform/server` (`Catalog` interface gained `Product`). | 2026-12-11 | No migration needed: `description`, `product_type`, `operating_systems` already existed (D61). `seller_rating` reads the `numeric(2,1)` column straight into a Go `float64` via pgx's default scan, same as the existing `rating` write path. Database-level checks (ordering, stock filtering) are left to T2.1 as the task says. |
+445	| B2.2 | done | Handler tests in `handler_test.go`: 200 with offers (full JSON shape), 200 with no offers (`price_from_cents: null`, `offers: []`, `operating_systems: []`), 404 `not_found`, 500 does not leak the error, and the slug reaches the fake repository unchanged. Added a `serveProduct` helper that runs the handler through a tiny chi router so `{slug}` is available via `chi.URLParam`, matching production. | 2026-12-11 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass. `TEST_DATABASE_URL` is unset in this environment, so `TestRepository` (including the existing DB suite) skips, as in earlier phases run here. Also added `Product` to `fakeCatalog` in `internal/platform/server/server_test.go` and one router test row, since the `Catalog` interface grew a method. |
+446	
+447	| B3.1 | done | Migration `0004_search.sql` (GIN trigram index on `products.name`, down section drops it). New `internal/search` package (`model.go`, `repository.go`, `service.go`, `handler.go`): matching is `name ILIKE <escaped q>%` OR `word_similarity(q, name) >= 0.4` (D69), scoped to products with an active in-stock offer (same join as `catalog`), ranked by starts-with, then similarity, then `popularity`, then `id`. `GET /api/search` returns the `ProductList` shape with the same paging rules as `/api/products` (page 1, size 24/max 60); 400 `invalid_parameter` for a blank or >100-character `q`, or a bad page/page_size. `GET /api/search/suggest` returns up to 5 `SearchSuggestion` items, `{"items":[]}` for `q` under 2 characters (no error). Both routes registered in `internal/platform/server` (new `Search` interface, `NewRouter` takes it as an extra parameter), wired in `cmd/server/main.go`. | 2026-12-11 | The task allowed keeping the paging rules local instead of importing `catalog` (domain packages should not depend on each other), so `search` has its own small `Product`/`ProductList`/`number()`/paging constants, intentionally duplicating `catalog`'s shapes. `%`, `_` and `\` in `q` are escaped before building the `ILIKE` prefix pattern; `word_similarity` gets the raw trimmed `q` (escaping only matters for `LIKE`/`ILIKE`). The 0.4 threshold and ranking are hardcoded SQL, not configurable. Adding the `Search` parameter to `server.NewRouter` broke an existing QA integration test (`internal/catalog/product_integration_test.go`); fixed by adding a minimal `fakeSearch` there (not exercised by that suite). Typo/ranking/scope correctness against real data is QA's T3.1, same split as B2.1. |
+448	| B3.2 | done | Handler tests in `internal/search/handler_test.go`: `/api/search` 200 shape (with and without matches), trimmed `q` reaching the repository, every 400 case (blank, 101 chars, bad `page`/`page_size`) with the repository never called, a `q` of exactly 100 characters accepted, page-size clamping, and a 500 that doesn't leak the error. `/api/search/suggest` 200 with items, trimmed `q`, `q` under 2 runes (including missing and whitespace-only) returning `{"items":[]}` without calling the repository, and a 500 that doesn't leak the error. Added `search`/`suggest` rows and a `fakeSearch` to `internal/platform/server/server_test.go`. | 2026-12-11 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass. `TEST_DATABASE_URL` is unset in this environment, so no database integration test was added here; T3.1 covers typo/scope/ranking behaviour against a real database, as B3.2 says. The "under 2 characters" check counts Unicode runes, not bytes. |
+449	
+450	| B3.3 | done | Owner request: removed the `orEmpty` and `number` helpers duplicated identically in `catalog` and `search`. Moved both to `internal/platform/httpx` as exported generics (`httpx.OrEmpty[T]`, `httpx.QueryInt`), since they are plain technical plumbing with no business rule, and both packages already depend on `httpx` for `WriteJSON`/`WriteError`. Updated every call site in `catalog/service.go`, `catalog/handler.go`, `catalog/seed.go`, `search/service.go`, `search/handler.go`, and added `TestOrEmpty`/`TestQueryInt` to `httpx_test.go`. | 2026-12-11 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass. Did **not** merge the other duplicate between `catalog` and `search`: the `listedProducts` SQL join fragment (active, in-stock offer) is identical text in both packages' repositories, but it encodes a business rule (D37), and `internal/platform` is for technical plumbing only; sharing it would also mean one domain package importing another's SQL, which the plan's "domain packages talk through small interfaces, not each other's internals" rule and B3.1's own note were written to avoid. Flagged for the team-lead instead of changed unilaterally. The `defaultPageSize`/`maxPageSize` constants (24/60) are also duplicated as two-line consts in both handlers; left as is, since they are trivial and each package may reasonably want its own pagination defaults later. |
+451	
+452	| B3.4 | done | Owner request: merged `/api/search`'s matching into the Store. `GET /api/products` and `GET /api/filters` both take an optional `q` (trimmed; blank counts as absent; >100 characters is 400 `invalid_parameter`), using the same D69 matching (`name ILIKE <escaped q>%` OR `word_similarity(q, name) >= 0.4`). `/api/products`: when `q` is given and `sort` is not, the default order becomes relevance (starts-with, then similarity, then popularity, then id); an explicit `sort` still wins and the other three sorts are unaffected. `/api/filters`: counts and price range are scoped to the same matching products when `q` is given. Removed the `GET /api/search` list endpoint entirely (`search.Search`, `search.Service.Search`, `search.Repository.Search`, and the now-unused `Params`/`Product`/`ProductList` types) — `search` package now only serves `GET /api/search/suggest`. `server.Search` interface renamed to `server.Suggest` (lost its `Search` method); `NewRouter` no longer registers `/api/search`, so that exact path now falls through to the JSON 404 like any other unknown `/api/*` path. | 2026-12-11 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 ./...` all pass. Added cases to `catalog`'s `query_test.go` (`TestBuildQuery` text-query/relevance/combined-with-filter cases, new `TestMatchClause`), `handler_test.go` (`q` defaulting sort to relevance, blank `q` behaving as absent, explicit sort winning, `q` too long, new `TestFiltersQuery`), and `repository_test.go` (two DB-integration cases for text matching on `Products`, one for `Filters` with `q`; skip as usual since `TEST_DATABASE_URL` is unset here). Updated the QA-owned `product_integration_test.go`'s local `fakeSearch` to drop the removed `Search` method (kept compiling, no assertions touched), and `server_test.go`'s router table (`/api/search` row replaced with one asserting it now 404s). For the team-lead: `dev.docs/api.md` and `api/openapi.yaml` still describe the old standalone `GET /api/search` and don't mention `q` on `/api/products`/`/api/filters` — I did not touch them since I don't own them this round; they need updating to match. For `DECISIONS.md` (D74): the list-search endpoint is gone in favor of `q` on the existing endpoints, matching Eneba's own behavior per the owner's brief; `relevance` is an internal-only sort value (not documented or accepted as an explicit `sort=relevance` from the client) chosen automatically, to keep `sort`'s public enum unchanged. |
+453	
+454	| B4.1 | done | Migration `0005_home.sql` (`banners`, `sales` with an index on `product_id`, down section); the migration test also checks both tables. | 2026-12-12 | Ran against the test database; the down section was not run. |
+455	| B4.2 | done | 12 more `eGift Cards` and 12 more `Gaming eCards` (16 each, 198 products, 778 offers), 598 `sales` rows over the last 90 days, 4 banners. `-reset` clears and refills both new tables; the seed prints their counts. Existing products and offers are generated as before. | 2026-12-12 | `catalog.Seed` was run on a throwaway schema (twice, same counts); the `cmd/seed` binary itself was only built. The dev database was not reseeded: run `go run ./cmd/seed -reset`. For `DECISIONS.md`: brand names carry no amounts, because seed prices are random and would not match; most new gaming cards have an empty `platform`; `sold_at` is relative to the seeding time, so only row ages are deterministic. |
+456	| B4.3 | done | New `internal/home` package (`model`, `repository`, `service`, `handler`) with the five `/api/home/*` endpoints, `server.Home` interface, wired in `cmd/server/main.go`. All five were checked on a seeded throwaway schema. Added `fakeHome` to the two QA integration tests in `catalog` so they compile (no assertions touched). | 2026-12-12 | For the team-lead: the in-stock join (D37) now has a third copy, in `home` (D78); `home.Product` also repeats `catalog.Product`. `dev.docs/api.md` can mark the five endpoints `built`. |
+457	| B4.4 | done | `internal/home/handler_test.go` (200 shapes, empty lists, 500s, `limit` default/clamp/400 without a repository call, `product_type` pass-through) and five route rows in the server test. | 2026-12-12 | `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass, with `TEST_DATABASE_URL` set and no skips. A NUL byte or invalid UTF-8 in `product_type` is replaced, so it matches nothing instead of causing a 500. |
+458	| B4.5 | done | New `internal/platform/media` package serving the 8 embedded banner images (moved from `app/frontend/public/banners/`) at `GET`/`HEAD /banners/*`; `NewRouter` takes a `media` handler. Tests in `media`, `server` and `catalog/seed_test.go`. | 2026-12-12 | For the team-lead: the Vite proxy has no `/banners` entry yet, so relative URLs do not load on the dev server until the frontend adds it (F4.7). |
+459	| B4.6 | done | A missing file with an image extension is now a JSON 404 instead of `index.html`, with tests. | 2026-12-12 | |
+460	| B4.7 | done | `Config.MediaBaseURL` from `MEDIA_BASE_URL` with startup validation; `home.NewService` puts it in front of `image_url` and `thumb_url`. Tests in `config` and `home`. `.env` not edited. | 2026-12-12 | Set `MEDIA_BASE_URL` on the remote for full URLs. |
+461	| B4.8 | done | `dev.docs/api.md`, `api/openapi.yaml` (also a `/banners/{file}` path), `DECISIONS.md` (D89), `README.md`, the `seed_data.go` comment. | 2026-12-12 | `gofmt -l .` clean; `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass with `TEST_DATABASE_URL`, no skips. |
+462	
+463	| B5.1 | done | Migration `0006_users.sql` (with a down section), the migration test checks `users`, `Config.JWTSecret` from `JWT_SECRET` (at least 32 bytes, no default) with tests for missing, short and valid. | 2026-12-12 | The down section was not run. `.env` not edited. |
+464	| B5.2 | done | New `internal/auth` (repository, service, handler), the four endpoints, `server.Auth`, wired in `cmd/server/main.go`. All four were checked against a throwaway schema in the test database (temporary test, removed). Gave `fakeAuth` in the `catalog` integration tests a `RequireAuth`, without which `TestHomeAPI` panicked. | 2026-12-12 | For the team-lead: `dev.docs/api.md` can mark the four endpoints `built`. A stateless token cannot be revoked before it expires (logout only clears the cookie). |
+465	| B5.3 | done | `RequireAuth` and `UserID`, `Origin` check, JSON content type, 4 KB body limit, in-memory rate limit of 10 per minute per IP (register and login share it). | 2026-12-12 | Client IP in production is the first `X-Forwarded-For` entry, because `RemoteAddr` is Render's proxy and the later entries are proxies. A client may be able to send its own first entry and get past the limit: verify on the live site. The fixed window allows a burst of 20 at its boundary. |
+466	| B5.4 | done | Handler and middleware tests with a fake repository; `JWT_SECRET` section in `README.md`. | 2026-12-12 | `gofmt -l .` clean; `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass with `TEST_DATABASE_URL`. `JWT_SECRET` must be set on Render before this is deployed, or the server will not start. |
+467	
+468	Notes column: test results (build, vet, test), shortcuts for `DECISIONS.md`, blockers, questions for the team-lead.
+469
+````
+
+### [2026-12-12T22:58:34.431Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/platform/database/database.go internal/platform/database/database_test.go; cat internal/catalog/auth_integration_test.go internal/catalog/repository_test.go | head -250; sed -n 1,80p internal/auth/handler_test.go; grep -n "server.NewRouter\|func.*fake\|func newRouter" -r internal --include=*_test.go
+```
+
+### [2026-12-12T22:58:35.577Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/catalog/repository.go internal/catalog/model.go internal/catalog/seed.go; cat internal/platform/server/server_test.go; sed -n 1,500p internal/auth/handler_test.go | grep -n "NewHandler"; grep -rn "NewHandler(.*auth\|auth.NewHandler" .; tail -20 ../../status/backend.md; tail -c 3000 ../../ai-logs/backend-developer.md
+```
+
+### [2026-12-12T22:58:35.793Z] tool
+
+**tool_result**
+
+```
+package database
+
+import (
+	"context"
+	"embed"
+	"fmt"
+	"io/fs"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+)
+
+//go:embed migrations/*.sql
+var migrationsFS embed.FS
+
+// Connect opens a connection pool and checks that the database answers.
+// The URL is passed as is, so sslmode=require from Heroku is kept.
+func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("create pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ping database: %w", err)
+	}
+	return pool, nil
+}
+
+// Migrate applies all embedded migrations that have not run yet.
+func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	migrations, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		return fmt.Errorf("open embedded migrations: %w", err)
+	}
+
+	// goose only speaks database/sql, so we wrap the pgx pool with pgx's stdlib adapter.
+	db := stdlib.OpenDBFromPool(pool)
+	defer db.Close()
+
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations)
+	if err != nil {
+		return fmt.Errorf("create migration provider: %w", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		return fmt.Errorf("apply migrations: %w", err)
+	}
+	return nil
+}
+package database
+
+import (
+	"context"
+	"os"
+	"testing"
+)
+
+func TestMigrate(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+	}
+
+	ctx := context.Background()
+	pool, err := Connect(ctx, url)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer pool.Close()
+
+	// Running twice proves that migrations are idempotent.
+	for i := 1; i <= 2; i++ {
+		if err := Migrate(ctx, pool); err != nil {
+			t.Fatalf("Migrate run %d: %v", i, err)
+		}
+	}
+
+	var exists bool
+	err = pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')").Scan(&exists)
+	if err != nil {
+		t.Fatalf("query extension: %v", err)
+	}
+	if !exists {
+		t.Error("pg_trgm extension is missing")
+	}
+
+	for _, table := range []string{"products", "sellers", "offers", "banners", "sales", "users"} {
+		if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
+			t.Fatalf("query table %s: %v", table, err)
+		}
+		if !exists {
+			t.Errorf("table %s is missing", table)
+		}
+	}
+}
+
+func TestConnectInvalidURL(t *testing.T) {
+	if _, err := Connect(context.Background(), "not a url"); err == nil {
+		t.Error("expected an error for an invalid URL")
+	}
+}
+package catalog
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server"
+)
+
+const (
+	testSecret  = "test-only-secret-of-at-least-32-bytes"
+	credentials = `{"email":"buyer@example.com","password":"correct-password"}`
+)
+
+type call func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder
+
+// authAPI returns a client for the real router on an empty database.
+func authAPI(t *testing.T) call {
+	t.Helper()
+	pool := testPool(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	authHandler := auth.NewHandler(auth.NewService(auth.NewRepository(pool), testSecret), logger, false)
+	router := server.NewRouter(logger, fakePinger{}, NewHandler(nil, logger), fakeSearch{}, fakeHome{}, authHandler, http.NotFoundHandler(), http.NotFoundHandler())
+
+	return func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+}
+
+// register signs up the test user and returns the sign-in cookie.
+func register(t *testing.T, api call) *http.Cookie {
+	t.Helper()
+	rec := api(http.MethodPost, "/api/auth/register", credentials, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("register: status = %d, body %s", rec.Code, rec.Body)
+	}
+	return authCookie(t, rec)
+}
+
+func authCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == constants.AuthCookieName {
+			return c
+		}
+	}
+	t.Fatal("response sets no auth cookie")
+	return nil
+}
+
+func TestAuthHappyPath(t *testing.T) {
+	api := authAPI(t)
+	cookie := register(t, api)
+
+	me := api(http.MethodGet, "/api/me", "", cookie)
+	if me.Code != http.StatusOK || !strings.Contains(me.Body.String(), `"email":"buyer@example.com"`) {
+		t.Errorf("me: status = %d, body %s", me.Code, me.Body)
+	}
+
+	out := api(http.MethodPost, "/api/auth/logout", "", cookie)
+	if out.Code != http.StatusNoContent {
+		t.Fatalf("logout: status = %d", out.Code)
+	}
+	if c := authCookie(t, out); c.Value != "" || c.MaxAge >= 0 {
+		t.Error("logout did not clear the cookie")
+	}
+}
+
+func TestAuthRejected(t *testing.T) {
+	api := authAPI(t)
+	register(t, api)
+
+	tests := []struct {
+		name, path, body string
+		status           int
+		code             string
+	}{
+		{"same email again", "/api/auth/register", credentials, 409, "email_taken"},
+		{"wrong password", "/api/auth/login", `{"email":"buyer@example.com","password":"wrong-password"}`, 401, "invalid_credentials"},
+		{"unknown email", "/api/auth/login", `{"email":"nobody@example.com","password":"correct-password"}`, 401, "invalid_credentials"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := api(http.MethodPost, tt.path, tt.body, nil)
+			if rec.Code != tt.status || !strings.Contains(rec.Body.String(), `"code":"`+tt.code+`"`) {
+				t.Errorf("status = %d, body %s; want %d %s", rec.Code, rec.Body, tt.status, tt.code)
+			}
+		})
+	}
+}
+
+func TestAuthBadTokens(t *testing.T) {
+	api := authAPI(t)
+	valid := register(t, api).Value
+
+	// sign makes a token for the registered user, so only the named fault can get it refused.
+	sign := func(method jwt.SigningMethod, key any, expires time.Time) string {
+		var claims jwt.RegisteredClaims
+		if _, _, err := jwt.NewParser().ParseUnverified(valid, &claims); err != nil {
+			t.Fatal("cannot read the issued token")
+		}
+		claims.ExpiresAt = jwt.NewNumericDate(expires)
+		token, err := jwt.NewWithClaims(method, claims).SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+
+	// Change the first character of the signature; the last one has unused bits.
+	i := strings.LastIndex(valid, ".") + 1
+	swapped := "A"
+	if valid[i] == 'A' {
+		swapped = "B"
+	}
+
+	tests := []struct{ name, token string }{
+		{"no cookie", ""},
+		{"expired", sign(jwt.SigningMethodHS256, []byte(testSecret), time.Now().Add(-time.Hour))},
+		{"tampered signature", valid[:i] + swapped + valid[i+1:]},
+		{"alg none", sign(jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, time.Now().Add(time.Hour))},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var cookie *http.Cookie
+			if tt.token != "" {
+				cookie = &http.Cookie{Name: constants.AuthCookieName, Value: tt.token}
+			}
+			if rec := api(http.MethodGet, "/api/me", "", cookie); rec.Code != http.StatusUnauthorized {
+				t.Errorf("status = %d, want 401", rec.Code)
+			}
+		})
+	}
+}
+package catalog
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+)
+
+// testPool returns a pool on a new, empty, migrated schema, so these tests
+// do not disturb other packages that use the same test database.
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+	}
+	ctx := context.Background()
+
+	admin, err := database.Connect(ctx, raw)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, "DROP SCHEMA IF EXISTS catalog_test CASCADE; CREATE SCHEMA catalog_test"); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	// Without this the migration would create the extension inside catalog_test,
+	// and the next run would drop it together with the schema.
+	if _, err := admin.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public"); err != nil {
+		t.Fatalf("create extension: %v", err)
+	}
+
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal("TEST_DATABASE_URL is not a URL")
+	}
+	q := u.Query()
+	// public holds the pg_trgm operator classes that migration 0004 needs.
+	q.Set("search_path", "catalog_test,public")
+	u.RawQuery = q.Encode()
+
+	pool, err := database.Connect(ctx, u.String())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := database.Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	return pool
+}
+
+// Subtests share one schema and must run in order.
+func TestRepository(t *testing.T) {
+	pool := testPool(t)
+	repo := NewRepository(pool)
+	ctx := context.Background()
+
+	t.Run("empty catalog", func(t *testing.T) {
+		got, err := repo.Filters(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Platforms)+len(got.Regions)+len(got.Genres)+len(got.ProductTypes)+len(got.OperatingSystems) != 0 || got.Price != (PriceRange{Currency: "EUR"}) {
+			t.Errorf("filters = %+v", got)
+		}
+	})
+
+	// Alpha: listed from 500 (the cheaper offers are sold out or inactive).
+	// Beta: listed from 1000, a DLC without a genre. Gamma: no available offer, so not listed.
+	_, err := pool.Exec(ctx, `
+		INSERT INTO sellers (id, name, rating) VALUES (1, 'A', 4.0), (2, 'B', 5.0), (3, 'C', 4.5);
+		INSERT INTO products (id, slug, name, description, platform, region, genre, cover_url, release_date, popularity) VALUES
+			(1, 'alpha', 'Alpha', 'd', 'Steam', 'Global', 'RPG', '', '2020-01-01', 10),
+			(2, 'beta', 'Beta', 'd', 'Xbox', 'Europe', '', 'http://x/b.png', '2022-01-01', 20),
+			(3, 'gamma', 'Gamma', 'd', 'Steam', 'Global', 'Puzzle', NULL, '2024-01-01', 30);
+		INSERT INTO offers (product_id, seller_id, price_cents, stock_count, active) VALUES
+			(1, 1, 500, 1, true), (1, 2, 100, 0, true), (1, 3, 200, 5, false),
+			(2, 1, 1000, 1, true), (2, 2, 1500, 1, true),
+			(3, 1, 50, 0, true);
+		UPDATE products SET operating_systems = '{Windows,Mac}' WHERE id = 1;
+		UPDATE products SET product_type = 'DLC', operating_systems = '{Windows}' WHERE id = 2;`)
+	if err != nil {
+		t.Fatalf("insert fixture: %v", err)
+	}
+
+	t.Run("products", func(t *testing.T) {
+package auth
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+const (
+	testSecret = "test-only-secret-of-at-least-32-bytes"
+	validBody  = `{"email":"  A@Example.com ","password":"password1"}`
+)
+
+type fakeRepo struct {
+	hashes map[string]string
+}
+
+func (f *fakeRepo) Create(_ context.Context, email, hash string) (int64, error) {
+	if _, ok := f.hashes[email]; ok {
+		return 0, ErrEmailTaken
+	}
+	f.hashes[email] = hash
+	return 1, nil
+}
+
+func (f *fakeRepo) ByEmail(_ context.Context, email string) (User, string, error) {
+	hash, ok := f.hashes[email]
+	if !ok {
+		return User{}, "", ErrNotFound
+	}
+	return User{ID: 1, Email: email}, hash, nil
+}
+
+func (f *fakeRepo) ByID(_ context.Context, id int64) (User, error) {
+	if id != 1 {
+		return User{}, ErrNotFound
+	}
+	return User{ID: 1, Email: "a@example.com"}, nil
+}
+
+func newTestHandler(production bool) *Handler {
+	service := NewService(&fakeRepo{hashes: map[string]string{}}, testSecret)
+	return NewHandler(service, slog.New(slog.NewTextHandler(io.Discard, nil)), production)
+}
+
+func post(handler http.HandlerFunc, body string, headers map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+	return rec
+}
+
+func TestRegisterChecks(t *testing.T) {
+	long := strings.Repeat("a", 243) + "@example.com"
+	tests := []struct {
+		name       string
+		body       string
+		headers    map[string]string
+		wantStatus int
+		wantBody   string
+	}{
+		{"valid, email normalised", validBody, nil, 201, `"email":"a@example.com"`},
+		{"same origin", validBody, map[string]string{"Origin": "http://example.com"}, 201, `"id":1`},
+		{"foreign origin", validBody, map[string]string{"Origin": "http://evil.test"}, 403, "bad_origin"},
+		{"null origin", validBody, map[string]string{"Origin": "null"}, 403, "bad_origin"},
+		{"charset is fine", validBody, map[string]string{"Content-Type": "application/json; charset=utf-8"}, 201, `"id":1`},
+		{"form content type", validBody, map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, 415, "unsupported_media_type"},
+		{"bad JSON", `{`, nil, 400, "invalid_parameter"},
+		{"trailing data", validBody + "x", nil, 400, "invalid_parameter"},
+internal/auth/handler_test.go:25:func (f *fakeRepo) Create(_ context.Context, email, hash string) (int64, error) {
+internal/auth/handler_test.go:33:func (f *fakeRepo) ByEmail(_ context.Context, email string) (User, string, error) {
+internal/auth/handler_test.go:41:func (f *fakeRepo) ByID(_ context.Context, id int64) (User, error) {
+internal/catalog/auth_integration_test.go:32:	router := server.NewRouter(logger, fakePinger{}, NewHandler(nil, logger), fakeSearch{}, fakeHome{}, authHandler, http.NotFoundHandler(), http.NotFoundHandler())
+internal/catalog/handler_test.go:28:func (f *fakeRepository) Products(_ context.Context, p Params) ([]Product, int, error) {
+internal/catalog/handler_test.go:33:func (f *fakeRepository) Product(_ context.Context, slug string) (ProductDetail, error) {
+internal/catalog/handler_test.go:41:func (f *fakeRepository) Filters(_ context.Context, query string) (FilterOptions, error) {
+internal/catalog/home_integration_test.go:46:	router := server.NewRouter(logger, fakePinger{}, catalogHandler, fakeSearch{}, homeHandler, fakeAuth{}, http.NotFoundHandler(), http.NotFoundHandler())
+internal/catalog/product_integration_test.go:19:func (fakePinger) Ping(context.Context) error { return nil }
+internal/catalog/product_integration_test.go:24:func (fakeSearch) Suggest(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }
+internal/catalog/product_integration_test.go:33:func (fakeAuth) RequireAuth(next http.Handler) http.Handler { return next }
+internal/catalog/product_integration_test.go:58:	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, fakeHome{}, fakeAuth{}, http.NotFoundHandler(), http.NotFoundHandler())
+internal/catalog/search_integration_test.go:49:	router := server.NewRouter(logger, fakePinger{}, catalogHandler, searchHandler, fakeHome{}, fakeAuth{}, http.NotFoundHandler(), http.NotFoundHandler())
+internal/home/handler_test.go:26:func (f *fakeRepository) Banners(context.Context) ([]Banner, error) {
+internal/home/handler_test.go:30:func (f *fakeRepository) CategoryValues(context.Context) ([]CategoryValue, error) {
+internal/home/handler_test.go:34:func (f *fakeRepository) BestSellers(_ context.Context, productType string, limit int) ([]Product, error) {
+internal/home/handler_test.go:40:func (f *fakeRepository) Popular(ctx context.Context, productType string, limit int) ([]Product, error) {
+internal/home/handler_test.go:44:func (f *fakeRepository) Genres(context.Context) ([]Genre, error) {
+internal/platform/health/health_test.go:32:func (f fakePinger) Ping(context.Context) error { return f.err }
+internal/platform/server/server_test.go:18:func (f fakePinger) Ping(context.Context) error { return f.err }
+internal/platform/server/server_test.go:22:func (fakeCatalog) ListProducts(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:26:func (fakeCatalog) Product(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:30:func (fakeCatalog) Filters(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:36:func (fakeSearch) Suggest(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:42:func (fakeHome) Banners(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:46:func (fakeHome) Categories(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:50:func (fakeHome) BestSellers(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:54:func (fakeHome) Popular(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:58:func (fakeHome) Genres(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:64:func (fakeAuth) Register(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:68:func (fakeAuth) Login(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:72:func (fakeAuth) Logout(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:76:func (fakeAuth) Me(w http.ResponseWriter, _ *http.Request) {
+internal/platform/server/server_test.go:80:func (fakeAuth) RequireAuth(next http.Handler) http.Handler {
+internal/search/handler_test.go:21:func (f *fakeRepository) Suggest(_ context.Context, query string) ([]SuggestItem, error) {
+```
+
+### [2026-12-12T22:58:36.335Z] tool
+
+**tool_result**
+
+```
+<persisted-output>
+Output too large (34KB). Full output saved to: C:\Users\user\.claude\projects\c--Users-user-Desktop-eneba\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\tool-results\b6swikq96.txt
+
+Preview (first 2KB):
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var ErrProductNotFound = errors.New("product not found")
+
+type PostgresRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{pool: pool}
+}
+
+// Products returns one page of products and the number of matches on all pages.
+func (r *PostgresRepository) Products(ctx context.Context, p Params) ([]Product, int, error) {
+	page, count := buildQuery(p)
+
+	var total int
+	if err := r.pool.QueryRow(ctx, count.sql, count.args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count products: %w", err)
+	}
+
+	rows, err := r.pool.Query(ctx, page.sql, page.args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("query products: %w", err)
+	}
+	products, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Product])
+	if err != nil {
+		return nil, 0, fmt.Errorf("read products: %w", err)
+	}
+	return products, total, nil
+}
+
+// Product returns the product and its active, in-stock offers, cheapest first.
+func (r *PostgresRepository) Product(ctx context.Context, slug string) (ProductDetail, error) {
+	var out ProductDetail
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, slug, name, description, platform, region, genre, product_type, operating_systems,
+			NULLIF(cover_url, ''), to_char(release_date, 'YYYY-MM-DD')
+		FROM products WHERE slug = $1`, slug,
+	).Scan(&out.ID, &out.Slug, &out.Name, &out.Description, &out.Platform, &out.Region, &out.Genre,
+		&out.ProductType, &out.OperatingSystems, &out.CoverURL, &out.ReleaseDate)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ProductDetail{}, ErrProductNotFound
+	}
+	if err != nil {
+		return ProductDetail{}, fmt.Errorf("query product: %w", err)
+	}
+
+	rows, err := r.pool.Query(ctx, `
+		SELECT o.id, s.name, s.rating, o.price_cents, o.currency, o.stock_count
+		FROM offers o
+		JOIN sellers s ON s.id = o.seller_id
+...
+</persisted-output>
+```
+
+### [2026-12-12T22:58:38.867Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/catalog/seed.go; grep -n "server.NewRouter\|NewRouter(" -r --include=*_test.go internal; sed -n 80,200p internal/platform/server/server_test.go; grep -rn "TEST_DATABASE\|postgres" ../../README.md | head; docker ps -a --format '{{.ID}} {{.Image}} {{.Status}} {{.Names}}'; docker images --format '{{.Repository}}:{{.Tag}}' | head; tail -c 1500 ../../ai-logs/backend-developer.md
+```
+
+### [2026-12-12T22:58:41.779Z] tool
+
+**tool_result**
+
+```
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+// seedSource is fixed so that every run produces the same data.
+const seedSource = 42
+
+var ErrAlreadySeeded = errors.New("products already exist")
+
+type SeedCounts struct {
+	Products int
+	Sellers  int
+	Offers   int
+	Sales    int
+	Banners  int
+}
+
+type seedSeller struct {
+	name   string
+	rating float64
+}
+
+type seedOffer struct {
+	seller     int // index in the sellers slice
+	priceCents int
+	stock      int
+	active     bool
+}
+
+type seedSale struct {
+	quantity int
+	age      time.Duration // how long before the seeding it was sold
+}
+
+type seedBanner struct {
+	title, imageURL, thumbURL, linkURL string
+}
+
+type seedProduct struct {
+	seedItem
+	slug        string
+	description string
+	region      string
+	popularity  int
+	offers      []seedOffer
+	sales       []seedSale
+}
+
+// Seed fills an empty catalog. With reset it replaces the existing one.
+func Seed(ctx context.Context, pool *pgxpool.Pool, reset bool) (SeedCounts, error) {
+	sellers, products := generate()
+	counts := SeedCounts{Products: len(products), Sellers: len(sellers), Banners: len(seedBanners)}
+	for _, p := range products {
+		counts.Offers += len(p.offers)
+		counts.Sales += len(p.sales)
+	}
+
+	// BeginFunc commits if the function returns nil and rolls back otherwise.
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if reset {
+			for _, table := range []string{"sales", "offers", "products", "sellers", "banners"} {
+				if _, err := tx.Exec(ctx, "DELETE FROM "+table); err != nil {
+					return fmt.Errorf("delete %s: %w", table, err)
+				}
+			}
+		} else {
+			var exists bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM products)").Scan(&exists); err != nil {
+				return fmt.Errorf("check for products: %w", err)
+			}
+			if exists {
+				return ErrAlreadySeeded
+			}
+		}
+		return insert(ctx, tx, sellers, products)
+	})
+	if err != nil {
+		return SeedCounts{}, err
+	}
+	return counts, nil
+}
+
+// insert sends everything in batches, because each separate round trip to a remote database is slow.
+func insert(ctx context.Context, tx pgx.Tx, sellers []seedSeller, products []seedProduct) error {
+	sellerIDs := make([]int64, len(sellers))
+	productIDs := make([]int64, len(products))
+
+	batch := &pgx.Batch{}
+	for i, s := range sellers {
+		batch.Queue("INSERT INTO sellers (name, rating) VALUES ($1, $2) RETURNING id", s.name, s.rating).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&sellerIDs[i]) })
+	}
+	for i, p := range products {
+		batch.Queue(`INSERT INTO products (slug, name, description, platform, region, genre, release_date, popularity,
+				product_type, operating_systems)
+			VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8, $9, $10) RETURNING id`,
+			p.slug, p.name, p.description, p.platform, p.region, p.genre, p.releaseDate, p.popularity,
+			p.productType, httpx.OrEmpty(p.operatingSystems)).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&productIDs[i]) })
+	}
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return fmt.Errorf("insert sellers and products: %w", err)
+	}
+
+	var offers [][]any
+	for i, p := range products {
+		for _, o := range p.offers {
+			offers = append(offers, []any{productIDs[i], sellerIDs[o.seller], o.priceCents, currencyEUR, o.stock, o.active})
+		}
+	}
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"offers"},
+		[]string{"product_id", "seller_id", "price_cents", "currency", "stock_count", "active"},
+		pgx.CopyFromRows(offers))
+	if err != nil {
+		return fmt.Errorf("insert offers: %w", err)
+	}
+
+	now := time.Now()
+	var sales [][]any
+	for i, p := range products {
+		for _, s := range p.sales {
+			sales = append(sales, []any{productIDs[i], s.quantity, now.Add(-s.age)})
+		}
+	}
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"sales"},
+		[]string{"product_id", "quantity", "sold_at"}, pgx.CopyFromRows(sales))
+	if err != nil {
+		return fmt.Errorf("insert sales: %w", err)
+	}
+
+	var banners [][]any
+	for i, b := range seedBanners {
+		banners = append(banners, []any{b.title, b.imageURL, b.thumbURL, b.linkURL, i + 1})
+	}
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"banners"},
+		[]string{"title", "image_url", "thumb_url", "link_url", "position"}, pgx.CopyFromRows(banners))
+	if err != nil {
+		return fmt.Errorf("insert banners: %w", err)
+	}
+	return nil
+}
+
+func generate() ([]seedSeller, []seedProduct) {
+	rng := rand.New(rand.NewSource(seedSource))
+
+	sellers := make([]seedSeller, len(sellerNames))
+	for i, name := range sellerNames {
+		// 38 to 50 tenths, so 3.8 to 5.0.
+		sellers[i] = seedSeller{name: name, rating: float64(38+rng.Intn(13)) / 10}
+	}
+
+	var items []seedItem
+	for _, game := range seedGames {
+		items = append(items, seedItem{game, typeGame, gameSystems(rng, game.platform)})
+	}
+	items = append(items, seedItems...)
+
+	products := make([]seedProduct, len(items))
+	for i, item := range items {
+		products[i] = seedProduct{
+			seedItem:    item,
+			slug:        slugify(item.name + " " + item.platform),
+			description: describe(item),
+			region:      seedRegions[rng.Intn(len(seedRegions))],
+			popularity:  rng.Intn(1001),
+			offers:      generateOffers(rng, len(sellers)),
+		}
+	}
+	// A second pass, so that adding sales did not change the products and offers above.
+	for i := range products {
+		products[i].sales = generateSales(rng, products[i].popularity)
+	}
+	return sellers, products
+}
+
+// gameSystems gives every PC game Windows and some of them Mac or Linux. Console games have none.
+func gameSystems(rng *rand.Rand, platform string) []string {
+	if platform != steam && platform != eaApp && platform != epicGames {
+		return nil
+	}
+	systems := []string{windows}
+	if rng.Intn(100) < 30 {
+		systems = append(systems, mac)
+	}
+	if rng.Intn(100) < 20 {
+		systems = append(systems, linux)
+	}
+	return systems
+}
+
+func describe(item seedItem) string {
+	if item.productType == typeGame {
+		return fmt.Sprintf("%s is a %s game. This is a digital key to activate on %s.",
+			item.name, item.genre, item.platform)
+	}
+	return item.name + " is delivered as a digital code."
+}
+
+func generateOffers(rng *rand.Rand, sellerCount int) []seedOffer {
+	base := 499 + rng.Intn(6999-499+1)
+	count := 3 + rng.Intn(3)
+
+	offers := make([]seedOffer, count)
+	// Perm gives every offer of a product a different seller.
+	for i, seller := range rng.Perm(sellerCount)[:count] {
+		offer := seedOffer{
+			seller:     seller,
+			priceCents: base * (70 + rng.Intn(61)) / 100,
+			stock:      1 + rng.Intn(50),
+			active:     true,
+		}
+		// About 5% of offers are unavailable. The first one never is, so no product disappears.
+		if i > 0 && rng.Intn(100) < 7 {
+			if rng.Intn(2) == 0 {
+				offer.stock = 0
+			} else {
+				offer.active = false
+			}
+		}
+		offers[i] = offer
+	}
+	return offers
+}
+
+// generateSales gives about 10% of products no sales, so the best seller fallback is exercised.
+// The others get 1 to 12 sales in the last 90 days, more on average when popular.
+func generateSales(rng *rand.Rand, popularity int) []seedSale {
+	if rng.Intn(10) == 0 {
+		return nil
+	}
+	sales := make([]seedSale, 1+rng.Intn(1+popularity*11/1000))
+	for i := range sales {
+		sales[i] = seedSale{quantity: 1 + rng.Intn(5), age: time.Duration(rng.Intn(90*24)) * time.Hour}
+	}
+	return sales
+}
+
+var plainLetters = strings.NewReplacer("'", "", "’", "", "é", "e", "ō", "o", "ö", "o")
+
+func slugify(text string) string {
+	words := strings.FieldsFunc(plainLetters.Replace(strings.ToLower(text)), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
+	return strings.Join(words, "-")
+}
+internal/catalog/auth_integration_test.go:32:	router := server.NewRouter(logger, fakePinger{}, NewHandler(nil, logger), fakeSearch{}, fakeHome{}, authHandler, http.NotFoundHandler(), http.NotFoundHandler())
+internal/catalog/handler_test.go:58:	r := chi.NewRouter()
+internal/catalog/home_integration_test.go:46:	router := server.NewRouter(logger, fakePinger{}, catalogHandler, fakeSearch{}, homeHandler, fakeAuth{}, http.NotFoundHandler(), http.NotFoundHandler())
+internal/catalog/product_integration_test.go:58:	router := server.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakePinger{}, handler, fakeSearch{}, fakeHome{}, fakeAuth{}, http.NotFoundHandler(), http.NotFoundHandler())
+internal/catalog/search_integration_test.go:49:	router := server.NewRouter(logger, fakePinger{}, catalogHandler, searchHandler, fakeHome{}, fakeAuth{}, http.NotFoundHandler(), http.NotFoundHandler())
+internal/platform/server/server_test.go:97:	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, frontend)
+internal/platform/server/server_test.go:98:	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, frontend)
+internal/platform/server/server_test.go:151:	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, http.NotFoundHandler())
+internal/platform/server/server_test.go:165:	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, frontend)
+func (fakeAuth) RequireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Protected", "yes")
+		next.ServeHTTP(w, r)
+	})
+}
+
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+var media = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("media"))
+})
+
+func TestRouter(t *testing.T) {
+	frontend := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("frontend"))
+	})
+	healthy := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, frontend)
+	broken := NewRouter(discard, fakePinger{err: errors.New("down")}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, frontend)
+
+	tests := []struct {
+		name       string
+		router     http.Handler
+		method     string
+		target     string
+		wantStatus int
+		wantBody   string
+	}{
+		{"healthy", healthy, http.MethodGet, "/healthz", 200, `{"status":"ok","db":"ok"}`},
+		{"database down", broken, http.MethodGet, "/healthz", 503, `{"status":"error","db":"error"}`},
+		{"products", healthy, http.MethodGet, "/api/products", 200, "products"},
+		{"product", healthy, http.MethodGet, "/api/products/some-slug", 200, "product"},
+		{"filters", healthy, http.MethodGet, "/api/filters", 200, "filters"},
+		{"unknown search list path is a JSON 404", healthy, http.MethodGet, "/api/search", 404, `"code":"not_found"`},
+		{"search suggest", healthy, http.MethodGet, "/api/search/suggest?q=a", 200, "suggest"},
+		{"banners", healthy, http.MethodGet, "/api/home/banners", 200, "banners"},
+		{"categories", healthy, http.MethodGet, "/api/home/categories", 200, "categories"},
+		{"best sellers", healthy, http.MethodGet, "/api/home/best-sellers", 200, "best-sellers"},
+		{"popular", healthy, http.MethodGet, "/api/home/popular", 200, "popular"},
+		{"genres", healthy, http.MethodGet, "/api/home/genres", 200, "genres"},
+		{"register", healthy, http.MethodPost, "/api/auth/register", 200, "register"},
+		{"login", healthy, http.MethodPost, "/api/auth/login", 200, "login"},
+		{"logout", healthy, http.MethodPost, "/api/auth/logout", 200, "logout"},
+		{"me", healthy, http.MethodGet, "/api/me", 200, "me"},
+		{"wrong method on login", healthy, http.MethodGet, "/api/auth/login", 405, `"code":"method_not_allowed"`},
+		{"banner image", healthy, http.MethodGet, "/banners/a.jpg", 200, "media"},
+		{"banner image head", healthy, http.MethodHead, "/banners/a.jpg", 200, "media"},
+		{"wrong method on banner image", healthy, http.MethodPost, "/banners/a.jpg", 405, `"code":"method_not_allowed"`},
+		{"wrong method on products", healthy, http.MethodPost, "/api/products", 405, `"code":"method_not_allowed"`},
+		{"unknown api path", healthy, http.MethodGet, "/api/x", 404, `"code":"not_found"`},
+		{"api root", healthy, http.MethodGet, "/api", 404, `"code":"not_found"`},
+		{"wrong method", healthy, http.MethodPost, "/healthz", 405, `"code":"method_not_allowed"`},
+		{"other paths go to the frontend", healthy, http.MethodGet, "/store", 200, "frontend"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			tt.router.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.target, nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("body = %q, want it to contain %q", rec.Body.String(), tt.wantBody)
+			}
+		})
+	}
+}
+
+func TestOnlyMeIsProtected(t *testing.T) {
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, http.NotFoundHandler())
+	for target, want := range map[string]string{"/api/me": "yes", "/api/products": ""} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if got := rec.Header().Get("X-Protected"); got != want {
+			t.Errorf("%s: protected = %q, want %q", target, got, want)
+		}
+	}
+}
+
+func TestRouterPanicReturnsJSON500(t *testing.T) {
+	frontend := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("boom")
+	})
+	router := NewRouter(discard, fakePinger{}, fakeCatalog{}, fakeSearch{}, fakeHome{}, fakeAuth{}, media, frontend)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"code":"internal_error"`) || strings.Contains(rec.Body.String(), "boom") {
+		t.Errorf("unexpected body: %q", rec.Body.String())
+	}
+}
+
+func TestRunStopsOnContextCancel(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	listener.Close()
+
+	srv := NewHTTPServer(addr, http.NotFoundHandler())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, srv, discard) }()
+
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Run returned %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Run did not return after cancel")
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+.` (flagged `config_test.go`), `go vet`, `go build`, `go test -count=1 -p 1 ./...` with `TEST_DATABASE_URL` loaded from `.env` without printing it: `catalog` panicked in `TestHomeAPI` because `fakeAuth` had no `RequireAuth`.
+3. Added `RequireAuth` to `fakeAuth` in `product_integration_test.go`; ran `gofmt -w` on `config_test.go`.
+4. Added the `JWT_SECRET` section to `README.md`.
+5. Wrote a temporary `internal/auth/zz_smoke_test.go` (throwaway schema `auth_smoke`): register 201, duplicate 409, login 200, wrong password and unknown email 401, me 200, logout 204, me after logout 401. Removed it.
+6. Re-ran `gofmt`, `go vet`, `go build`, `go test -count=1 -p 1 ./...`: all pass. `go mod tidy -diff` reports nothing.
+7. Added rows B5.1-B5.4 to `status/backend.md` and this log entry.
+
+### Response (verbatim)
+Phase 5 backend (B5.1-B5.4) is done. Most of the code was already there; I fixed a panicking integration test and a formatting problem, added the `JWT_SECRET` section to `README.md`, checked the four endpoints against a real database and filled in the status rows. `gofmt`, `go vet`, `go build` and `go test -count=1 -p 1 ./...` pass with the test database.
+
+- Set `JWT_SECRET` on Render before deploying, or the server will not start.
+- The rate limit trusts the first `X-Forwarded-For` entry in production; a client may be able to fake it. Verify on the live site.
+
+Not done or checked: frontend (F5) and tester (T5.1) tasks, the migration's down section, a Docker build, the live site.
+```
+
+### [2026-12-12T22:58:46.250Z] assistant
+
+**tool_use: PowerShell**
+
+```
+command: Get-ChildItem 'C:\Program Files\PostgreSQL','C:\Program Files (x86)\PostgreSQL','D:\PostgreSQL','D:\Program Files\PostgreSQL' -ErrorAction SilentlyContinue | % FullName; Get-Service *postgres* -ErrorAction SilentlyContinue; Get-ChildItem $env:USERPROFILE\scoop\apps -ErrorAction SilentlyContinue | % Name; wsl -l -q; go version; "TEST_DATABASE_URL set: $([bool]$env:TEST_DATABASE_URL)"; Get-ChildItem (go env GOMODCACHE)\github.com\fergusstrange -ErrorAction SilentlyContinue | % Name
+```
+
+### [2026-12-12T22:58:48.342Z] tool
+
+**tool_result**
+
+```
+C:\Program Files\PostgreSQL\16
+
+Status   Name               DisplayName                           
+------   ----               -----------                           
+Running  postgresql-x64-16  postgresql-x64-16 - PostgreSQL Serv...
+d o c k e r - d e s k t o p  
+ go version go1.27.5 windows/amd64
+TEST_DATABASE_URL set: False
+```
+
+### [2026-12-12T22:59:49.838Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba; cat dev.docs/task-tester.md; grep -n "^go \|chi \|pgx" app/backend/go.mod; ls "/c/Program Files/PostgreSQL/16/bin" | grep -i "initdb\|pg_ctl"; ls "/c/Program Files/PostgreSQL/16/share/extension" | grep -c trgm; grep -n '"db"' $(cd app/backend && go env GOMODCACHE | sed 's#\\#/#g')/github.com/jackc/pgx/v5@*/rows.go | head; grep -n 'dbTag == "-"\|"-"' $(cd app/backend && go env GOMODCACHE | sed 's#\\#/#g')/github.com/jackc/pgx/v5@*/rows.go
+```
+
+### [2026-12-12T22:59:51.810Z] tool
+
+**tool_result**
+
+```
+# Tester tasks (qa-tester)
+
+Written by the team-lead after each phase discussion. The qa-tester reads this file, `dev.docs/api.md` and the other agents' status files, and reports progress in `status/tester.md`. Do not edit this file. Earlier phases' tasks are in git history and `docs/phase-notes/`.
+
+Task IDs: `T<phase>.<number>`, for example `T6.1` is task 1 of phase 6. Each task lists what to test, which backend (`B`) and frontend (`F`) tasks it covers, and when it is done.
+
+General rules for every task:
+- Work in `app/testing/` and only in the shared files a task names. You may add `*_test.go` files in `app/backend/` when a task says so. Never change application code; report bugs with the task ID and owning agent.
+- **Keep the tests simple and few.** Write only the checks a task lists, table-driven where it fits. No extra cases, no clever abstractions, nothing already covered by the backend's own unit tests.
+- Indent with tabs. Few comments.
+- Tests must be deterministic: no fixed sleeps, wait on conditions.
+- Never copy cookie, token or secret values into reports or logs.
+
+## Phase 6a: Cart and payment page
+
+Two tasks. CI is still missing (D51).
+
+### T6.1 Cart integration tests
+- Covers: B6.1 to B6.3
+- What: three tests in `app/backend/internal/catalog/cart_integration_test.go`, next to the earlier integration tests so they can reuse `testPool`. Run against `TEST_DATABASE_URL` (skip with a clear message if unset), call the real router with `httptest`, and use a test-only secret.
+  1. **Guest cart:** add an offer, read it back with the cookie, change the quantity, remove it. Going over the stock is 409 `quantity_limit`.
+  2. **Merge:** an account with a cart, then a guest with the same offer and another one, then log in: one line each, the higher quantity, and the guest cookie cleared.
+  3. **Unavailable offer:** set an offer in the cart inactive; the line stays, `available` is false and it is not in the total.
+- Done when: the three tests pass against a real database.
+
+### T6.2 One browser run
+- Covers: F6.1 to F6.5
+- What: once, with the `playwright-cli` skill, against the running app: product page, "Add to cart", panel, "View cart", "Proceed to checkout", log in or register with a throwaway `@example.com` address, payment page with the same items and "Pay" disabled. No test files.
+- Done when: the result is in `status/tester.md`, with any bug named by task ID.
+3:go 1.27.5
+8:	github.com/jackc/pgx/v5 v5.13.0
+initdb.exe
+pg_ctl.exe
+8
+597:// has fields. The row and T fields will be matched by position. If the "db" struct tag is "-" then the field will be
+606:// public fields as row has fields. The row and T fields will be matched by position. If the "db" struct tag is "-" then
+676:// column name can be overridden with a "db" struct tag. If the "db" struct tag is "-" then the field will be ignored.
+685:// case-insensitive. The database column name can be overridden with a "db" struct tag. If the "db" struct tag is "-"
+695:// column name can be overridden with a "db" struct tag. If the "db" struct tag is "-" then the field will be ignored.
+704:// case-insensitive. The database column name can be overridden with a "db" struct tag. If the "db" struct tag is "-"
+865:const structTagKey = "db"
+597:// has fields. The row and T fields will be matched by position. If the "db" struct tag is "-" then the field will be
+606:// public fields as row has fields. The row and T fields will be matched by position. If the "db" struct tag is "-" then
+661:			if dbTag == "-" {
+676:// column name can be overridden with a "db" struct tag. If the "db" struct tag is "-" then the field will be ignored.
+685:// case-insensitive. The database column name can be overridden with a "db" struct tag. If the "db" struct tag is "-"
+695:// column name can be overridden with a "db" struct tag. If the "db" struct tag is "-" then the field will be ignored.
+704:// case-insensitive. The database column name can be overridden with a "db" struct tag. If the "db" struct tag is "-"
+840:			if dbTag == "-" {
+```
+
+### [2026-12-12T22:59:56.257Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba; sed -n 1,20p status/backend.md; date '+%F %T'; tail -c 300 status/backend.md | od -c | tail -4; file status/backend.md app/shared/constants.json app/backend/internal/platform/server/server.go
+```
+
+### [2026-12-12T22:59:59.231Z] tool
+
+**tool_result**
+
+```
+# Backend status
+
+Written by the backend-developer. Add one row per task from `dev.docs/task-backend.md` when you start it, and update the row when you finish or get blocked.
+
+Status values: `in progress`, `done`, `blocked`. Date format `YYYY-MM-DD`.
+
+| Task | Status | What was done | Date | Notes |
+|---|---|---|---|---|
+| B0.1 | done | `go.mod`, tiny `cmd/server/main.go`, `internal/platform/config` (environment plus `.env` in development) and `internal/platform/logger` (JSON in production, text otherwise), with table-driven tests. | 2026-12-09 | `go vet`, `go build ./...`, `go test -count=1 ./...` pass; `gofmt -l .` clean. `go.mod` says Go 1.27.5, taken from the local toolchain. |
+| B0.2 | done | `internal/platform/database`: `Connect`, `Migrate` and embedded `migrations/0001_init.sql` (`pg_trgm`). | 2026-12-09 | `TestMigrate` skips because `TEST_DATABASE_URL` is unset (no Postgres or Docker daemon here); it needs one run against a real database. Uses goose `NewProvider`, not `goose.Up`, so there is no global state. |
+| B0.3 | done | `internal/platform/httpx` (helpers, middleware), `internal/platform/health`, and `internal/platform/server` (chi router, server timeouts, graceful shutdown on SIGINT and SIGTERM), with tests. | 2026-12-09 | `server` is a package the task did not name; it keeps `main.go` tiny and lets the router be tested. With an unreachable database the server logs a clear error, exits 1 and does not print the password. |
+| B0.4 | done | `internal/platform/web`: static files with SPA fallback, with tests. | 2026-12-09 | A missing `/assets/*` file returns a JSON 404, not `index.html`. Paths with `..` or a backslash return 404. `/api`, `/ws` and `/healthz` never fall back. Non-GET/HEAD requests return 405. |
+| B0.5 | done | `app/shared/constants.json`, `app/shared/README.md`, `internal/platform/constants` and a drift test against the JSON. | 2026-12-09 | Drift check verified by hand: changing `eia_session` to `eia_sessionX` fails the test, and it passes again after restoring. Run it with `-count=1`, because Go's test cache does not see files outside the module. |
+| B0.6 | done | `build/package/Dockerfile`, `heroku.yml`, `.env.example`. | 2026-12-09 | Not built or tested: no Docker daemon, and `app/frontend` is still empty. Check that tags `golang:1.27-alpine` and `alpine:3.22` exist (else use `golang:1.27.5-alpine`). Expects `app/frontend/package.json`, `package-lock.json` and `npm run build` writing to `app/frontend/dist`, so F0.1 must match. Suggest a root `.dockerignore` (`node_modules`, `.git`, `ai-logs`); not created because the task does not name it. |
+| B1.1 | done | Migration `0002_catalog.sql` (`products`, `sellers`, `offers`, three indexes, down section); the migration test now checks that the tables exist. | 2026-12-10 | `go vet ./...`, `go build ./...`, `go test -count=1 ./...` (with `TEST_DATABASE_URL`, no skips in `catalog` and `database`) pass; `gofmt -l .` clean. The down section was not run. |
+| B1.2 | done | `cmd/seed`, `internal/catalog/seed.go` and `seed_data.go`: 144 products, 9 sellers, 569 offers, fixed random seed, batched inserts, `-reset`. | 2026-12-10 | Region and popularity are random (fixed seed); release dates and genres are approximate. Checked by running the command on a throwaway schema; the dev database was not seeded. |
+| B1.3 | done | `internal/catalog/query.go` and `repository.go`, with builder unit tests and a database test on a small fixture. | 2026-12-10 | Count and page are two queries without a shared transaction. Database tests use their own schema `catalog_test` in the test database. On a brand-new database without `pg_trgm`, the `catalog` and `database` test packages can collide once when run in parallel (`go test -p 1` avoids it). |
+| B1.4 | done | `GET /api/products`: handler, service, validation, with tests for defaults, each 400 case, clamping and the JSON shape. | 2026-12-10 | An empty `sort`, `price_min`, `price_max`, `page` or `page_size` counts as not given. NUL bytes and invalid UTF-8 in a filter value are replaced, so they match nothing instead of causing a 500. |
+| B1.5 | done | `GET /api/filters` with counts and price range, with handler and database tests. | 2026-12-10 | Values are sorted with the database collation (`Racing` before `RPG`). |
+| B1.6 | done | Both routes registered (`NewRouter` takes a small `Catalog` interface), wired in `cmd/server/main.go`; `/healthz` ping timeout 2 s to 5 s, with a test. | 2026-12-10 | Server started against a seeded schema: both endpoints, `/healthz` and the JSON 404 behaved as specified. For the team-lead: `dev.docs/api.md` can mark both endpoints `built`. |
+2026-12-13 00:59:57
+0000400   m   d   `   ,       b   l   o   c   k   e   r   s   ,       q
+0000420   u   e   s   t   i   o   n   s       f   o   r       t   h   e
+0000440       t   e   a   m   -   l   e   a   d   .  \n
+0000454
+status/backend.md:                              Unicode text, UTF-8 text, with very long lines (2489)
+app/shared/constants.json:                      JSON text data
+app/backend/internal/platform/server/server.go: ASCII text
+```
+
+### [2026-12-12T23:01:03.863Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba; python - <<'EOF'
+p='status/backend.md'
+s=open(p,encoding='utf-8',newline='').read()
+i=s.rindex('\nNotes column:')
+rows=''.join(f'| B6.{n} | in progress | {t} | 2026-12-13 | |\n' for n,t in enumerate(['Tables and cookie name.','`cart` package.','Merge and cleanup.','Unit tests.'],1))
+s=s[:i].rstrip('\n')+'\n\n'+rows+s[i:]
+open(p,'w',encoding='utf-8',newline='').write(s)
+
+def sub(p,a,b):
+	s=open(p,encoding='utf-8',newline='').read()
+	assert s.count(a)==1,(p,a,s.count(a))
+	open(p,'w',encoding='utf-8',newline='').write(s.replace(a,b))
+sub('app/shared/constants.json','"authCookieName": "eia_session"','"authCookieName": "eia_session",\n\t"cartCookieName": "eia_cart"')
+c='app/backend/internal/platform/constants/'
+sub(c+'constants.go','	AuthCookieName         = "eia_session"\n','	AuthCookieName         = "eia_session"\n	CartCookieName         = "eia_cart"\n')
+sub(c+'constants_test.go','`json:"authCookieName"`\n','`json:"authCookieName"`\n\tCartCookieName string `json:"cartCookieName"`\n')
+sub(c+'constants_test.go','shared.AuthCookieName},\n','shared.AuthCookieName},\n\t\t{"cartCookieName", CartCookieName, shared.CartCookieName},\n')
+sub('app/backend/internal/platform/database/database_test.go','"sales", "users"}','"sales", "users", "carts", "cart_items"}')
+EOF
+cat > app/backend/internal/platform/database/migrations/0007_cart.sql <<'EOF'
+-- +goose Up
+-- A cart belongs to an account (user_id) or to a guest (token_hash).
+CREATE TABLE carts (
+	id bigserial PRIMARY KEY,
+	user_id bigint UNIQUE REFERENCES users (id) ON DELETE CASCADE,
+	token_hash bytea UNIQUE,
+	updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE cart_items (
+	cart_id bigint NOT NULL REFERENCES carts (id) ON DELETE CASCADE,
+	-- Cascade, because the seed command deletes offers.
+	offer_id bigint NOT NULL REFERENCES offers (id) ON DELETE CASCADE,
+	quantity integer NOT NULL CHECK (quantity > 0),
+	added_at timestamptz NOT NULL DEFAULT now(),
+	PRIMARY KEY (cart_id, offer_id)
+);
+
+-- +goose Down
+DROP TABLE cart_items;
+DROP TABLE carts;
+EOF
+mkdir -p app/backend/internal/cart
+cat > app/backend/internal/cart/model.go <<'EOF'
+package cart
+
+import "errors"
+
+const currencyEUR = "EUR"
+
+// Cart is the answer of every cart endpoint.
+type Cart struct {
+	Items      []Item `json:"items"`
+	Count      int    `json:"count"`
+	TotalCents int    `json:"total_cents"`
+	Currency   string `json:"currency"`
+}
+
+// Item is one line. The fields tagged db:"-" are calculated by the service, not read.
+type Item struct {
+	OfferID     int64   `json:"offer_id"`
+	ProductSlug string  `json:"product_slug"`
+	Name        string  `json:"name"`
+	Platform    string  `json:"platform"`
+	Region      string  `json:"region"`
+	CoverURL    *string `json:"cover_url"`
+	SellerName  string  `json:"seller_name"`
+	PriceCents  int     `json:"price_cents"`
+	Currency    string  `json:"currency"`
+	Quantity    int     `json:"quantity"`
+	Active      bool    `json:"-"`
+	Stock       int     `json:"-"`
+
+	MaxQuantity    int  `json:"max_quantity" db:"-"`
+	LineTotalCents int  `json:"line_total_cents" db:"-"`
+	Available      bool `json:"available" db:"-"`
+}
+
+// Owner names a cart: an account's (UserID) or a guest's (TokenHash), never both.
+// The zero value is a guest without a cart.
+type Owner struct {
+	UserID    int64
+	TokenHash []byte
+}
+
+// Line is what the limit rules need to know about one offer and one cart.
+type Line struct {
+	OfferExists bool
+	Active      bool
+	Stock       int
+	Quantity    int // 0 when the offer is not in the cart
+	Lines       int // lines in the cart
+}
+
+var (
+	ErrOfferNotFound = errors.New("no such offer")
+	ErrNotInCart     = errors.New("the offer is not in the cart")
+	ErrOutOfStock    = errors.New("this offer is sold out")
+	ErrQuantityLimit = errors.New("you cannot add more of this offer")
+	ErrCartFull      = errors.New("the cart is full")
+)
+EOF
+cat > app/backend/internal/cart/repository.go <<'EOF'
+package cart
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// ownerFilter matches the cart of an Owner: the unset half (user 0 or a NULL hash) matches nothing.
+const ownerFilter = "(c.user_id = $1 OR c.token_hash = $2)"
+
+type PostgresRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{pool: pool}
+}
+
+// Items returns the lines with the current data of their offers, in the order they were added.
+func (r *PostgresRepository) Items(ctx context.Context, owner Owner) ([]Item, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT o.id, p.slug, p.name, p.platform, p.region, NULLIF(p.cover_url, ''), s.name,
+			o.price_cents, o.currency, i.quantity, o.active, o.stock_count
+		FROM carts c
+		JOIN cart_items i ON i.cart_id = c.id
+		JOIN offers o ON o.id = i.offer_id
+		JOIN products p ON p.id = o.product_id
+		JOIN sellers s ON s.id = o.seller_id
+		WHERE `+ownerFilter+`
+		ORDER BY i.added_at, o.id`, owner.UserID, owner.TokenHash)
+	if err != nil {
+		return nil, fmt.Errorf("query cart items: %w", err)
+	}
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Item])
+	if err != nil {
+		return nil, fmt.Errorf("read cart items: %w", err)
+	}
+	return items, nil
+}
+
+// SetQuantity writes the quantity that rule returns for one offer, creating the cart if needed.
+// Everything runs in one transaction, so an error from rule leaves nothing behind.
+func (r *PostgresRepository) SetQuantity(ctx context.Context, owner Owner, offerID int64, rule func(Line) (int, error)) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		cartID, err := lockCart(ctx, tx, owner)
+		if err != nil {
+			return err
+		}
+
+		var line Line
+		err = tx.QueryRow(ctx, "SELECT active, stock_count FROM offers WHERE id = $1", offerID).
+			Scan(&line.Active, &line.Stock)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("query offer: %w", err)
+		}
+		line.OfferExists = err == nil
+
+		err = tx.QueryRow(ctx, `
+			SELECT count(*), COALESCE(sum(quantity) FILTER (WHERE offer_id = $2), 0)
+			FROM cart_items WHERE cart_id = $1`, cartID, offerID).Scan(&line.Lines, &line.Quantity)
+		if err != nil {
+			return fmt.Errorf("query cart line: %w", err)
+		}
+
+		quantity, err := rule(line)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO cart_items (cart_id, offer_id, quantity) VALUES ($1, $2, $3)
+			ON CONFLICT (cart_id, offer_id) DO UPDATE SET quantity = EXCLUDED.quantity`,
+			cartID, offerID, quantity)
+		if err != nil {
+			return fmt.Errorf("write cart line: %w", err)
+		}
+		return nil
+	})
+}
+
+// lockCart creates or touches the owner's cart. The row stays locked until the transaction
+// ends, so two writes to one cart run one after the other and cannot both pass a limit.
+func lockCart(ctx context.Context, tx pgx.Tx, owner Owner) (int64, error) {
+	column, value := "token_hash", any(owner.TokenHash)
+	if owner.UserID != 0 {
+		column, value = "user_id", owner.UserID
+	}
+	var id int64
+	err := tx.QueryRow(ctx, "INSERT INTO carts ("+column+") VALUES ($1) ON CONFLICT ("+column+
+		") DO UPDATE SET updated_at = now() RETURNING id", value).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("lock cart: %w", err)
+	}
+	return id, nil
+}
+
+// Remove deletes a line. A line that is not there changes nothing.
+func (r *PostgresRepository) Remove(ctx context.Context, owner Owner, offerID int64) error {
+	_, err := r.pool.Exec(ctx, `
+		WITH removed AS (
+			DELETE FROM cart_items i USING carts c
+			WHERE i.cart_id = c.id AND i.offer_id = $3 AND `+ownerFilter+`
+			RETURNING i.cart_id
+		)
+		UPDATE carts SET updated_at = now() WHERE id IN (SELECT cart_id FROM removed)`,
+		owner.UserID, owner.TokenHash, offerID)
+	if err != nil {
+		return fmt.Errorf("remove cart line: %w", err)
+	}
+	return nil
+}
+
+// Merge moves the lines of a guest cart into the account's cart and deletes the guest cart.
+// Where both have an offer, the higher quantity wins.
+func (r *PostgresRepository) Merge(ctx context.Context, userID int64, tokenHash []byte) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var guestID int64
+		err := tx.QueryRow(ctx, "SELECT id FROM carts WHERE token_hash = $1 FOR UPDATE", tokenHash).Scan(&guestID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("query guest cart: %w", err)
+		}
+
+		cartID, err := lockCart(ctx, tx, Owner{UserID: userID})
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO cart_items (cart_id, offer_id, quantity, added_at)
+			SELECT $1, offer_id, quantity, added_at FROM cart_items WHERE cart_id = $2
+			ON CONFLICT (cart_id, offer_id)
+			DO UPDATE SET quantity = GREATEST(cart_items.quantity, EXCLUDED.quantity)`, cartID, guestID)
+		if err != nil {
+			return fmt.Errorf("merge cart lines: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM carts WHERE id = $1", guestID); err != nil {
+			return fmt.Errorf("delete guest cart: %w", err)
+		}
+		return nil
+	})
+}
+
+// DeleteStaleGuests removes the guest carts not changed since before and returns how many.
+func (r *PostgresRepository) DeleteStaleGuests(ctx context.Context, before time.Time) (int64, error) {
+	tag, err := r.pool.Exec(ctx, "DELETE FROM carts WHERE user_id IS NULL AND updated_at < $1", before)
+	if err != nil {
+		return 0, fmt.Errorf("delete guest carts: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+EOF
+cat > app/backend/internal/cart/service.go <<'EOF'
+package cart
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"time"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+const (
+	maxPerOffer   = 10
+	maxLines      = 20
+	guestLifetime = 30 * 24 * time.Hour
+)
+
+type Repository interface {
+	Items(ctx context.Context, owner Owner) ([]Item, error)
+	SetQuantity(ctx context.Context, owner Owner, offerID int64, rule func(Line) (int, error)) error
+	Remove(ctx context.Context, owner Owner, offerID int64) error
+	Merge(ctx context.Context, userID int64, tokenHash []byte) error
+	DeleteStaleGuests(ctx context.Context, before time.Time) (int64, error)
+}
+
+type Service struct {
+	repo Repository
+}
+
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
+}
+
+// Get returns the cart with availability and totals worked out from the current offers.
+func (s *Service) Get(ctx context.Context, owner Owner) (Cart, error) {
+	items, err := s.repo.Items(ctx, owner)
+	if err != nil {
+		return Cart{}, err
+	}
+	cart := Cart{Items: httpx.OrEmpty(items), Currency: currencyEUR}
+	for i := range cart.Items {
+		item := &cart.Items[i]
+		item.MaxQuantity = maxQuantity(item.Active, item.Stock)
+		item.LineTotalCents = item.PriceCents * item.Quantity
+		// Only the offer decides this: a merged quantity is never above 10.
+		item.Available = item.Active && item.Stock >= item.Quantity
+		if item.Available {
+			cart.Count += item.Quantity
+			cart.TotalCents += item.LineTotalCents
+		}
+	}
+	return cart, nil
+}
+
+// Add puts one more of the offer into the cart.
+func (s *Service) Add(ctx context.Context, owner Owner, offerID int64) (Cart, error) {
+	err := s.repo.SetQuantity(ctx, owner, offerID, func(line Line) (int, error) {
+		switch {
+		case !line.OfferExists:
+			return 0, ErrOfferNotFound
+		case maxQuantity(line.Active, line.Stock) == 0:
+			return 0, ErrOutOfStock
+		case line.Quantity == 0 && line.Lines >= maxLines:
+			return 0, ErrCartFull
+		case line.Quantity >= maxQuantity(line.Active, line.Stock):
+			return 0, ErrQuantityLimit
+		}
+		return line.Quantity + 1, nil
+	})
+	if err != nil {
+		return Cart{}, err
+	}
+	return s.Get(ctx, owner)
+}
+
+// SetQuantity changes a line that is already in the cart. quantity is at least 1.
+func (s *Service) SetQuantity(ctx context.Context, owner Owner, offerID int64, quantity int) (Cart, error) {
+	if owner.UserID == 0 && owner.TokenHash == nil {
+		return Cart{}, ErrNotInCart
+	}
+	err := s.repo.SetQuantity(ctx, owner, offerID, func(line Line) (int, error) {
+		switch {
+		case line.Quantity == 0:
+			return 0, ErrNotInCart
+		case maxQuantity(line.Active, line.Stock) == 0:
+			return 0, ErrOutOfStock
+		case quantity > maxQuantity(line.Active, line.Stock):
+			return 0, ErrQuantityLimit
+		}
+		return quantity, nil
+	})
+	if err != nil {
+		return Cart{}, err
+	}
+	return s.Get(ctx, owner)
+}
+
+func (s *Service) Remove(ctx context.Context, owner Owner, offerID int64) (Cart, error) {
+	if err := s.repo.Remove(ctx, owner, offerID); err != nil {
+		return Cart{}, err
+	}
+	return s.Get(ctx, owner)
+}
+
+// Merge moves the guest cart named by token into the user's cart.
+func (s *Service) Merge(ctx context.Context, userID int64, token string) error {
+	return s.repo.Merge(ctx, userID, hashToken(token))
+}
+
+func (s *Service) DeleteStaleGuests(ctx context.Context) (int64, error) {
+	return s.repo.DeleteStaleGuests(ctx, time.Now().Add(-guestLifetime))
+}
+
+func maxQuantity(active bool, stock int) int {
+	if !active {
+		return 0
+	}
+	return min(maxPerOffer, stock)
+}
+
+// newToken is the secret that names a guest's cart. Only its hash is stored.
+func newToken() string {
+	b := make([]byte, 32)
+	rand.Read(b) // never fails
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func hashToken(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+EOF
+cat > app/backend/internal/cart/handler.go <<'EOF'
+package cart
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx"
+)
+
+// TokenParser reads the user id from a sign-in token.
+type TokenParser interface {
+	ParseToken(token string) (int64, error)
+}
+
+type Handler struct {
+	service    *Service
+	tokens     TokenParser
+	logger     *slog.Logger
+	production bool
+}
+
+func NewHandler(service *Service, tokens TokenParser, logger *slog.Logger, production bool) *Handler {
+	return &Handler{service: service, tokens: tokens, logger: logger, production: production}
+}
+
+func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
+	owner, _ := h.owner(r)
+	cart, err := h.service.Get(r.Context(), owner)
+	h.respond(w, cart, err, "")
+}
+
+func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		OfferID int64 `json:"offer_id"`
+	}
+	if !httpx.SameOrigin(w, r) || !httpx.RequireJSON(w, r) {
+		return
+	}
+	if err := httpx.DecodeJSON(w, r, &body); err != nil || body.OfferID < 1 {
+		invalid(w, "send a JSON body with offer_id")
+		return
+	}
+
+	owner, token := h.owner(r)
+	if owner.UserID == 0 && owner.TokenHash == nil {
+		token = newToken()
+		owner.TokenHash = hashToken(token)
+	}
+	cart, err := h.service.Add(r.Context(), owner, body.OfferID)
+	h.respond(w, cart, err, token)
+}
+
+func (h *Handler) SetQuantity(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Quantity int `json:"quantity"`
+	}
+	if !httpx.SameOrigin(w, r) || !httpx.RequireJSON(w, r) {
+		return
+	}
+	offerID, ok := pathOfferID(w, r)
+	if !ok {
+		return
+	}
+	if err := httpx.DecodeJSON(w, r, &body); err != nil || body.Quantity < 1 {
+		invalid(w, "send a JSON body with a quantity of at least 1")
+		return
+	}
+
+	owner, token := h.owner(r)
+	cart, err := h.service.SetQuantity(r.Context(), owner, offerID, body.Quantity)
+	h.respond(w, cart, err, token)
+}
+
+func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
+	if !httpx.SameOrigin(w, r) {
+		return
+	}
+	offerID, ok := pathOfferID(w, r)
+	if !ok {
+		return
+	}
+	owner, token := h.owner(r)
+	cart, err := h.service.Remove(r.Context(), owner, offerID)
+	h.respond(w, cart, err, token)
+}
+
+// MergeOnSignIn moves the guest cart of the request to the user and clears the cookie.
+// A failure is only logged, so it never stops a sign-in; the cookie then stays.
+func (h *Handler) MergeOnSignIn(w http.ResponseWriter, r *http.Request, userID int64) {
+	cookie, err := r.Cookie(constants.CartCookieName)
+	if err != nil {
+		return
+	}
+	if err := h.service.Merge(r.Context(), userID, cookie.Value); err != nil {
+		h.logger.Error("merge guest cart", "error", err)
+		return
+	}
+	http.SetCookie(w, h.cookie("", -1))
+}
+
+// owner is the signed-in account, else the guest of the cart cookie. token is that
+// cookie's value, and empty for an account.
+func (h *Handler) owner(r *http.Request) (owner Owner, token string) {
+	if cookie, err := r.Cookie(constants.AuthCookieName); err == nil {
+		if id, err := h.tokens.ParseToken(cookie.Value); err == nil {
+			return Owner{UserID: id}, ""
+		}
+	}
+	if cookie, err := r.Cookie(constants.CartCookieName); err == nil && cookie.Value != "" {
+		return Owner{TokenHash: hashToken(cookie.Value)}, cookie.Value
+	}
+	return Owner{}, ""
+}
+
+// respond writes the cart or the error. A guest's token renews the cookie after a change.
+func (h *Handler) respond(w http.ResponseWriter, cart Cart, err error, token string) {
+	switch {
+	case errors.Is(err, ErrOfferNotFound), errors.Is(err, ErrNotInCart):
+		httpx.WriteError(w, http.StatusNotFound, "not_found", err.Error())
+	case errors.Is(err, ErrOutOfStock):
+		httpx.WriteError(w, http.StatusConflict, "out_of_stock", err.Error())
+	case errors.Is(err, ErrQuantityLimit):
+		httpx.WriteError(w, http.StatusConflict, "quantity_limit", err.Error())
+	case errors.Is(err, ErrCartFull):
+		httpx.WriteError(w, http.StatusConflict, "cart_full", err.Error())
+	case err != nil:
+		h.logger.Error("cart", "error", err)
+		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+	default:
+		if token != "" {
+			http.SetCookie(w, h.cookie(token, int(guestLifetime.Seconds())))
+		}
+		httpx.WriteJSON(w, http.StatusOK, cart)
+	}
+}
+
+func (h *Handler) cookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name:     constants.CartCookieName,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   h.production,
+		SameSite: http.SameSiteLaxMode,
+	}
+}
+
+func pathOfferID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "offer_id"), 10, 64)
+	if err != nil || id < 1 {
+		invalid(w, "offer_id must be a whole number, at least 1")
+		return 0, false
+	}
+	return id, true
+}
+
+func invalid(w http.ResponseWriter, message string) {
+	httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", message)
+}
+EOF
+python - <<'EOF'
+def sub(p,a,b,count=1):
+	s=open(p,encoding='utf-8',newline='').read()
+	assert s.count(a)==count,(p,a,s.count(a))
+	open(p,'w',encoding='utf-8',newline='').write(s.replace(a,b))
+os='app/backend/internal/'
+h=os+'platform/httpx/httpx.go'
+sub(h,'"fmt"\n\t"log/slog"\n\t"net/http"\n','"fmt"\n\t"io"\n\t"log/slog"\n\t"mime"\n\t"net/http"\n')
+sub(h,'"github.com/go-chi/chi/v5/middleware"\n)\n','"github.com/go-chi/chi/v5/middleware"\n)\n\nconst maxBody = 4 << 10\n')
+sub(h,'''func NotFound(w''','''// SameOrigin refuses requests sent by another site's page. A missing Origin header is allowed.
+func SameOrigin(w http.ResponseWriter, r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	if u, err := url.Parse(origin); err == nil && strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	WriteError(w, http.StatusForbidden, "bad_origin", "request from another origin")
+	return false
+}
+
+// RequireJSON refuses a body that is not declared as JSON.
+func RequireJSON(w http.ResponseWriter, r *http.Request) bool {
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err == nil && mediaType == "application/json" {
+		return true
+	}
+	WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
+	return false
+}
+
+// DecodeJSON reads one JSON value of at most 4 KB from the body into dst.
+func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, dst)
+}
+
+func NotFound(w''')
+
+a=os+'auth/handler.go'
+s=open(a,encoding='utf-8',newline='').read()
+start=s.index('// sameOrigin refuses'); end=s.index('func unauthorized(')
+s=s[:start]+s[end:]
+start=s.index('	if !sameOrigin(w, r) {\n		return "", "", false'); end=s.index('	if allowed, retryAfter')
+s=s[:start]+'''	if !httpx.SameOrigin(w, r) || !httpx.RequireJSON(w, r) {
+		return "", "", false
+	}
+'''+s[end:]
+open(a,'w',encoding='utf-8',newline='').write(s)
+sub(a,'''	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err == nil {
+		err = json.Unmarshal(data, &body)
+	}
+	if err != nil ||''','''	if err := httpx.DecodeJSON(w, r, &body); err != nil ||''')
+sub(a,'if !sameOrigin(w, r) {','if !httpx.SameOrigin(w, r) {')
+sub(a,'''const (
+	maxBody           = 4 << 10
+	requestsPerMinute = 10
+)''','const requestsPerMinute = 10')
+for imp in ['\t"encoding/json"\n','\t"io"\n','\t"mime"\n','\t"net/url"\n']:
+	sub(a,imp,'')
+# B6.3: run a hook after a successful sign-in
+sub(a,'''	production bool
+	limiter    *limiter
+}''','''	production bool
+	limiter    *limiter
+	onSignIn   SignInHook
+}''')
+sub(a,'''type Handler struct {''','''// SignInHook runs after a successful register or login, before the response is written.
+type SignInHook func(w http.ResponseWriter, r *http.Request, userID int64)
+
+type Handler struct {''')
+sub(a,'''func NewHandler(service *Service, logger *slog.Logger, production bool) *Handler {
+	return &Handler{service: service, logger: logger, production: production,''','''func NewHandler(service *Service, logger *slog.Logger, production bool, onSignIn SignInHook) *Handler {
+	return &Handler{service: service, logger: logger, production: production, onSignIn: onSignIn,''')
+sub(a,'h.signIn(w, http.StatusCreated, user)','h.signIn(w, r, http.StatusCreated, user)')
+sub(a,'h.signIn(w, http.StatusOK, user)','h.signIn(w, r, http.StatusOK, user)')
+sub(a,'func (h *Handler) signIn(w http.ResponseWriter, status int, user User) {','func (h *Handler) signIn(w http.ResponseWriter, r *http.Request, status int, user User) {')
+sub(a,'''	http.SetCookie(w, h.cookie(token, int(tokenLifetime.Seconds())))
+''','''	http.SetCookie(w, h.cookie(token, int(tokenLifetime.Seconds())))
+	h.onSignIn(w, r, user.ID)
+''')
+sub(os+'auth/handler_test.go','slog.New(slog.NewTextHandler(io.Discard, nil)), production)','slog.New(slog.NewTextHandler(io.Discard, nil)), production,\n\t\tfunc(http.ResponseWriter, *http.Request, int64) {})')
+
+sv=os+'platform/server/server.go'
+sub(sv,'// NewRouter wires','''type Cart interface {
+	Get(w http.ResponseWriter, r *http.Request)
+	Add(w http.ResponseWriter, r *http.Request)
+	SetQuantity(w http.ResponseWriter, r *http.Request)
+	Remove(w http.ResponseWriter, r *http.Request)
+}
+
+// NewRouter wires''')
+sub(sv,'auth Auth, media, frontend http.Handler)','auth Auth, cart Cart, media, frontend http.Handler)')
+sub(sv,'''	r.Method(http.MethodGet, "/banners/*", media)''','''	r.Get("/api/cart", cart.Get)
+	r.Post("/api/cart/items", cart.Add)
+	r.Patch("/api/cart/items/{offer_id}", cart.SetQuantity)
+	r.Delete("/api/cart/items/{offer_id}", cart.Remove)
+	r.Method(http.MethodGet, "/banners/*", media)''')
+
+t=os+'platform/server/server_test.go'
+s=open(t,encoding='utf-8',newline='').read()
+assert s.count('fakeAuth{}, media,')==5
+s=s.replace('fakeAuth{}, media,','fakeAuth{}, fakeCart{}, media,')
+s=s.replace('var discard =','''type fakeCart struct{}
+
+func (fakeCart) Get(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("cart"))
+}
+
+func (fakeCart) Add(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("cart add"))
+}
+
+func (fakeCart) SetQuantity(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("cart set"))
+}
+
+func (fakeCart) Remove(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("cart remove"))
+}
+
+var discard =''')
+s=s.replace('		{"banner image", healthy,','''		{"cart", healthy, http.MethodGet, "/api/cart", 200, "cart"},
+		{"cart add", healthy, http.MethodPost, "/api/cart/items", 200, "cart add"},
+		{"cart set", healthy, http.MethodPatch, "/api/cart/items/1", 200, "cart set"},
+		{"cart remove", healthy, http.MethodDelete, "/api/cart/items/1", 200, "cart remove"},
+		{"banner image", healthy,''')
+open(t,'w',encoding='utf-8',newline='').write(s)
+
+c=os+'catalog/'
+sub(c+'auth_integration_test.go','testSecret), logger, false)','testSecret), logger, false, func(http.ResponseWriter, *http.Request, int64) {})')
+sub(c+'auth_integration_test.go','authHandler, http.NotFoundHandler(),','authHandler, nil, http.NotFoundHandler(),')
+for f in ['home_integration_test.go','product_integration_test.go','search_integration_test.go']:
+	sub(c+f,'fakeAuth{}, http.NotFoundHandler(),','fakeAuth{}, nil, http.NotFoundHandler(),')
+
+m='app/backend/cmd/server/main.go'
+sub(m,'internal/auth"\n','internal/auth"\n\t"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/cart"\n')
+sub(m,'	authHandler := auth.NewHandler(auth.NewService(auth.NewRepository(pool), cfg.JWTSecret), log, cfg.IsProduction())\n','''	authService := auth.NewService(auth.NewRepository(pool), cfg.JWTSecret)
+	cartService := cart.NewService(cart.NewRepository(pool))
+	cartHandler := cart.NewHandler(cartService, authService, log, cfg.IsProduction())
+	authHandler := auth.NewHandler(authService, log, cfg.IsProduction(), cartHandler.MergeOnSignIn)
+''')
+sub(m,'authHandler, media.Handler()','authHandler, cartHandler, media.Handler()')
+sub(m,'''	catalogHandler :=''','''	catalogHandler :=''')
+sub(m,'''	router := server.NewRouter''','''	if removed, err := cartService.DeleteStaleGuests(ctx); err != nil {
+		log.Error("delete old guest carts", "error", err)
+	} else {
+		log.Info("deleted old guest carts", "count", removed)
+	}
+
+	router := server.NewRouter''')
+EOF
+cd app/backend && gofmt -l . ; go vet ./... && go build ./... 
+```
+
+### [2026-12-12T23:01:07.711Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 1
+Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+# github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/cart
+vet.exe: internal\cart\handler.go:41:12: undefined: httpx.SameOrigin
+```
+
+### [2026-12-12T23:01:10.495Z] assistant
+
+Python is not installed here, so the two edit scripts did not run (the new files were written). I will redo those edits with Node.
+
+### [2026-12-12T23:01:29.792Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba; cat > /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/edit.js <<'EOF'
+const fs = require('fs');
+const read = (p) => fs.readFileSync(p, 'utf8');
+const save = (p, s) => fs.writeFileSync(p, s);
+function sub(p, a, b, count = 1) {
+	// Git may check files out with CRLF, so match the file's own line endings.
+	const s = read(p);
+	if (s.includes('\r\n')) { a = a.replace(/\n/g, '\r\n'); b = b.replace(/\n/g, '\r\n'); }
+	const parts = s.split(a);
+	if (parts.length - 1 !== count) throw new Error(`${p}: ${parts.length - 1} matches of ${JSON.stringify(a)}`);
+	save(p, parts.join(b));
+}
+
+const rows = ['Tables and cookie name.', '`cart` package.', 'Merge and cleanup.', 'Unit tests.']
+	.map((t, i) => `| B6.${i + 1} | in progress | ${t} | 2026-12-13 | |\n`).join('');
+sub('status/backend.md', '\n\nNotes column:', '\n\n' + rows + '\nNotes column:');
+
+sub('app/shared/constants.json', '"authCookieName": "eia_session"', '"authCookieName": "eia_session",\n\t"cartCookieName": "eia_cart"');
+const i = 'app/backend/internal/';
+sub(i + 'platform/constants/constants.go', '\tAuthCookieName         = "eia_session"\n', '\tAuthCookieName         = "eia_session"\n\tCartCookieName         = "eia_cart"\n');
+sub(i + 'platform/constants/constants_test.go', '`json:"authCookieName"`\n', '`json:"authCookieName"`\n\tCartCookieName string `json:"cartCookieName"`\n');
+sub(i + 'platform/constants/constants_test.go', 'shared.AuthCookieName},\n', 'shared.AuthCookieName},\n\t\t{"cartCookieName", CartCookieName, shared.CartCookieName},\n');
+sub(i + 'platform/database/database_test.go', '"sales", "users"}', '"sales", "users", "carts", "cart_items"}');
+
+const h = i + 'platform/httpx/httpx.go';
+sub(h, '"fmt"\n\t"log/slog"\n\t"net/http"\n', '"fmt"\n\t"io"\n\t"log/slog"\n\t"mime"\n\t"net/http"\n');
+sub(h, '"github.com/go-chi/chi/v5/middleware"\n)\n', '"github.com/go-chi/chi/v5/middleware"\n)\n\nconst maxBody = 4 << 10\n');
+sub(h, 'func NotFound(w', `// SameOrigin refuses requests sent by another site's page. A missing Origin header is allowed.
+func SameOrigin(w http.ResponseWriter, r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	if u, err := url.Parse(origin); err == nil && strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	WriteError(w, http.StatusForbidden, "bad_origin", "request from another origin")
+	return false
+}
+
+// RequireJSON refuses a body that is not declared as JSON.
+func RequireJSON(w http.ResponseWriter, r *http.Request) bool {
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err == nil && mediaType == "application/json" {
+		return true
+	}
+	WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
+	return false
+}
+
+// DecodeJSON reads one JSON value of at most 4 KB from the body into dst.
+func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, dst)
+}
+
+func NotFound(w`);
+
+const a = i + 'auth/handler.go';
+{
+	let s = read(a);
+	s = s.slice(0, s.indexOf('// sameOrigin refuses')) + s.slice(s.indexOf('func unauthorized('));
+	const eol = s.includes('\r\n') ? '\r\n' : '\n';
+	s = s.slice(0, s.indexOf('\tif !sameOrigin(w, r) {' + eol + '\t\treturn "", "", false')) +
+		['\tif !httpx.SameOrigin(w, r) || !httpx.RequireJSON(w, r) {', '\t\treturn "", "", false', '\t}', ''].join(eol) +
+		s.slice(s.indexOf('\tif allowed, retryAfter'));
+	save(a, s);
+}
+sub(a, `	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err == nil {
+		err = json.Unmarshal(data, &body)
+	}
+	if err != nil ||`, '\tif err := httpx.DecodeJSON(w, r, &body); err != nil ||');
+sub(a, 'if !sameOrigin(w, r) {', 'if !httpx.SameOrigin(w, r) {');
+sub(a, 'const (\n\tmaxBody           = 4 << 10\n\trequestsPerMinute = 10\n)', 'const requestsPerMinute = 10');
+for (const imp of ['encoding/json', 'io', 'mime', 'net/url']) sub(a, `\t"${imp}"\n`, '');
+sub(a, '\tproduction bool\n\tlimiter    *limiter\n}', '\tproduction bool\n\tlimiter    *limiter\n\tonSignIn   SignInHook\n}');
+sub(a, 'type Handler struct {', `// SignInHook runs after a successful register or login, before the response is written.
+type SignInHook func(w http.ResponseWriter, r *http.Request, userID int64)
+
+type Handler struct {`);
+sub(a, `func NewHandler(service *Service, logger *slog.Logger, production bool) *Handler {
+	return &Handler{service: service, logger: logger, production: production,`, `func NewHandler(service *Service, logger *slog.Logger, production bool, onSignIn SignInHook) *Handler {
+	return &Handler{service: service, logger: logger, production: production, onSignIn: onSignIn,`);
+sub(a, 'h.signIn(w, http.StatusCreated, user)', 'h.signIn(w, r, http.StatusCreated, user)');
+sub(a, 'h.signIn(w, http.StatusOK, user)', 'h.signIn(w, r, http.StatusOK, user)');
+sub(a, 'func (h *Handler) signIn(w http.ResponseWriter, status int, user User) {', 'func (h *Handler) signIn(w http.ResponseWriter, r *http.Request, status int, user User) {');
+sub(a, '\thttp.SetCookie(w, h.cookie(token, int(tokenLifetime.Seconds())))\n', '\thttp.SetCookie(w, h.cookie(token, int(tokenLifetime.Seconds())))\n\th.onSignIn(w, r, user.ID)\n');
+sub(i + 'auth/handler_test.go', 'slog.New(slog.NewTextHandler(io.Discard, nil)), production)', 'slog.New(slog.NewTextHandler(io.Discard, nil)), production,\n\t\tfunc(http.ResponseWriter, *http.Request, int64) {})');
+
+const sv = i + 'platform/server/server.go';
+sub(sv, '// NewRouter wires', `type Cart interface {
+	Get(w http.ResponseWriter, r *http.Request)
+	Add(w http.ResponseWriter, r *http.Request)
+	SetQuantity(w http.ResponseWriter, r *http.Request)
+	Remove(w http.ResponseWriter, r *http.Request)
+}
+
+// NewRouter wires`);
+sub(sv, 'auth Auth, media, frontend http.Handler)', 'auth Auth, cart Cart, media, frontend http.Handler)');
+sub(sv, '\tr.Method(http.MethodGet, "/banners/*", media)', `	r.Get("/api/cart", cart.Get)
+	r.Post("/api/cart/items", cart.Add)
+	r.Patch("/api/cart/items/{offer_id}", cart.SetQuantity)
+	r.Delete("/api/cart/items/{offer_id}", cart.Remove)
+	r.Method(http.MethodGet, "/banners/*", media)`);
+
+const t = i + 'platform/server/server_test.go';
+sub(t, 'fakeAuth{}, media,', 'fakeAuth{}, fakeCart{}, media,', 5);
+const fakes = [['Get', 'cart'], ['Add', 'cart add'], ['SetQuantity', 'cart set'], ['Remove', 'cart remove']]
+	.map(([name, body]) => `func (fakeCart) ${name}(w http.ResponseWriter, _ *http.Request) {\n\t_, _ = w.Write([]byte("${body}"))\n}\n\n`).join('');
+sub(t, 'var discard =', 'type fakeCart struct{}\n\n' + fakes + 'var discard =');
+sub(t, '\t\t{"banner image", healthy,', `		{"cart", healthy, http.MethodGet, "/api/cart", 200, "cart"},
+		{"cart add", healthy, http.MethodPost, "/api/cart/items", 200, "cart add"},
+		{"cart set", healthy, http.MethodPatch, "/api/cart/items/1", 200, "cart set"},
+		{"cart remove", healthy, http.MethodDelete, "/api/cart/items/1", 200, "cart remove"},
+		{"banner image", healthy,`);
+
+const c = i + 'catalog/';
+sub(c + 'auth_integration_test.go', 'testSecret), logger, false)', 'testSecret), logger, false, func(http.ResponseWriter, *http.Request, int64) {})');
+sub(c + 'auth_integration_test.go', 'authHandler, http.NotFoundHandler(),', 'authHandler, nil, http.NotFoundHandler(),');
+for (const f of ['home_integration_test.go', 'product_integration_test.go', 'search_integration_test.go']) {
+	sub(c + f, 'fakeAuth{}, http.NotFoundHandler(),', 'fakeAuth{}, nil, http.NotFoundHandler(),');
+}
+EOF
+node /c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/edit.js
+```
+
+### [2026-12-12T23:01:32.074Z] tool
+
+**tool_result (error)**
+
+```
+Exit code 1
+C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\edit.js:9
+	if (parts.length - 1 !== count) throw new Error(`${p}: ${parts.length - 1} matches of ${JSON.stringify(a)}`);
+	                                ^
+
+Error: app/backend/internal/platform/server/server_test.go: 4 matches of "fakeAuth{}, media,"
+    at sub (C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\edit.js:9:40)
+    at Object.<anonymous> (C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\edit.js:109:1)
+    at Module._compile (node:internal/modules/cjs/loader:1688:14)
+    at Object..js (node:internal/modules/cjs/loader:1820:10)
+    at Module.load (node:internal/modules/cjs/loader:1423:32)
+    at Function._load (node:internal/modules/cjs/loader:1246:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:322:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:36:49
+
+Node.js v22.18.0
+```
+
+### [2026-12-12T23:01:34.101Z] assistant
+
+The count was wrong (four router calls, not five). Everything before that line was applied, so I will run only the rest.
+
+### [2026-12-12T23:01:39.064Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba; S=/c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad; node - "$S/edit.js" <<'EOF'
+const fs = require('fs');
+const s = fs.readFileSync(process.argv[2], 'utf8');
+const head = s.slice(0, s.indexOf('const rows ='));
+const rest = "const i = 'app/backend/internal/';\n" + s.slice(s.indexOf("const t = i + 'platform/server/server_test.go';")).replace("fakeCart{}, media,', 5)", "fakeCart{}, media,', 4)");
+fs.writeFileSync(process.argv[2], head + rest);
+EOF
+node $S/edit.js && cat > $S/main.js <<'EOF'
+const fs = require('fs');
+const p = 'app/backend/cmd/server/main.go';
+let s = fs.readFileSync(p, 'utf8');
+const eol = s.includes('\r\n') ? '\r\n' : '\n';
+s = s.split(eol).join('\n');
+function sub(a, b) {
+	if (s.split(a).length !== 2) throw new Error('no single match: ' + a);
+	s = s.replace(a, () => b);
+}
+sub('internal/auth"\n', 'internal/auth"\n\t"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/cart"\n');
+sub('\tauthHandler := auth.NewHandler(auth.NewService(auth.NewRepository(pool), cfg.JWTSecret), log, cfg.IsProduction())\n', `	authService := auth.NewService(auth.NewRepository(pool), cfg.JWTSecret)
+	cartService := cart.NewService(cart.NewRepository(pool))
+	cartHandler := cart.NewHandler(cartService, authService, log, cfg.IsProduction())
+	authHandler := auth.NewHandler(authService, log, cfg.IsProduction(), cartHandler.MergeOnSignIn)
+`);
+sub('authHandler, media.Handler()', 'authHandler, cartHandler, media.Handler()');
+sub('\trouter := server.NewRouter', `	if removed, err := cartService.DeleteStaleGuests(ctx); err != nil {
+		log.Error("delete old guest carts", "error", err)
+	} else {
+		log.Info("deleted old guest carts", "count", removed)
+	}
+
+	router := server.NewRouter`);
+fs.writeFileSync(p, s.split('\n').join(eol));
+EOF
+node $S/main.js && cd app/backend && gofmt -l . ; go vet ./... && go build ./... ; git -C /c/Users/user/Desktop/eneba diff --stat
+```
+
+### [2026-12-12T23:01:46.838Z] tool
+
+**tool_result**
+
+```
+# github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth
+# [github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth]
+vet.exe: internal\auth\handler_test.go:83:100: undefined: maxBody
+ DECISIONS.md                                       |    12 +-
+ ai-logs/00-orchestrator.md                         |   845 ++
+ ai-logs/raw/00-orchestrator.full.md                | 10204 +++++++++++++++++++
+ api/openapi.yaml                                   |   221 +-
+ app/backend/cmd/server/main.go                     |    14 +-
+ app/backend/internal/auth/handler.go               |    51 +-
+ app/backend/internal/auth/handler_test.go          |     3 +-
+ .../internal/catalog/auth_integration_test.go      |     4 +-
+ .../internal/catalog/home_integration_test.go      |     2 +-
+ .../internal/catalog/product_integration_test.go   |     2 +-
+ .../internal/catalog/search_integration_test.go    |     2 +-
+ .../internal/platform/constants/constants.go       |     1 +
+ .../internal/platform/constants/constants_test.go  |     2 +
+ .../internal/platform/database/database_test.go    |     2 +-
+ app/backend/internal/platform/httpx/httpx.go       |    35 +
+ app/backend/internal/platform/server/server.go     |    13 +-
+ .../internal/platform/server/server_test.go        |    30 +-
+ app/shared/constants.json                          |     3 +-
+ dev.docs/api.md                                    |    72 +
+ dev.docs/task-backend.md                           |    65 +-
+ dev.docs/task-frontend.md                          |    81 +-
+ dev.docs/task-tester.md                            |    23 +-
+ status/backend.md                                  |     5 +
+ 23 files changed, 11558 insertions(+), 134 deletions(-)
+```
+
+### [2026-12-12T23:01:49.200Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; grep -n "maxBody" internal/auth/*.go
+```
+
+### [2026-12-12T23:01:50.200Z] tool
+
+**tool_result**
+
+```
+internal/auth/handler_test.go:83:		{"body too large", `{"email":"a@example.com","password":"password1","x":"` + strings.Repeat("a", maxBody) + `"}`, nil, 400, "invalid_parameter"},
+```
+
+### [2026-12-12T23:01:52.337Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; sed -i '83s/strings.Repeat("a", maxBody)/strings.Repeat("a", 4<<10)/' internal/auth/handler_test.go && gofmt -l . ; go vet ./... && go build ./... && go test -count=1 -p 1 ./... 2>&1
+timeout: 400000
+```
+
+### [2026-12-12T23:02:51.356Z] tool
+
+**tool_result**
+
+```
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth	9.226s
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/cart	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.414s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	1.608s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.065s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.114s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.273s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	1.503s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	1.588s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.260s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	1.770s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.155s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	1.649s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	1.884s
+```
+
+### [2026-12-12T23:03:49.179Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend; cat > internal/cart/handler_test.go <<'EOF'
+package cart
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants"
+)
+
+type fakeRepo struct {
+	items []Item
+	line  Line // what the limit rules see
+	err   error
+
+	calls   int
+	owner   Owner
+	written int // the quantity the rules allowed
+}
+
+func (f *fakeRepo) Items(_ context.Context, owner Owner) ([]Item, error) {
+	f.calls++
+	f.owner = owner
+	return f.items, f.err
+}
+
+func (f *fakeRepo) SetQuantity(_ context.Context, owner Owner, _ int64, rule func(Line) (int, error)) error {
+	f.calls++
+	f.owner = owner
+	if f.err != nil {
+		return f.err
+	}
+	quantity, err := rule(f.line)
+	f.written = quantity
+	return err
+}
+
+func (f *fakeRepo) Remove(_ context.Context, owner Owner, _ int64) error {
+	f.calls++
+	f.owner = owner
+	return f.err
+}
+
+func (f *fakeRepo) Merge(_ context.Context, userID int64, tokenHash []byte) error {
+	f.calls++
+	f.owner = Owner{UserID: userID, TokenHash: tokenHash}
+	return f.err
+}
+
+func (f *fakeRepo) DeleteStaleGuests(context.Context, time.Time) (int64, error) {
+	return 0, f.err
+}
+
+type fakeTokens struct{}
+
+func (fakeTokens) ParseToken(token string) (int64, error) {
+	if token != "valid" {
+		return 0, errors.New("bad token")
+	}
+	return 7, nil
+}
+
+func newTestHandler(repo *fakeRepo, production bool) *Handler {
+	return NewHandler(NewService(repo), fakeTokens{}, slog.New(slog.NewTextHandler(io.Discard, nil)), production)
+}
+
+var (
+	guestCookie = &http.Cookie{Name: constants.CartCookieName, Value: "guest-token"}
+	userCookie  = &http.Cookie{Name: constants.AuthCookieName, Value: "valid"}
+)
+
+// send runs a request through the cart routes. Headers replace the JSON content type default.
+func send(h *Handler, method, path, body string, headers map[string]string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	r := chi.NewRouter()
+	r.Get("/api/cart", h.Get)
+	r.Post("/api/cart/items", h.Add)
+	r.Patch("/api/cart/items/{offer_id}", h.SetQuantity)
+	r.Delete("/api/cart/items/{offer_id}", h.Remove)
+
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestRejectedRequests(t *testing.T) {
+	foreign := map[string]string{"Origin": "http://evil.test"}
+	text := map[string]string{"Content-Type": "text/plain"}
+	tests := []struct {
+		name, method, path, body string
+		headers                  map[string]string
+		status                   int
+		code                     string
+	}{
+		{"add, foreign origin", "POST", "/api/cart/items", `{"offer_id":1}`, foreign, 403, "bad_origin"},
+		{"set, foreign origin", "PATCH", "/api/cart/items/1", `{"quantity":1}`, foreign, 403, "bad_origin"},
+		{"remove, foreign origin", "DELETE", "/api/cart/items/1", "", foreign, 403, "bad_origin"},
+		{"add, not JSON", "POST", "/api/cart/items", `{"offer_id":1}`, text, 415, "unsupported_media_type"},
+		{"set, not JSON", "PATCH", "/api/cart/items/1", `{"quantity":1}`, text, 415, "unsupported_media_type"},
+		{"add, broken JSON", "POST", "/api/cart/items", `{`, nil, 400, "invalid_parameter"},
+		{"add, no offer id", "POST", "/api/cart/items", `{}`, nil, 400, "invalid_parameter"},
+		{"add, offer id as text", "POST", "/api/cart/items", `{"offer_id":"1"}`, nil, 400, "invalid_parameter"},
+		{"add, body too large", "POST", "/api/cart/items", `{"offer_id":1,"x":"` + strings.Repeat("a", 4<<10) + `"}`, nil, 400, "invalid_parameter"},
+		{"set, zero quantity", "PATCH", "/api/cart/items/1", `{"quantity":0}`, nil, 400, "invalid_parameter"},
+		{"set, fraction", "PATCH", "/api/cart/items/1", `{"quantity":1.5}`, nil, 400, "invalid_parameter"},
+		{"set, bad offer id", "PATCH", "/api/cart/items/abc", `{"quantity":1}`, nil, 400, "invalid_parameter"},
+		{"remove, zero offer id", "DELETE", "/api/cart/items/0", "", nil, 400, "invalid_parameter"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeRepo{}
+			rec := send(newTestHandler(repo, false), tt.method, tt.path, tt.body, tt.headers, guestCookie)
+			if rec.Code != tt.status || !strings.Contains(rec.Body.String(), `"code":"`+tt.code+`"`) {
+				t.Errorf("status = %d, body %s; want %d %s", rec.Code, rec.Body, tt.status, tt.code)
+			}
+			if repo.calls != 0 {
+				t.Error("the repository was called")
+			}
+		})
+	}
+}
+
+func TestLimits(t *testing.T) {
+	stocked := func(stock, quantity, lines int) Line {
+		return Line{OfferExists: true, Active: true, Stock: stock, Quantity: quantity, Lines: lines}
+	}
+	inactive := Line{OfferExists: true, Stock: 5, Quantity: 1, Lines: 1}
+	tests := []struct {
+		name    string
+		line    Line
+		set     int // 0 adds one, otherwise sets this quantity
+		status  int
+		code    string
+		written int
+	}{
+		{"new line", stocked(5, 0, 0), 0, 200, "", 1},
+		{"one more", stocked(5, 4, 1), 0, 200, "", 5},
+		{"unknown offer", Line{}, 0, 404, "not_found", 0},
+		{"inactive", inactive, 0, 409, "out_of_stock", 0},
+		{"sold out", stocked(0, 0, 0), 0, 409, "out_of_stock", 0},
+		{"over the stock", stocked(3, 3, 1), 0, 409, "quantity_limit", 0},
+		{"over ten", stocked(50, 10, 1), 0, 409, "quantity_limit", 0},
+		{"twentieth line", stocked(5, 0, 19), 0, 200, "", 1},
+		{"twenty-first line", stocked(5, 0, 20), 0, 409, "cart_full", 0},
+		{"full cart, existing line", stocked(5, 1, 21), 0, 200, "", 2},
+		{"set to ten", stocked(50, 1, 1), 10, 200, "", 10},
+		{"set to eleven", stocked(50, 1, 1), 11, 409, "quantity_limit", 0},
+		{"set over the stock", stocked(3, 1, 1), 4, 409, "quantity_limit", 0},
+		{"lower after the stock fell", stocked(3, 8, 1), 2, 200, "", 2},
+		{"set inactive", inactive, 2, 409, "out_of_stock", 0},
+		{"set a missing line", stocked(5, 0, 1), 2, 404, "not_found", 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeRepo{line: tt.line}
+			method, path, body := "POST", "/api/cart/items", `{"offer_id":1}`
+			if tt.set > 0 {
+				method, path, body = "PATCH", "/api/cart/items/1", fmt.Sprintf(`{"quantity":%d}`, tt.set)
+			}
+			rec := send(newTestHandler(repo, false), method, path, body, nil, guestCookie)
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, body %s; want %d", rec.Code, rec.Body, tt.status)
+			}
+			if tt.code != "" && !strings.Contains(rec.Body.String(), `"code":"`+tt.code+`"`) {
+				t.Errorf("body = %s, want code %s", rec.Body, tt.code)
+			}
+			if repo.written != tt.written {
+				t.Errorf("written = %d, want %d", repo.written, tt.written)
+			}
+			if tt.status != 200 && len(rec.Result().Cookies()) != 0 {
+				t.Error("a failed change set a cookie")
+			}
+		})
+	}
+}
+
+func TestSetWithoutCart(t *testing.T) {
+	repo := &fakeRepo{}
+	rec := send(newTestHandler(repo, false), "PATCH", "/api/cart/items/1", `{"quantity":2}`, nil)
+	if rec.Code != 404 || repo.calls != 0 {
+		t.Errorf("status = %d, repository calls = %d", rec.Code, repo.calls)
+	}
+}
+
+func TestNewGuestCookie(t *testing.T) {
+	line := Line{OfferExists: true, Active: true, Stock: 5}
+	for name, production := range map[string]bool{"development": false, "production": true} {
+		t.Run(name, func(t *testing.T) {
+			repo := &fakeRepo{line: line}
+			rec := send(newTestHandler(repo, production), "POST", "/api/cart/items", `{"offer_id":1}`, nil)
+
+			cookies := rec.Result().Cookies()
+			if len(cookies) != 1 {
+				t.Fatalf("got %d cookies, body %s", len(cookies), rec.Body)
+			}
+			c := cookies[0]
+			if c.Name != constants.CartCookieName || !c.HttpOnly || c.Secure != production ||
+				c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 30*24*60*60 {
+				t.Errorf("wrong cookie attributes: %+v", c)
+			}
+			if raw, err := base64.RawURLEncoding.DecodeString(c.Value); err != nil || len(raw) != 32 {
+				t.Error("the cookie does not hold 32 random bytes")
+			}
+			if !bytes.Equal(repo.owner.TokenHash, hashToken(c.Value)) {
+				t.Error("the repository did not get the hash of the cookie")
+			}
+		})
+	}
+}
+
+func TestOwnerAndCookieRenewal(t *testing.T) {
+	expired := &http.Cookie{Name: constants.AuthCookieName, Value: "expired"}
+	user := Owner{UserID: 7}
+	guest := Owner{TokenHash: hashToken(guestCookie.Value)}
+	tests := []struct {
+		name, method, path, body string
+		cookies                  []*http.Cookie
+		owner                    Owner
+		renewed                  bool
+	}{
+		{"guest reads", "GET", "/api/cart", "", []*http.Cookie{guestCookie}, guest, false},
+		{"guest adds", "POST", "/api/cart/items", `{"offer_id":1}`, []*http.Cookie{guestCookie}, guest, true},
+		{"guest removes", "DELETE", "/api/cart/items/1", "", []*http.Cookie{guestCookie}, guest, true},
+		{"account adds", "POST", "/api/cart/items", `{"offer_id":1}`, []*http.Cookie{userCookie, guestCookie}, user, false},
+		{"bad sign-in is a guest", "GET", "/api/cart", "", []*http.Cookie{expired, guestCookie}, guest, false},
+		{"nobody", "GET", "/api/cart", "", nil, Owner{}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeRepo{line: Line{OfferExists: true, Active: true, Stock: 5}}
+			rec := send(newTestHandler(repo, false), tt.method, tt.path, tt.body, nil, tt.cookies...)
+			if rec.Code != 200 {
+				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+			}
+			if repo.owner.UserID != tt.owner.UserID || !bytes.Equal(repo.owner.TokenHash, tt.owner.TokenHash) {
+				t.Errorf("owner = %+v, want %+v", repo.owner, tt.owner)
+			}
+			cookies := rec.Result().Cookies()
+			if renewed := len(cookies) == 1 && cookies[0].Value == guestCookie.Value; renewed != tt.renewed {
+				t.Errorf("cookie renewed = %v, want %v", renewed, tt.renewed)
+			}
+		})
+	}
+}
+
+func TestAvailabilityAndTotals(t *testing.T) {
+	item := func(id int64, price, quantity int, active bool, stock int) Item {
+		return Item{OfferID: id, PriceCents: price, Currency: "EUR", Quantity: quantity, Active: active, Stock: stock}
+	}
+	repo := &fakeRepo{items: []Item{
+		item(1, 599, 2, true, 50),
+		item(2, 1000, 3, true, 3),
+		item(3, 700, 3, true, 2),
+		item(4, 800, 1, false, 9),
+		item(5, 900, 1, true, 0),
+	}}
+	cart, err := NewService(repo).Get(context.Background(), Owner{UserID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cart.Count != 5 || cart.TotalCents != 2*599+3*1000 || cart.Currency != "EUR" {
+		t.Errorf("count = %d, total = %d, currency = %q", cart.Count, cart.TotalCents, cart.Currency)
+	}
+	want := []struct {
+		max, total int
+		available  bool
+	}{{10, 1198, true}, {3, 3000, true}, {2, 2100, false}, {0, 800, false}, {0, 900, false}}
+	for i, w := range want {
+		got := cart.Items[i]
+		if got.MaxQuantity != w.max || got.LineTotalCents != w.total || got.Available != w.available {
+			t.Errorf("item %d: max %d, total %d, available %v; want %+v", got.OfferID, got.MaxQuantity, got.LineTotalCents, got.Available, w)
+		}
+	}
+}
+
+func TestEmptyCartJSON(t *testing.T) {
+	rec := send(newTestHandler(&fakeRepo{}, false), "GET", "/api/cart", "", nil)
+	want := `{"items":[],"count":0,"total_cents":0,"currency":"EUR"}`
+	if got := strings.TrimSpace(rec.Body.String()); got != want {
+		t.Errorf("body = %s, want %s", got, want)
+	}
+}
+
+func TestRepositoryErrorIsHidden(t *testing.T) {
+	rec := send(newTestHandler(&fakeRepo{err: errors.New("secret detail")}, false), "GET", "/api/cart", "", nil)
+	if rec.Code != 500 || strings.Contains(rec.Body.String(), "secret detail") {
+		t.Errorf("status = %d, body %s", rec.Code, rec.Body)
+	}
+}
+
+func TestMergeOnSignIn(t *testing.T) {
+	tests := []struct {
+		name    string
+		cookie  *http.Cookie
+		err     error
+		calls   int
+		cleared bool
+	}{
+		{"merged", guestCookie, nil, 1, true},
+		{"failed merge keeps the cookie", guestCookie, errors.New("down"), 1, false},
+		{"no guest cart", nil, nil, 0, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeRepo{err: tt.err}
+			req := httptest.NewRequest("POST", "/api/auth/login", nil)
+			if tt.cookie != nil {
+				req.AddCookie(tt.cookie)
+			}
+			rec := httptest.NewRecorder()
+			newTestHandler(repo, false).MergeOnSignIn(rec, req, 7)
+
+			if repo.calls != tt.calls {
+				t.Errorf("repository calls = %d, want %d", repo.calls, tt.calls)
+			}
+			if tt.calls > 0 && (repo.owner.UserID != 7 || !bytes.Equal(repo.owner.TokenHash, hashToken(guestCookie.Value))) {
+				t.Errorf("merged %+v", repo.owner)
+			}
+			cookies := rec.Result().Cookies()
+			if cleared := len(cookies) == 1 && cookies[0].Value == "" && cookies[0].MaxAge < 0; cleared != tt.cleared {
+				t.Errorf("cookie cleared = %v, want %v", cleared, tt.cleared)
+			}
+		})
+	}
+}
+EOF
+sed -i 's/^\t"errors"\n\t"io"$/&/; s/^\t"errors"$/\t"errors"\n\t"fmt"/' internal/cart/handler_test.go
+cat > internal/cart/repository_test.go <<'EOF'
+package cart
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog"
+	"github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database"
+)
+
+// testPool returns a pool on a new, empty, migrated schema of the test database.
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping database integration test")
+	}
+	ctx := context.Background()
+
+	admin, err := database.Connect(ctx, raw)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(admin.Close)
+	// pg_trgm goes into public, so dropping the test schema does not drop it.
+	_, err = admin.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public; DROP SCHEMA IF EXISTS cart_test CASCADE; CREATE SCHEMA cart_test")
+	if err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal("TEST_DATABASE_URL is not a URL")
+	}
+	q := u.Query()
+	q.Set("search_path", "cart_test,public")
+	u.RawQuery = q.Encode()
+
+	pool, err := database.Connect(ctx, u.String())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := database.Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	return pool
+}
+
+// Subtests share one schema and must run in order.
+func TestRepository(t *testing.T) {
+	pool := testPool(t)
+	service := NewService(NewRepository(pool))
+	ctx := context.Background()
+
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(sql string) (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, sql).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	if _, err := catalog.Seed(ctx, pool, false); err != nil {
+		t.Fatalf("Seed: %v", err)
+	}
+	exec("INSERT INTO users (id, email, password_hash) VALUES (1, 'a@example.com', 'x')")
+	var offers []int64
+	rows, err := pool.Query(ctx, "SELECT id FROM offers ORDER BY id LIMIT 21")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		offers = append(offers, id)
+	}
+	exec("UPDATE offers SET stock_count = 50, active = true WHERE id = ANY($1)", offers)
+
+	guest := Owner{TokenHash: hashToken("guest")}
+
+	t.Run("parallel adds cannot pass the limit", func(t *testing.T) {
+		var wg sync.WaitGroup
+		errs := make(chan error, 15)
+		for range 15 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, err := service.Add(ctx, guest, offers[0])
+				errs <- err
+			}()
+		}
+		wg.Wait()
+		close(errs)
+
+		refused := 0
+		for err := range errs {
+			if errors.Is(err, ErrQuantityLimit) {
+				refused++
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		}
+		cart, err := service.Get(ctx, guest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refused != 5 || cart.Count != 10 || len(cart.Items) != 1 || cart.Items[0].SellerName == "" {
+			t.Errorf("refused = %d, cart = %+v", refused, cart)
+		}
+	})
+
+	t.Run("a refused add leaves no cart", func(t *testing.T) {
+		_, err := service.Add(ctx, Owner{TokenHash: hashToken("other")}, -1)
+		if !errors.Is(err, ErrOfferNotFound) || count("SELECT count(*) FROM carts") != 1 {
+			t.Errorf("err = %v, carts = %d", err, count("SELECT count(*) FROM carts"))
+		}
+	})
+
+	t.Run("merge gives the cart to an account without one, in order", func(t *testing.T) {
+		if _, err := service.Add(ctx, guest, offers[1]); err != nil {
+			t.Fatal(err)
+		}
+		if err := service.Merge(ctx, 1, "guest"); err != nil {
+			t.Fatal(err)
+		}
+		cart, err := service.Get(ctx, Owner{UserID: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cart.Items) != 2 || cart.Items[0].OfferID != offers[0] || cart.Items[0].Quantity != 10 || cart.Items[1].OfferID != offers[1] {
+			t.Errorf("cart = %+v", cart)
+		}
+		if count("SELECT count(*) FROM carts WHERE token_hash IS NOT NULL") != 0 {
+			t.Error("the guest cart is still there")
+		}
+		if err := service.Merge(ctx, 1, "guest"); err != nil {
+			t.Errorf("merging a gone cart: %v", err)
+		}
+	})
+
+	t.Run("merge keeps more than twenty lines", func(t *testing.T) {
+		for _, id := range offers[2:] {
+			if _, err := service.Add(ctx, guest, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := service.Add(ctx, guest, offers[0]); err != nil {
+			t.Fatal(err)
+		}
+		if err := service.Merge(ctx, 1, "guest"); err != nil {
+			t.Fatal(err)
+		}
+		cart, err := service.Get(ctx, Owner{UserID: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The account's 10 of the first offer beats the guest's 1.
+		if len(cart.Items) != 21 || cart.Items[0].Quantity != 10 {
+			t.Errorf("lines = %d, first quantity = %d", len(cart.Items), cart.Items[0].Quantity)
+		}
+	})
+
+	t.Run("remove", func(t *testing.T) {
+		exec("UPDATE carts SET updated_at = now() - interval '1 day'")
+		if _, err := service.Remove(ctx, guest, offers[0]); err != nil {
+			t.Fatal(err)
+		}
+		if count("SELECT count(*) FROM cart_items") != 21 {
+			t.Error("another owner's line was removed")
+		}
+		cart, err := service.Remove(ctx, Owner{UserID: 1}, offers[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cart.Items) != 20 || count("SELECT count(*) FROM carts WHERE updated_at > now() - interval '1 hour'") != 1 {
+			t.Errorf("lines = %d, or updated_at did not change", len(cart.Items))
+		}
+	})
+
+	t.Run("cleanup deletes only old guest carts", func(t *testing.T) {
+		for _, token := range []string{"old", "recent"} {
+			if _, err := service.Add(ctx, Owner{TokenHash: hashToken(token)}, offers[0]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		exec("UPDATE carts SET updated_at = now() - interval '31 days' WHERE user_id IS NOT NULL OR token_hash = $1", hashToken("old"))
+		removed, err := service.DeleteStaleGuests(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if removed != 1 || count("SELECT count(*) FROM carts") != 2 {
+			t.Errorf("removed = %d, carts left = %d", removed, count("SELECT count(*) FROM carts"))
+		}
+	})
+
+	t.Run("seeding again works with a filled cart", func(t *testing.T) {
+		if _, err := catalog.Seed(ctx, pool, true); err != nil {
+			t.Fatalf("Seed with reset: %v", err)
+		}
+		if n := count("SELECT count(*) FROM cart_items"); n != 0 {
+			t.Errorf("lines left = %d", n)
+		}
+	})
+}
+EOF
+cat >> internal/auth/handler_test.go <<'EOF'
+
+func TestSignInHook(t *testing.T) {
+	var signedIn []int64
+	h := NewHandler(NewService(&fakeRepo{hashes: map[string]string{}}, testSecret), slog.New(slog.NewTextHandler(io.Discard, nil)), false,
+		func(_ http.ResponseWriter, _ *http.Request, id int64) { signedIn = append(signedIn, id) })
+
+	post(h.Register, validBody, nil)
+	post(h.Login, validBody, nil)
+	post(h.Register, validBody, nil) // email taken
+	post(h.Login, `{"email":"a@example.com","password":"wrong-password"}`, nil)
+
+	if len(signedIn) != 2 {
+		t.Errorf("hook ran %d times, want 2 (only for successful sign-ins)", len(signedIn))
+	}
+}
+EOF
+S=/c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad; PG="/c/Program Files/PostgreSQL/16/bin"; "$PG/initdb.exe" -D "$(cygpath -w $S/pg)" -U postgres --auth=trust -E UTF8 >/dev/null && "$PG/pg_ctl.exe" -D "$(cygpath -w $S/pg)" -o "-p 54399 -c listen_addresses=127.0.0.1" -l "$(cygpath -w $S/pg.log)" -w start </dev/null >/dev/null 2>&1; echo $?; "$PG/pg_isready.exe" -h 127.0.0.1 -p 54399
+timeout: 200000
+```
+
+### [2026-12-12T23:04:05.982Z] tool
+
+**tool_result**
+
+```
+0
+127.0.0.1:54399 - accepting connections
+```
+
+### [2026-12-12T23:04:08.334Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; export TEST_DATABASE_URL='postgres://postgres@127.0.0.1:54399/postgres?sslmode=disable'; gofmt -l . ; go vet ./... && go build ./... && go test -count=1 -p 1 ./... 2>&1; go test -count=1 -p 1 -v ./... 2>&1 | grep -c -- "--- SKIP"
+timeout: 500000
+```
+
+### [2026-12-12T23:05:46.573Z] tool
+
+**tool_result**
+
+```
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth	8.107s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/cart	1.284s
+--- FAIL: TestAuthHappyPath (0.37s)
+panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+[signal 0xc0000005 code=0x0 addr=0x0 pc=0x7ff6e683c082]
+
+goroutine 8 [running]:
+testing.tRunner.func1.2({0x7ff6e6f5b830, 0x7ff6e7065290})
+	C:/Program Files/Go/src/testing/testing.go:2125 +0x239
+testing.tRunner.func1()
+	C:/Program Files/Go/src/testing/testing.go:2128 +0x329
+panic({0x7ff6e6f5b830?, 0x7ff6e7065290?})
+	C:/Program Files/Go/src/runtime/panic.go:859 +0x125
+github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server.NewRouter(0x7cfa17f1320, {0x7ff6e6fe49a8, 0x7ff6e70cea00}, {0x7ff6e6fea958, 0x7cfa1a042c0}, {0x7ff6e6fe49e8, 0x7ff6e70cea00}, {0x7ff6e6febfc0, 0x7ff6e70d0540}, {0x7ff6e6fec0c0, ...}, ...)
+	C:/Users/user/Desktop/eneba/app/backend/internal/platform/server/server.go:78 +0xa82
+github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog.authAPI(0x7cfa17a0400)
+	C:/Users/user/Desktop/eneba/app/backend/internal/catalog/auth_integration_test.go:32 +0x50c
+github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog.TestAuthHappyPath(0x7cfa17a0400)
+	C:/Users/user/Desktop/eneba/app/backend/internal/catalog/auth_integration_test.go:70 +0x27
+testing.tRunner(0x7cfa17a0400, 0x7ff6e6feecf0)
+	C:/Program Files/Go/src/testing/testing.go:2195 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Program Files/Go/src/testing/testing.go:2260 +0x4b4
+FAIL	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	0.716s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	1.929s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.052s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.173s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.652s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	1.774s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	1.696s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.234s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	1.823s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.335s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	1.891s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	1.773s
+FAIL
+0
+```
+
+### [2026-12-12T23:05:50.254Z] assistant
+
+The catalog integration tests need a cart fake: passing `nil` panics when the router takes the method values. That only shows with a database, so it was worth running.
+
+### [2026-12-12T23:05:51.381Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend/internal/catalog; sed -i 's/fakeAuth{}, nil, http.NotFoundHandler(),/fakeAuth{}, fakeCart{}, http.NotFoundHandler(),/; s/authHandler, nil, http.NotFoundHandler(),/authHandler, fakeCart{}, http.NotFoundHandler(),/' *_integration_test.go; grep -n -A14 "^type fakeAuth" product_integration_test.go
+```
+
+### [2026-12-12T23:05:52.792Z] tool
+
+**tool_result**
+
+```
+30:type fakeAuth struct{ server.Auth }
+31-
+32-// RequireAuth is called while the router is built, so it cannot be left nil.
+33-func (fakeAuth) RequireAuth(next http.Handler) http.Handler { return next }
+34-
+35-// Subtests share one schema and must run in order.
+36-func TestProductDetailAPI(t *testing.T) {
+37-	pool := testPool(t)
+38-	ctx := context.Background()
+39-
+40-	// three-offers: 900, 500, 700 cents, all in stock and active.
+41-	// mixed-stock: one inactive, one sold out, one in stock at 300.
+42-	// sold-out: only an inactive and a sold-out offer.
+43-	_, err := pool.Exec(ctx, `
+44-		INSERT INTO sellers (id, name, rating) VALUES (1, 'Alpha', 4.0), (2, 'Beta', 4.5), (3, 'Gamma', 3.5);
+```
+
+### [2026-12-12T23:05:56.013Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba/app/backend; node - <<'EOF'
+const fs = require('fs');
+const p = 'internal/catalog/product_integration_test.go';
+let s = fs.readFileSync(p, 'utf8');
+const eol = s.includes('\r\n') ? '\r\n' : '\n';
+const add = ['type fakeCart struct{}', '',
+	...['Get', 'Add', 'SetQuantity', 'Remove'].map((m) => `func (fakeCart) ${m}(http.ResponseWriter, *http.Request) {}`),
+	'', '// Subtests share one schema'].join(eol);
+s = s.replace('// Subtests share one schema', () => add);
+fs.writeFileSync(p, s);
+EOF
+export TEST_DATABASE_URL='postgres://postgres@127.0.0.1:54399/postgres?sslmode=disable'; gofmt -l . ; go vet ./... && go build ./... && go test -count=1 -p 1 ./... 2>&1; go test -count=1 -p 1 -v ./... 2>&1 | grep -c -- "--- SKIP"; go mod tidy -diff
+timeout: 500000
+```
+
+### [2026-12-12T23:07:49.387Z] tool
+
+**tool_result**
+
+```
+internal\catalog\product_integration_test.go
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/seed	[no test files]
+?   	github.com/Shqdowsky/eia-app-7c4d/app/backend/cmd/server	[no test files]
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/auth	9.565s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/cart	1.779s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/catalog	5.636s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/home	2.196s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/config	1.419s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/constants	1.397s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/database	0.461s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/health	1.614s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/httpx	1.713s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/logger	1.220s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/media	1.946s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/server	2.392s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/platform/web	1.809s
+ok  	github.com/Shqdowsky/eia-app-7c4d/app/backend/internal/search	2.164s
+0
+```
+
+### [2026-12-12T23:07:52.739Z] assistant
+
+All packages pass with the database and nothing is skipped. `gofmt` still flags one test file I edited. Then a live run of the built server, to check the wiring in `main.go`.
+
+### [2026-12-12T23:07:53.639Z] assistant
+
+**tool_use: Bash**
+
+```
+command: cd /c/Users/user/Desktop/eneba/app/backend; gofmt -d internal/catalog/product_integration_test.go | head -30; gofmt -w internal/catalog/product_integration_test.go; gofmt -l .; grep -n "getenv\|Getenv\|\.env\|PORT\|APP_ENV" internal/platform/config/config.go cmd/seed/main.go | head -20
+```
+
+### [2026-12-12T23:07:55.192Z] tool
+
+**tool_result**
+
+```
+diff internal/catalog/product_integration_test.go.orig internal/catalog/product_integration_test.go
+--- internal/catalog/product_integration_test.go.orig
++++ internal/catalog/product_integration_test.go
+@@ -34,10 +34,10 @@
+ 
+ type fakeCart struct{}
+ 
+-func (fakeCart) Get(http.ResponseWriter, *http.Request) {}
+-func (fakeCart) Add(http.ResponseWriter, *http.Request) {}
++func (fakeCart) Get(http.ResponseWriter, *http.Request)         {}
++func (fakeCart) Add(http.ResponseWriter, *http.Request)         {}
+ func (fakeCart) SetQuantity(http.ResponseWriter, *http.Request) {}
+-func (fakeCart) Remove(http.ResponseWriter, *http.Request) {}
++func (fakeCart) Remove(http.ResponseWriter, *http.Request)      {}
+ 
+ // Subtests share one schema and must run in order.
+ func TestProductDetailAPI(t *testing.T) {
+internal/platform/config/config.go:38:// Load reads the .env file (development only) and then the environment.
+internal/platform/config/config.go:40:	if os.Getenv("APP_ENV") != EnvProduction {
+internal/platform/config/config.go:49:	for _, path := range []string{".env", "../../.env"} {
+internal/platform/config/config.go:59:		Env:          getenv("APP_ENV", EnvDevelopment),
+internal/platform/config/config.go:60:		DatabaseURL:  os.Getenv("DATABASE_URL"),
+internal/platform/config/config.go:61:		WebDir:       getenv("WEB_DIR", "../frontend/dist"),
+internal/platform/config/config.go:62:		MediaBaseURL: strings.TrimRight(os.Getenv("MEDIA_BASE_URL"), "/"),
+internal/platform/config/config.go:63:		JWTSecret:    os.Getenv("JWT_SECRET"),
+internal/platform/config/config.go:67:		return Config{}, fmt.Errorf("APP_ENV must be %q or %q, got %q", EnvDevelopment, EnvProduction, cfg.Env)
+internal/platform/config/config.go:70:	port, err := strconv.Atoi(getenv("PORT", "8080"))
+internal/platform/config/config.go:72:		return Config{}, errors.New("PORT must be a number between 1 and 65535")
+internal/platform/config/config.go:77:		return Config{}, errors.New("DATABASE_URL is required (see .env.example)")
+internal/platform/config/config.go:96:func getenv(key, fallback string) string {
+internal/platform/config/config.go:97:	if value := os.Getenv(key); value != "" {
+```
+
+### [2026-12-12T23:08:03.174Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+S=/c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad; cd /c/Users/user/Desktop/eneba/app/backend; go build -o "$(cygpath -w $S)/smoke-server.exe" ./cmd/server && go build -o "$(cygpath -w $S)/smoke-seed.exe" ./cmd/seed && "/c/Program Files/PostgreSQL/16/bin/createdb.exe" -h 127.0.0.1 -p 54399 -U postgres smoke && cat > $S/smoke.js <<'EOF'
+const { spawn, execFileSync } = require('child_process');
+const env = { ...process.env, APP_ENV: 'development', PORT: '54398', JWT_SECRET: 'x'.repeat(40),
+	DATABASE_URL: 'postgres://postgres@127.0.0.1:54399/smoke?sslmode=disable' };
+const base = 'http://127.0.0.1:54398';
+const jar = {};
+async function call(method, path, body) {
+	const headers = { cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') };
+	if (body) headers['content-type'] = 'application/json';
+	const res = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) });
+	for (const c of res.headers.getSetCookie()) {
+		const [name, value] = c.split(';')[0].split('=');
+		if (value) jar[name] = value; else delete jar[name];
+		console.log('   set-cookie', name, value ? '(value hidden)' : '(cleared)', c.slice(c.indexOf(';')));
+	}
+	const text = await res.text();
+	console.log(method, path, res.status, text.trim().slice(0, 420));
+	return text;
+}
+(async () => {
+	const start = () => spawn('./smoke-server.exe', { cwd: __dirname, env });
+	let server = start();
+	let log = '';
+	server.stdout.on('data', (d) => (log += d));
+	server.stderr.on('data', (d) => (log += d));
+	try {
+		for (let i = 0; ; i++) {
+			try { await fetch(base + '/healthz'); break; } catch (e) { if (i > 100) throw e; await new Promise((r) => setTimeout(r, 100)); }
+		}
+		execFileSync('./smoke-seed.exe', { cwd: __dirname, env, stdio: 'ignore' });
+		await call('GET', '/api/cart');
+		await call('POST', '/api/cart/items', { offer_id: 1 });
+		await call('PATCH', '/api/cart/items/1', { quantity: 1 });
+		await call('POST', '/api/auth/register', { email: 'smoke@example.com', password: 'password123' });
+		await call('GET', '/api/cart');
+		await call('DELETE', '/api/cart/items/1');
+	} finally {
+		server.kill();
+		console.log(log.split('\n').filter((l) => /guest|error|ERROR/i.test(l)).join('\n'));
+	}
+})();
+EOF
+cd $S && node smoke.js
+timeout: 300000
+```
+
+### [2026-12-12T23:08:12.227Z] tool
+
+**tool_result**
+
+```
+GET /api/cart 200 {"items":[],"count":0,"total_cents":0,"currency":"EUR"}
+   set-cookie eia_cart (value hidden) ; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax
+POST /api/cart/items 200 {"items":[{"offer_id":1,"product_slug":"the-witcher-3-wild-hunt-steam","name":"The Witcher 3: Wild Hunt","platform":"Steam","region":"United States","cover_url":null,"seller_name":"LootLantern","price_cents":3679,"currency":"EUR","quantity":1,"max_quantity":10,"line_total_cents":3679,"available":true}],"count":1,"total_cents":3679,"currency":"EUR"}
+   set-cookie eia_cart (value hidden) ; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax
+PATCH /api/cart/items/1 200 {"items":[{"offer_id":1,"product_slug":"the-witcher-3-wild-hunt-steam","name":"The Witcher 3: Wild Hunt","platform":"Steam","region":"United States","cover_url":null,"seller_name":"LootLantern","price_cents":3679,"currency":"EUR","quantity":1,"max_quantity":10,"line_total_cents":3679,"available":true}],"count":1,"total_cents":3679,"currency":"EUR"}
+   set-cookie eia_session (value hidden) ; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax
+   set-cookie eia_cart (cleared) ; Path=/; Max-Age=0; HttpOnly; SameSite=Lax
+POST /api/auth/register 201 {"id":1,"email":"smoke@example.com"}
+GET /api/cart 200 {"items":[{"offer_id":1,"product_slug":"the-witcher-3-wild-hunt-steam","name":"The Witcher 3: Wild Hunt","platform":"Steam","region":"United States","cover_url":null,"seller_name":"LootLantern","price_cents":3679,"currency":"EUR","quantity":1,"max_quantity":10,"line_total_cents":3679,"available":true}],"count":1,"total_cents":3679,"currency":"EUR"}
+DELETE /api/cart/items/1 200 {"items":[],"count":0,"total_cents":0,"currency":"EUR"}
+time=2026-12-13T01:08:11.275+02:00 level=INFO msg="deleted old guest carts" count=0
+```
+
+### [2026-12-12T23:08:24.080Z] assistant
+
+**tool_use: Bash**
+
+```
+command: S=/c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad; cd /c/Users/user/Desktop/eneba/app/backend; sed -i '/\/\/ Only the offer decides this: a merged quantity is never above 10./d' internal/cart/service.go; export TEST_DATABASE_URL='postgres://postgres@127.0.0.1:54399/postgres?sslmode=disable'; echo "gofmt:"; gofmt -l .; go vet ./... && echo vet ok && go build ./... && echo build ok && go test -count=1 -p 1 -v ./... > $S/test.log 2>&1; echo "test exit $?"; grep -c -- "--- PASS" $S/test.log; grep -E -- "--- (FAIL|SKIP)|^FAIL" $S/test.log; "/c/Program Files/PostgreSQL/16/bin/pg_ctl.exe" -D "$(cygpath -w $S/pg)" -w stop && rm -rf "$S/pg" "$S/smoke-server.exe" "$S/smoke-seed.exe"; cd /c/Users/user/Desktop/eneba; git status --short; git diff --stat -- app; grep -c $'\r' app/backend/cmd/server/main.go app/backend/internal/auth/handler.go
+timeout: 500000
+```
+
+### [2026-12-12T23:09:29.795Z] tool
+
+**tool_result**
+
+```
+gofmt:
+vet ok
+build ok
+test exit 0
+345
+waiting for server to shut down...... done
+server stopped
+ M DECISIONS.md
+ M ai-logs/00-orchestrator.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M api/openapi.yaml
+ M app/backend/cmd/server/main.go
+ M app/backend/internal/auth/handler.go
+ M app/backend/internal/auth/handler_test.go
+ M app/backend/internal/catalog/auth_integration_test.go
+ M app/backend/internal/catalog/home_integration_test.go
+ M app/backend/internal/catalog/product_integration_test.go
+ M app/backend/internal/catalog/search_integration_test.go
+ M app/backend/internal/platform/constants/constants.go
+ M app/backend/internal/platform/constants/constants_test.go
+ M app/backend/internal/platform/database/database_test.go
+ M app/backend/internal/platform/httpx/httpx.go
+ M app/backend/internal/platform/server/server.go
+ M app/backend/internal/platform/server/server_test.go
+ M app/shared/constants.json
+ M dev.docs/api.md
+ M dev.docs/task-backend.md
+ M dev.docs/task-frontend.md
+ M dev.docs/task-tester.md
+ M status/backend.md
+?? app/backend/internal/cart/
+?? app/backend/internal/platform/database/migrations/0007_cart.sql
+ app/backend/cmd/server/main.go                     | 14 +++++-
+ app/backend/internal/auth/handler.go               | 51 ++++++----------------
+ app/backend/internal/auth/handler_test.go          | 20 ++++++++-
+ .../internal/catalog/auth_integration_test.go      |  4 +-
+ .../internal/catalog/home_integration_test.go      |  2 +-
+ .../internal/catalog/product_integration_test.go   |  9 +++-
+ .../internal/catalog/search_integration_test.go    |  2 +-
+ .../internal/platform/constants/constants.go       |  1 +
+ .../internal/platform/constants/constants_test.go  |  2 +
+ .../internal/platform/database/database_test.go    |  2 +-
+ app/backend/internal/platform/httpx/httpx.go       | 35 +++++++++++++++
+ app/backend/internal/platform/server/server.go     | 13 +++++-
+ .../internal/platform/server/server_test.go        | 30 +++++++++++--
+ app/shared/constants.json                          |  3 +-
+ 14 files changed, 135 insertions(+), 53 deletions(-)
+app/backend/cmd/server/main.go:0
+app/backend/internal/auth/handler.go:0
+```
+
+### [2026-12-12T23:09:42.994Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba; S=/c/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad; cat > $S/status.js <<'EOF'
+const fs = require('fs');
+const p = 'status/backend.md';
+let s = fs.readFileSync(p, 'utf8');
+const rows = {
+	1: ['Tables and cookie name. Migration `0007_cart.sql` (down section), migration test extended, `eia_cart` in `app/shared/constants.json` and `internal/platform/constants`.', 'Seeding with `-reset` over a filled cart is covered by a database test. The down section was not run. `app/shared/README.md` still mentions only the auth cookie (not named by the task).'],
+	2: ['New `internal/cart` package with the four endpoints, registered in `server` (`server.Cart`) and `main.go`. `SameOrigin`, `RequireJSON` and `DecodeJSON` moved to `httpx` and used by `auth` too.', 'Checked with the built server against a temporary database. Shortcut: when adding, a guest cookie that matches no cart (deleted, or made up by the client) is reused as the identifier instead of replaced.'],
+	3: ['Guest cart moves into the account cart on register and login (`auth.SignInHook`, filled by `cart.Handler.MergeOnSignIn`); guest carts older than 30 days are deleted at server start.', 'Merge into no cart, merge past 20 lines and cleanup are database tests. `auth.NewHandler` takes the hook as a new argument.'],
+	4: ['Handler and service tests with a fake repository, database tests in `internal/cart/repository_test.go`, a hook test in `auth`; fakes added to the existing router tests.', '`gofmt -l .` clean; `go vet ./...`, `go build ./...`, `go test -count=1 -p 1 ./...` pass with a temporary local PostgreSQL 16 as `TEST_DATABASE_URL`, no skips. Not run against the dev database from `.env`.'],
+};
+for (const [n, [done, note]] of Object.entries(rows)) {
+	const re = new RegExp(`^\\| B6\\.${n} \\| in progress \\|.*$`, 'm');
+	if (!re.test(s)) throw new Error('row ' + n);
+	s = s.replace(re, () => `| B6.${n} | done | ${done} | 2026-12-13 | ${note} |`);
+}
+fs.writeFileSync(p, s);
+EOF
+node $S/status.js && grep -c "^| B6\..*| done" status/backend.md
+cat >> ai-logs/backend-developer.md <<EOF
+
+---
+
+## Task #B6.1-B6.4 -> backend-developer ($(date '+%F %T %z'))
+
+### Prompt (verbatim)
+Please implement your Phase 6a tasks, B6.1 to B6.4, from dev.docs/task-backend.md, in that order. The contract is dev.docs/api.md (the "Cart" section) and api/openapi.yaml (tag cart); decisions D109-D117 in DECISIONS.md apply. This is a student demo marketplace (a shopping cart feature) that the owner is building; the owner asked for these tasks to be run.
+
+Context: the branch feature/phase-6-cart-checkout is already checked out. The uncommitted changes in docs and ai-logs are expected; leave them. An earlier run was stopped before it changed any file, so start from the beginning. Do not run git commands that change anything. Do not commit. Do not read, print or edit .env. If TEST_DATABASE_URL is not already set in your environment, you may use a temporary local PostgreSQL for the database checks if one is available, and clean it up afterwards; otherwise say plainly which tests were skipped. Stop only processes you started.
+
+The owner's rules: indent with tabs, write tests for new code, and after the change run gofmt, go vet, go build and go test, and report the results in status/backend.md as your task file describes. Only touch the files and folders your tasks name; if another file seems to need a change, report it instead of changing it.
+
+Your final report should list: what was built per task, files changed, test results (including anything skipped), any deviation from the contract, and shortcuts for DECISIONS.md.
+
+### Actions
+1. Read the plan, task files, API notes, the OpenAPI diff, decisions, status and the backend code.
+2. Added \`in progress\` rows B6.1-B6.4 to \`status/backend.md\`.
+3. Wrote \`0007_cart.sql\` and \`internal/cart\` (model, repository, service, handler); added the cart cookie constant; moved the origin and JSON checks to \`httpx\`; added the sign-in hook to \`auth\`; wired routes, cleanup and merge in \`server\` and \`main.go\`; updated existing tests. Python is not installed, so the edits were redone with Node after the first attempt did nothing.
+4. Wrote \`internal/cart/handler_test.go\`, \`internal/cart/repository_test.go\` and a hook test in \`auth\`.
+5. Created a temporary PostgreSQL 16 cluster in the session scratchpad (port 54399, trust, localhost only). The first database run panicked in the \`catalog\` integration tests (nil cart passed to \`NewRouter\`); added \`fakeCart\`. Ran \`gofmt -w\` on that test file.
+6. Ran the built server and seed command against a database in that cluster: get, add, set, register with merge, get, remove, startup cleanup.
+7. Final run: \`gofmt -l .\` clean, \`go vet ./...\`, \`go build ./...\`, \`go test -count=1 -p 1 -v ./...\` pass, no FAIL or SKIP. Stopped and deleted the cluster and the built binaries. \`.env\` was not read.
+8. Updated rows B6.1-B6.4 to \`done\`.
+
+### Response (verbatim)
+EOF
+echo ok
+```
+
+### [2026-12-12T23:09:44.608Z] tool
+
+**tool_result**
+
+```
+4
+ok
+```
+
+### [2026-12-12T23:09:52.807Z] assistant
+
+**tool_use: Bash**
+
+```
+command:
+cd /c/Users/user/Desktop/eneba; cat >> ai-logs/backend-developer.md <<'EOF'
+Phase 6a backend (B6.1-B6.4) is done. `gofmt -l .` is clean; `go vet ./...`, `go build ./...` and `go test -count=1 -p 1 ./...` pass with no failures and no skips. The database tests ran against a temporary PostgreSQL 16 cluster of my own (now stopped and deleted), not the dev database; `.env` was not read. A run of the built server confirmed add, set, register with cart merge, remove and the startup cleanup.
+
+**Built**
+- B6.1: migration `0007_cart.sql` (with down section), migration test extended, `eia_cart` in `constants.json` and the Go constants.
+- B6.2: `internal/cart` with the four endpoints. Limits are checked in the same transaction as the write, with the cart row locked (15 parallel adds stop at 10). `SameOrigin`, `RequireJSON` and `DecodeJSON` moved to `httpx` and are shared with `auth`.
+- B6.3: register and login merge the guest cart through a hook passed into `auth`; guest carts older than 30 days are deleted at server start.
+- B6.4: handler and service tests with a fake repository, database tests for merge, cleanup, parallel adds and re-seeding over a filled cart, and a hook test in `auth`.
+
+**Files** (under `c:\Users\user\Desktop\eneba`)
+- New: `app/backend/internal/cart/` (`model.go`, `repository.go`, `service.go`, `handler.go`, `handler_test.go`, `repository_test.go`), `app/backend/internal/platform/database/migrations/0007_cart.sql`
+- Changed: `app/backend/cmd/server/main.go`; under `app/backend/internal/`: `auth/handler.go`, `auth/handler_test.go`, `platform/httpx/httpx.go`, `platform/server/server.go`, `platform/server/server_test.go`, `platform/constants/constants.go`, `platform/constants/constants_test.go`, `platform/database/database_test.go`, `catalog/{auth,home,product,search}_integration_test.go` (only so they compile with the new router and `auth.NewHandler` arguments, plus a `fakeCart`)
+- Also: `app/shared/constants.json`, `status/backend.md`, `ai-logs/backend-developer.md`
+
+**Deviations from the contract:** none found in paths, bodies, status codes or cookie attributes.
+
+**For DECISIONS.md**
+- When adding, a guest cookie that matches no cart (deleted, or made up by the client) is reused as the cart identifier rather than replaced.
+- The quantity limits are not database constraints; they rely on the cart row lock in the service's one write path.
+
+**For the team-lead (not changed, not named by my tasks)**
+- `app/shared/README.md` still says `constants.json` holds only the auth cookie name.
+- `dev.docs/api.md` still marks the four cart endpoints `planned`; they can be `built`.
+
+Not checked: the migration's down section, a Docker build, the dev database and the live site.
+EOF
+git status --short ai-logs status
+```
+
+### [2026-12-12T23:09:54.108Z] tool
+
+**tool_result**
+
+```
+M ai-logs/00-orchestrator.md
+ M ai-logs/backend-developer.md
+ M ai-logs/raw/00-orchestrator.full.md
+ M status/backend.md
+```
+
+### [2026-12-12T23:10:00.934Z] assistant
+
+**tool_use: SubagentHandback**
+
+```
+message:
+Phase 6a backend (B6.1-B6.4) is done. `gofmt -l .` is clean; `go vet ./...`, `go build ./...` and `go test -count=1 -p 1 ./...` pass with no failures and no skips. The database tests ran against a temporary PostgreSQL 16 cluster of my own (now stopped and deleted), not the dev database; `.env` was not read. A run of the built server confirmed add, set, register with cart merge, remove and the startup cleanup.
+
+**Built**
+- B6.1: migration `0007_cart.sql` (with down section), migration test extended, `eia_cart` in `constants.json` and the Go constants.
+- B6.2: `internal/cart` with the four endpoints. Limits are checked in the same transaction as the write, with the cart row locked (15 parallel adds stop at 10). `SameOrigin`, `RequireJSON` and `DecodeJSON` moved to `httpx` and are shared with `auth`.
+- B6.3: register and login merge the guest cart through a hook passed into `auth`; guest carts older than 30 days are deleted at server start.
+- B6.4: handler and service tests with a fake repository, database tests for merge, cleanup, parallel adds and re-seeding over a filled cart, and a hook test in `auth`.
+
+**Files** (under `c:\Users\user\Desktop\eneba`)
+- New: `app/backend/internal/cart/` (`model.go`, `repository.go`, `service.go`, `handler.go`, `handler_test.go`, `repository_test.go`), `app/backend/internal/platform/database/migrations/0007_cart.sql`
+- Changed: `app/backend/cmd/server/main.go`; under `app/backend/internal/`: `auth/handler.go`, `auth/handler_test.go`, `platform/httpx/httpx.go`, `platform/server/server.go`, `platform/server/server_test.go`, `platform/constants/constants.go`, `platform/constants/constants_test.go`, `platform/database/database_test.go`, `catalog/{auth,home,product,search}_integration_test.go` (only so they compile and run with the new router and `auth.NewHandler` arguments, plus a `fakeCart`)
+- Also: `app/shared/constants.json`, `status/backend.md`, `ai-logs/backend-developer.md` (the required log)
+
+**Deviations from the contract:** none found in paths, bodies, status codes or cookie attributes.
+
+**For DECISIONS.md**
+- When adding, a guest cookie that matches no cart (deleted, or made up by the client) is reused as the cart identifier rather than replaced.
+- The quantity and line limits are not database constraints; they rely on the cart row lock in the add and set-quantity path.
+
+**For the team-lead (not changed, not named by my tasks)**
+- `app/shared/README.md` still says `constants.json` holds only the auth cookie name.
+- `dev.docs/api.md` still marks the four cart endpoints `planned`; they can be `built`.
+
+Not checked: the migration's down section, a Docker build, the dev database and the live site.
+```
+
+### [2026-12-12T23:10:01.068Z] tool
+
+**tool_result**
+
+```
+{"success":true,"message":"Report delivered to your caller."}
+```
+

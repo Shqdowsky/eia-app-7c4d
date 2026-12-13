@@ -41,4 +41,4 @@ The repository keeps each agent's code under `app/`. You work in **`app/backend/
 Indent with tabs. Package manager for any JS tooling is npm. After changes run `go vet`, `go build ./...` and `go test ./...` (plus any linter the project configures) and report the results.
 
 ## Logging rule
-At the end of every task, append the full task prompt received and the complete response and actions, verbatim and timestamped, to `ai-logs/backend-developer.md`. Do not summarise. Use the task label you were given, for example `Task #12 -> backend-developer`.
+At the end of every task, append a short, timestamped summary of what you did to `ai-logs/backend-developer.md`. Use the task label you were given, for example `Task #12 -> backend-developer`.

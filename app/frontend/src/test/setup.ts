@@ -10,6 +10,15 @@ globalThis.Request = class extends NodeRequest {
 	}
 };
 
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal = function () {
+	this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+	this.open = false;
+	this.dispatchEvent(new Event('close'));
+};
+
 // Testing Library only cleans up by itself when Vitest globals are on.
 afterEach(() => {
 	cleanup();

@@ -1,9 +1,12 @@
 import type { RouteObject } from 'react-router';
 import Layout from '../components/layout/Layout';
 import AuthPage from '../pages/AuthPage';
+import CheckoutLayout from '../pages/CheckoutLayout';
+import CheckoutPage from '../pages/CheckoutPage';
 import ComingSoonPage from '../pages/ComingSoonPage';
 import HomePage from '../pages/HomePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import PaymentPage from '../pages/PaymentPage';
 import ProductPage from '../pages/ProductPage';
 import StorePage from '../pages/StorePage';
 import RequireAuth from './RequireAuth';
@@ -13,6 +16,13 @@ export const routes: RouteObject[] = [
 	{ path: '/login', element: <AuthPage key="login" mode="login" /> },
 	{ path: '/register', element: <AuthPage key="register" mode="register" /> },
 	{
+		element: <CheckoutLayout />,
+		children: [
+			{ path: '/checkout', element: <CheckoutPage /> },
+			{ element: <RequireAuth />, children: [{ path: '/payment', element: <PaymentPage /> }] },
+		],
+	},
+	{
 		element: <Layout />,
 		children: [
 			{ path: '/', element: <HomePage /> },
@@ -21,7 +31,6 @@ export const routes: RouteObject[] = [
 			{
 				element: <RequireAuth />,
 				children: [
-					{ path: '/checkout', element: <ComingSoonPage title="Checkout" /> },
 					{ path: '/orders', element: <ComingSoonPage title="My orders" /> },
 				],
 			},

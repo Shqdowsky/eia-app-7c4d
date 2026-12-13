@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { mockAuth } from '../test/mockApi';
 import { renderRoute } from '../test/render';
 
-test.each(['/checkout', '/orders'])('a signed-out visitor of %s goes to log in with ref', async (path) => {
+test.each(['/payment', '/orders'])('a signed-out visitor of %s goes to log in with ref', async (path) => {
 	mockAuth();
 	const { router } = renderRoute(path);
 	await expect.poll(() => router.state.location.pathname).toBe('/login');
@@ -12,9 +12,9 @@ test.each(['/checkout', '/orders'])('a signed-out visitor of %s goes to log in w
 
 test('does not redirect while getMe is loading', () => {
 	vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
-	const { router } = renderRoute('/checkout');
+	const { router } = renderRoute('/payment');
 	expect(screen.getByText('Loading…')).toBeInTheDocument();
-	expect(router.state.location.pathname).toBe('/checkout');
+	expect(router.state.location.pathname).toBe('/payment');
 });
 
 test('a failed check offers a retry instead of redirecting', async () => {
@@ -26,6 +26,6 @@ test('a failed check offers a retry instead of redirecting', async () => {
 
 test('a signed-in visitor sees the page', async () => {
 	mockAuth({ signedIn: true });
-	renderRoute('/checkout');
+	renderRoute('/orders');
 	expect(await screen.findByText('Coming soon.')).toBeInTheDocument();
 });

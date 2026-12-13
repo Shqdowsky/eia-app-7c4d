@@ -3,5 +3,6 @@
 		"cartInvalidated": "cart.invalidated",
 		"ordersInvalidated": "orders.invalidated"
 	},
-	"authCookieName": "eia_session"
+	"authCookieName": "eia_session",
+	"cartCookieName": "eia_cart"
 }

@@ -1813,3 +1813,363 @@ Actions: copied Retry-After onto the register/login errors in api.ts; AuthForm.t
 Response (verbatim):
 
 The button is now disabled after too many attempts and becomes usable again when the server's wait time is over.
+
+## 2026-12-13 - Phase 6a, F6.1-F6.5 -> frontend-developer
+Built the cart endpoints, header icon and panel, product page buttons, /cart and /checkout. Lint, typecheck, 174 tests and build pass; checked in the browser at 1280 and 390 px against a temporary backend on port 8081 (stopped afterwards).
+## Transcript agent-ac0d933577d7722c7.jsonl
+
+### [2026-12-12T23:54:53.570Z] user
+
+Please implement your Phase 6a tasks, F6.1 to F6.5, from dev.docs/task-frontend.md (F6.1 first). The contract is dev.docs/api.md (the "Cart" section) and api/openapi.yaml (tag cart); decisions D109-D119 in DECISIONS.md apply. This is a student demo marketplace the owner is building.
+
+The owner's layout screenshots are in C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\ : 1.png (header cart icon with badge), 2.png (cart panel), 3.png (cart page), 4.png (payment page). Use them for layout only; do not copy logos or images, and leave out what D115 lists.
+
+Branch feature/phase-6-cart-checkout is checked out and the cart backend is built. Existing uncommitted changes are expected; leave them. Do not run git commands that change anything, and do not read or edit .env. Put screenshots in the scratchpad, not in the repo. Stop only processes you started.
+
+Indent with tabs, use npm, write tests for new code, then run lint, typecheck, tests and the build, and report in status/frontend.md. Only touch what your tasks name, plus your status and log files.
+
+Logging: the owner changed this rule. Add only a short summary of your work to ai-logs/frontend-developer.md.
+
+Finish with a short summary: what was built, check results, what you could not verify, and shortcuts worth recording.
+
+### [2026-12-12T23:54:55.789Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; cat PROJECT_PLAN.md | sed -n '/^## 2/,/^## 4/p'; cat dev.docs/task-frontend.md | sed ...]
+
+### [2026-12-12T23:54:56.821Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; grep -nE "D10[0-9]|D11[0-9]" DECISIONS.md; grep -n "Phase 6" PROJECT_PLAN.md; cat sta...]
+
+### [2026-12-12T23:54:57.374Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\1.png]
+
+### [2026-12-12T23:54:57.961Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\2.png]
+
+### [2026-12-12T23:54:58.512Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\3.png]
+
+### [2026-12-12T23:54:59.025Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\56cfd8873a8ae91f\b0d97f8e-cd7e-4bd5-a86b-41ec47ab512b\images\4.png]
+
+### [2026-12-12T23:54:59.342Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:54:59.408Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:54:59.409Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:54:59.410Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:54:59.414Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:55:00.184Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:55:02.190Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba; grep -E "^\| D1(09|1[0-9]) " DECISIONS.md; tail -15 status/frontend.md | cut -c1-600;...]
+
+### [2026-12-12T23:55:03.092Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:55:04.509Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src; cat api/api.ts api/auth.ts api/api.test.ts test/mockApi.ts test/rend...]
+
+### [2026-12-12T23:55:05.695Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src; cat components/layout/Header.tsx components/layout/Layout.tsx router...]
+
+### [2026-12-12T23:55:06.680Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src; cat features/product/*[!t].tsx features/product/index.ts features/au...]
+
+### [2026-12-12T23:55:06.871Z] assistant
+
+[Skill: organizing-frontend-features]
+
+### [2026-12-12T23:55:07.057Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:55:07.060Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:55:07.143Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:55:07.152Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:55:25.276Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src; cat features/product/OfferList.tsx features/product/OfferList.test.t...]
+
+### [2026-12-12T23:55:25.844Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:56:42.088Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src && mkdir -p features/cart/components features/cart/store features/car...]
+
+### [2026-12-12T23:57:23.614Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:57:35.456Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src && node -e ' const fs = require("fs"); let py = fs.readFileSync(proce...]
+
+### [2026-12-12T23:57:44.284Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:58:48.980Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src/features/cart && cat > store/cartPanelSlice.ts <<'EOF' import { creat...]
+
+### [2026-12-12T23:58:54.956Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:59:47.332Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src && node -e ' const fs = require("fs"); function sub(p, o, n, count = ...]
+
+### [2026-12-12T23:59:49.094Z] tool
+
+[Result: ok]
+
+### [2026-12-12T23:59:52.491Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend && node -e ' const fs = require("fs"); const p = "src/pages/AuthPage.test...]
+
+### [2026-12-13T00:01:17.125Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:01:20.492Z] assistant
+
+[PowerShell: Get-NetTCPConnection -State Listen -LocalPort 8080,5173,5432 -ErrorAction SilentlyContinue | Select-Object LocalPort,...]
+
+### [2026-12-13T00:01:21.123Z] assistant
+
+[Grep: DATABASE_URL|go run|godotenv|\.env|npm run dev]
+
+### [2026-12-13T00:01:23.773Z] tool
+
+[Result: error]
+
+### [2026-12-13T00:01:23.865Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:01:34.368Z] assistant
+
+[Bash: mkdir -p "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/pw"; cd "C:/Users/user/AppData/Local/Temp...]
+
+### [2026-12-13T00:02:08.377Z] tool
+
+[Result: error]
+
+### [2026-12-13T00:02:11.023Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend; cat internal/platform/config/config.go cmd/server/main.go | head -90; ls;]
+
+### [2026-12-13T00:02:11.507Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:15.462Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend && go build -o "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scr...]
+
+### [2026-12-13T00:02:17.449Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:19.154Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/backend && PORT=8081 WEB_DIR=../frontend/dist exec "C:/Users/user/AppData/Local/Te...]
+
+### [2026-12-13T00:02:20.338Z] assistant
+
+[Bash: cd "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/pw"; curl -s --retry 20 --retry-delay 1 --retry...]
+
+### [2026-12-13T00:02:21.544Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:28.621Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:33.912Z] assistant
+
+[Bash: cd "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/pw"; cat > f.js <<'EOF' async (page) => { const...]
+
+### [2026-12-13T00:02:34.347Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\pw\panel-1280.png]
+
+### [2026-12-13T00:02:34.766Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\pw\cart-1280.png]
+
+### [2026-12-13T00:02:35.198Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\pw\pay-1280.png]
+
+### [2026-12-13T00:02:35.639Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\pw\cart-390.png]
+
+### [2026-12-13T00:02:36.066Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\pw\pay-390.png]
+
+### [2026-12-13T00:02:36.498Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\pw\header-390.png]
+
+### [2026-12-13T00:02:36.891Z] assistant
+
+[Read: C:\Users\user\AppData\Local\Temp\claude\s\245716712082\scratchpad\pw\panel-390.png]
+
+### [2026-12-13T00:02:38.937Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:39.005Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:39.007Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:39.009Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:39.010Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:39.015Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:39.016Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:39.017Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:02:51.403Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend/src/features/cart/components && node -e ' const fs = require("fs"); funct...]
+
+### [2026-12-13T00:02:59.904Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:03:04.462Z] assistant
+
+[Bash: cd "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/pw"; cat > live.js <<'EOF' async (page) => { co...]
+
+### [2026-12-13T00:03:06.615Z] tool
+
+[Result: error]
+
+### [2026-12-13T00:03:10.422Z] assistant
+
+[Bash: cd /c/Users/user/Desktop/eneba/app/frontend; npx vitest run 2>&1 | grep -vi scrollTo | grep -E "Test Files|Tests |FAI...]
+
+### [2026-12-13T00:03:41.037Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:03:43.451Z] assistant
+
+[ToolSearch: select:TaskStop]
+
+### [2026-12-13T00:03:43.456Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:03:44.481Z] assistant
+
+[Bash: cd "C:/Users/user/AppData/Local/Temp/claude/s/245716712082/scratchpad/pw"; playwright-cli -s=f6 close; cd /c/Users/us...]
+
+### [2026-12-13T00:03:46.586Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:03:48.677Z] assistant
+
+[TaskStop: bqmp814p0]
+
+### [2026-12-13T00:03:48.695Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:03:54.816Z] assistant
+
+[Bash: node -e ' const fs = require("fs"); function append(p, lines) { const t = fs.readFileSync(p, "utf8"); const nl = t.in...]
+
+### [2026-12-13T00:03:56.023Z] tool
+
+[Result: ok]
+
+### [2026-12-13T00:04:03.989Z] assistant
+
+[SubagentHandback: F6.1 to F6.5 are built. Lint, typecheck, 174 tests (31 files) and the build all pass. **Built** - **F6.1:** the four ...]
+
+### [2026-12-13T00:04:05.444Z] tool
+
+[Result: ok]
+
+
+## 2026-12-13 Owner design fixes -> frontend-developer
+
+- Card hover got "Add to cart" under "View offers" (Eneba has them the other way round). No contract change: the card loads the product on click and adds the cheapest offer in stock.
+- Cart side panel became a dropdown anchored to the header icon; still a modal dialog, so focus trap, Escape and outside click work as before.
+- For DECISIONS.md: shortcuts are (1) `shared/ProductCard` imports from `features/cart`; moving the panel slice and error text to `shared/` is the clean fix; (2) dropdown position is measured once when opened; (3) no card buttons on touch screens, as before.
+- Docs that still say "panel on the right" (task-frontend F6.2, D115) are for the team-lead.
+
+## 2026-12-13 Owner design fixes 2 -> frontend-developer
+
+- Swapped the card buttons into Eneba order; restyled the empty cart states; fixed dropdown position on resize (this removes shortcut 2 of the previous entry).
+- Tests are flaky on this machine under full load (timeouts in different files each run).
+
+## 2026-12-13 Owner route rename -> frontend-developer
+
+- `/checkout` -> `/payment`, `/cart` -> `/checkout`; step labels are links. File and component names (CartPage, CheckoutPage) unchanged. Lint and typecheck clean, build passes; test run results reported to the owner.
+- For the team-lead: D102, D114, dev.docs/api.md, task-frontend.md and README still use the old paths.
+
+## 2026-12-13 Owner file rename -> frontend-developer
+
+- `pages/CheckoutPage` -> `PaymentPage`, `pages/CartPage` -> `CheckoutPage` (tests too). `CheckoutLayout` and `features/cart` unchanged. This replaces "names unchanged" in the previous entry.

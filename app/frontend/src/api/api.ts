@@ -1,6 +1,7 @@
 import { createApi, fetchBaseQuery, type FetchBaseQueryError, type FetchBaseQueryMeta } from '@reduxjs/toolkit/query/react';
 import type { SerializedError } from '@reduxjs/toolkit';
 import type { Credentials, User } from './auth';
+import type { Cart } from './cart';
 import {
 	toSearchParams,
 	type FilterOptions,
@@ -22,6 +23,7 @@ export interface Health {
 export const api = createApi({
 	reducerPath: 'api',
 	baseQuery: fetchBaseQuery({ baseUrl: '/' }),
+	tagTypes: ['Cart'],
 	endpoints: (build) => ({
 		// A 401 means signed out. The token is an httpOnly cookie the frontend never sees.
 		getMe: build.query<User, void>({
@@ -31,13 +33,21 @@ export const api = createApi({
 			query: (body) => ({ url: 'api/auth/register', method: 'POST', body }),
 			transformErrorResponse: withRetryAfter,
 			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
-				storeUser(queryFulfilled, (user) => dispatch(api.util.upsertQueryData('getMe', undefined, user))),
+				whenFulfilled(queryFulfilled, (user) => {
+					// Signing in merges the guest cart into the account's, so the cart is read again.
+					dispatch(api.util.invalidateTags(['Cart']));
+					dispatch(api.util.upsertQueryData('getMe', undefined, user));
+				}),
 		}),
 		login: build.mutation<User, Credentials>({
 			query: (body) => ({ url: 'api/auth/login', method: 'POST', body }),
 			transformErrorResponse: withRetryAfter,
 			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
-				storeUser(queryFulfilled, (user) => dispatch(api.util.upsertQueryData('getMe', undefined, user))),
+				whenFulfilled(queryFulfilled, (user) => {
+					// Signing in merges the guest cart into the account's, so the cart is read again.
+					dispatch(api.util.invalidateTags(['Cart']));
+					dispatch(api.util.upsertQueryData('getMe', undefined, user));
+				}),
 		}),
 		logout: build.mutation<void, void>({
 			query: () => ({ url: 'api/auth/logout', method: 'POST' }),
@@ -50,6 +60,30 @@ export const api = createApi({
 					// The component shows the error.
 				}
 			},
+		}),
+		getCart: build.query<Cart, void>({
+			query: () => 'api/cart',
+			providesTags: ['Cart'],
+		}),
+		// Every cart write answers with the whole cart. After a failed one the cart is read again,
+		// as stock or another tab may have changed it.
+		addCartItem: build.mutation<Cart, number>({
+			query: (offerId) => ({ url: 'api/cart/items', method: 'POST', body: { offer_id: offerId } }),
+			invalidatesTags: (_, error) => (error ? ['Cart'] : []),
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				whenFulfilled(queryFulfilled, (cart) => dispatch(api.util.upsertQueryData('getCart', undefined, cart))),
+		}),
+		setCartQuantity: build.mutation<Cart, { offerId: number; quantity: number }>({
+			query: ({ offerId, quantity }) => ({ url: `api/cart/items/${offerId}`, method: 'PATCH', body: { quantity } }),
+			invalidatesTags: (_, error) => (error ? ['Cart'] : []),
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				whenFulfilled(queryFulfilled, (cart) => dispatch(api.util.upsertQueryData('getCart', undefined, cart))),
+		}),
+		removeCartItem: build.mutation<Cart, number>({
+			query: (offerId) => ({ url: `api/cart/items/${offerId}`, method: 'DELETE' }),
+			invalidatesTags: (_, error) => (error ? ['Cart'] : []),
+			onQueryStarted: (_, { dispatch, queryFulfilled }) =>
+				whenFulfilled(queryFulfilled, (cart) => dispatch(api.util.upsertQueryData('getCart', undefined, cart))),
 		}),
 		getHealth: build.query<Health, void>({
 			query: () => 'healthz',
@@ -92,13 +126,13 @@ function withRetryAfter(error: FetchBaseQueryError, meta?: FetchBaseQueryMeta) {
 	return { ...error, retryAfter: Number(meta?.response?.headers.get('Retry-After')) || 60 };
 }
 
-// Puts the user from register or login into getMe's cache.
-async function storeUser(queryFulfilled: PromiseLike<{ data: User }>, store: (user: User) => void) {
+// Puts a mutation's answer into the cache.
+async function whenFulfilled<T>(queryFulfilled: PromiseLike<{ data: T }>, store: (data: T) => void) {
 	try {
 		const { data } = await queryFulfilled;
 		store(data);
 	} catch {
-		// The form shows the error.
+		// The component shows the error.
 	}
 }
 
@@ -110,6 +144,10 @@ function homeParams({ product_type, limit }: { product_type?: string; limit: num
 }
 
 export const {
+	useGetCartQuery,
+	useAddCartItemMutation,
+	useSetCartQuantityMutation,
+	useRemoveCartItemMutation,
 	useGetHealthQuery,
 	useGetMeQuery,
 	useRegisterMutation,
@@ -118,6 +156,7 @@ export const {
 	useGetProductsQuery,
 	useGetFiltersQuery,
 	useGetProductQuery,
+	useLazyGetProductQuery,
 	useSearchSuggestQuery,
 	useGetHomeBannersQuery,
 	useGetHomeCategoriesQuery,

@@ -25,14 +25,14 @@ test('log in posts the credentials and returns to ref; no site header', async ()
 
 test('the link to the other page keeps ref, and register returns to it', async () => {
 	const posts = mockAuth();
-	const { router } = renderRoute('/login?ref=%2Fcheckout');
+	const { router } = renderRoute('/login?ref=%2Forders');
 	await userEvent.click(screen.getByRole('link', { name: 'Create one' }));
-	expect(router.state.location.search).toBe('?ref=%2Fcheckout');
+	expect(router.state.location.search).toBe('?ref=%2Forders');
 	expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'new-password');
 
 	await submit('Create account');
 
-	expect(await screen.findByRole('heading', { name: 'Checkout' })).toBeInTheDocument();
+	expect(await screen.findByRole('heading', { name: 'My orders' })).toBeInTheDocument();
 	expect(posts[0].path).toBe('/api/auth/register');
 });
 

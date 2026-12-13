@@ -25,6 +25,8 @@ tags:
     description: Homepage blocks, each with its own endpoint
   - name: auth
     description: Accounts and the sign-in cookie
+  - name: cart
+    description: The server-side cart of a guest or an account
 paths:
   /healthz:
     get:
@@ -411,7 +413,8 @@ paths:
       summary: Create an account and sign in
       description: |
         The email is trimmed and lower-cased. Limited to 10 requests per minute per client IP.
-        An Origin header for another host is refused.
+        An Origin header for another host is refused. A guest cart (eia_cart cookie) moves to
+        the new account and the cookie is cleared.
       requestBody:
         required: true
         content:
@@ -462,7 +465,8 @@ paths:
       summary: Sign in
       description: |
         The same answer for an unknown email and a wrong password. Limited to 10 requests per
-        minute per client IP. An Origin header for another host is refused.
+        minute per client IP. An Origin header for another host is refused. A guest cart
+        (eia_cart cookie) is merged into the account's cart and the cookie is cleared.
       requestBody:
         required: true
         content:
@@ -541,6 +545,162 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/cart:
+    get:
+      operationId: getCart
+      tags: [cart]
+      summary: The current cart
+      description: |
+        A signed-in user gets the account's cart, a guest the cart named by the eia_cart cookie.
+        Without one the answer is an empty cart, and nothing is created. An invalid or expired
+        sign-in cookie counts as a guest, so no cart endpoint answers 401.
+      responses:
+        "200":
+          description: The cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+  /api/cart/items:
+    post:
+      operationId: addCartItem
+      tags: [cart]
+      summary: Add one of an offer
+      description: |
+        Creates the line, or raises its quantity by one. A guest without a cart gets one, with
+        the eia_cart cookie. An Origin header for another host is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offer_id]
+              properties:
+                offer_id:
+                  type: integer
+                  format: int64
+      responses:
+        "200":
+          description: The updated cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "400":
+          description: invalid_parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: "not_found: no such offer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: "out_of_stock, quantity_limit or cart_full."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: unsupported_media_type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/cart/items/{offer_id}:
+    parameters:
+      - name: offer_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    patch:
+      operationId: setCartItemQuantity
+      tags: [cart]
+      summary: Set a line's quantity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 1
+      responses:
+        "200":
+          description: The updated cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "400":
+          description: invalid_parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: "not_found: the offer is not in the cart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: "out_of_stock or quantity_limit."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: unsupported_media_type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: removeCartItem
+      tags: [cart]
+      summary: Remove a line
+      description: Removing a line that is not there is not an error.
+      responses:
+        "200":
+          description: The updated cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "400":
+          description: invalid_parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: bad_origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 components:
   securitySchemes:
     cookieAuth:
@@ -548,6 +708,63 @@ components:
       in: cookie
       name: eia_session
   schemas:
+    Cart:
+      type: object
+      required: [items, count, total_cents, currency]
+      properties:
+        items:
+          type: array
+          description: Lines in the order they were added.
+          items:
+            $ref: "#/components/schemas/CartItem"
+        count:
+          type: integer
+          description: Units in the available lines.
+          example: 2
+        total_cents:
+          type: integer
+          description: Sum of the available lines.
+          example: 1198
+        currency:
+          type: string
+          example: EUR
+    CartItem:
+      type: object
+      required: [offer_id, product_slug, name, platform, region, cover_url, seller_name, price_cents, currency, quantity, max_quantity, line_total_cents, available]
+      properties:
+        offer_id:
+          type: integer
+          format: int64
+        product_slug:
+          type: string
+        name:
+          type: string
+        platform:
+          type: string
+          description: Empty for products tied to no platform.
+        region:
+          type: string
+        cover_url:
+          type: string
+          nullable: true
+        seller_name:
+          type: string
+        price_cents:
+          type: integer
+        currency:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        max_quantity:
+          type: integer
+          description: The lower of 10 and the stock; 0 when the offer is inactive or sold out.
+        line_total_cents:
+          type: integer
+          description: price_cents times quantity, also for an unavailable line.
+        available:
+          type: boolean
+          description: False when the offer is inactive or has less stock than the quantity.
     Credentials:
       type: object
       required: [email, password]

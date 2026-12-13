@@ -276,6 +276,78 @@ A signed token (HS256, 24 h) in the httpOnly cookie `eia_session`, `SameSite=Lax
 - Used by: header and protected pages
 - Tasks: B5.2, B5.3, F5.1, F5.3, F5.4, T5.1
 
+### Cart (Phase 6a)
+
+The server holds the cart. A signed-in user gets the account's cart; a guest gets the cart named by the httpOnly cookie `eia_cart` (`SameSite=Lax`, `Secure` in production, 30 days, renewed on each change). An invalid or expired sign-in counts as a guest, so no cart endpoint answers 401. Every endpoint returns the whole cart:
+
+```json
+{
+	"items": [
+		{
+			"offer_id": 31,
+			"product_slug": "the-witcher-3-wild-hunt-steam",
+			"name": "The Witcher 3: Wild Hunt",
+			"platform": "Steam",
+			"region": "Global",
+			"cover_url": null,
+			"seller_name": "KeyVault",
+			"price_cents": 599,
+			"currency": "EUR",
+			"quantity": 2,
+			"max_quantity": 10,
+			"line_total_cents": 1198,
+			"available": true
+		}
+	],
+	"count": 2,
+	"total_cents": 1198,
+	"currency": "EUR"
+}
+```
+
+- Lines are in the order they were added. Prices are current on every read.
+- `available` is `false` when the offer is inactive or has less stock than `quantity`. Such a line is kept, and left out of `count` and `total_cents`.
+- `max_quantity` is the lower of 10 and the stock, or 0 when the offer is inactive or sold out.
+- Login and registration merge the guest cart into the account's cart (higher quantity wins, all lines kept) and clear `eia_cart`.
+- Writes: an `Origin` header for another host is 403 `bad_origin`; a body must be `application/json` (415).
+
+### GET /api/cart
+- Phase: 6
+- Status: built
+- Auth: public
+- Response 200: the cart. With no cart yet: `items` `[]`, `count` 0, `total_cents` 0, `currency` `"EUR"`; nothing is created.
+- Used by: header cart icon, cart panel, `/cart`, `/checkout`
+- Tasks: B6.1, B6.2, F6.1, F6.2, T6.1
+
+### POST /api/cart/items
+- Phase: 6
+- Status: built
+- Auth: public
+- Body: `{ "offer_id": 31 }`. Adds one; a new line starts at 1.
+- Response 200: the cart.
+- Errors: 400 `invalid_parameter`, 403, 404 `not_found` (no such offer), 409 `out_of_stock` (inactive or sold out), 409 `quantity_limit`, 409 `cart_full` (20 lines), 415.
+- Used by: "Add to cart" and "Buy now" on the product page, "+" in the cart
+- Tasks: B6.2, F6.3, T6.1, T6.2
+
+### PATCH /api/cart/items/{offer_id}
+- Phase: 6
+- Status: built
+- Auth: public
+- Body: `{ "quantity": 3 }` (1 or more; removing is `DELETE`).
+- Response 200: the cart.
+- Errors: 400, 403, 404 `not_found` (not in the cart), 409 `out_of_stock`, 409 `quantity_limit`, 415.
+- Used by: quantity controls
+- Tasks: B6.2, F6.2, T6.1
+
+### DELETE /api/cart/items/{offer_id}
+- Phase: 6
+- Status: built
+- Auth: public
+- Response 200: the cart, also when the line was not there.
+- Errors: 400, 403.
+- Used by: remove buttons
+- Tasks: B6.2, F6.2, T6.1
+
 <!--
 Template for each endpoint:
 

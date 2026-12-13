@@ -47,7 +47,8 @@ func (f *fakeRepo) ByID(_ context.Context, id int64) (User, error) {
 
 func newTestHandler(production bool) *Handler {
 	service := NewService(&fakeRepo{hashes: map[string]string{}}, testSecret)
-	return NewHandler(service, slog.New(slog.NewTextHandler(io.Discard, nil)), production)
+	return NewHandler(service, slog.New(slog.NewTextHandler(io.Discard, nil)), production,
+		func(http.ResponseWriter, *http.Request, int64) {})
 }
 
 func post(handler http.HandlerFunc, body string, headers map[string]string) *httptest.ResponseRecorder {
@@ -79,7 +80,7 @@ func TestRegisterChecks(t *testing.T) {
 		{"bad JSON", `{`, nil, 400, "invalid_parameter"},
 		{"trailing data", validBody + "x", nil, 400, "invalid_parameter"},
 		{"missing password", `{"email":"a@example.com"}`, nil, 400, "invalid_parameter"},
-		{"body too large", `{"email":"a@example.com","password":"password1","x":"` + strings.Repeat("a", maxBody) + `"}`, nil, 400, "invalid_parameter"},
+		{"body too large", `{"email":"a@example.com","password":"password1","x":"` + strings.Repeat("a", 4<<10) + `"}`, nil, 400, "invalid_parameter"},
 		{"not an address", `{"email":"nobody","password":"password1"}`, nil, 400, "invalid_parameter"},
 		{"address with a name", `{"email":"Ann <a@example.com>","password":"password1"}`, nil, 400, "invalid_parameter"},
 		{"email too long", `{"email":"` + long + `","password":"password1"}`, nil, 400, "invalid_parameter"},
@@ -229,5 +230,20 @@ func TestClientIP(t *testing.T) {
 				t.Errorf("clientIP = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSignInHook(t *testing.T) {
+	var signedIn []int64
+	h := NewHandler(NewService(&fakeRepo{hashes: map[string]string{}}, testSecret), slog.New(slog.NewTextHandler(io.Discard, nil)), false,
+		func(_ http.ResponseWriter, _ *http.Request, id int64) { signedIn = append(signedIn, id) })
+
+	post(h.Register, validBody, nil)
+	post(h.Login, validBody, nil)
+	post(h.Register, validBody, nil) // email taken
+	post(h.Login, `{"email":"a@example.com","password":"wrong-password"}`, nil)
+
+	if len(signedIn) != 2 {
+		t.Errorf("hook ran %d times, want 2 (only for successful sign-ins)", len(signedIn))
 	}
 }

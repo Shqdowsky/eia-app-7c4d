@@ -41,4 +41,4 @@ Agent code lives under `app/`: `app/backend/` (Go module `github.com/Shqdowsky/e
 - Record every shortcut or cut scope in `DECISIONS.md` with a one-to-two line justification.
 
 ## Logging rule
-At the end of every task, append the full task prompt received and the complete response and actions, verbatim and timestamped, to `ai-logs/team-lead.md`. Do not summarise. Label tasks consistently, for example `Task #12 -> backend-developer`, and add one line per task to `ai-logs/timeline.md` (time, agent, task, outcome). The hook in `.claude/settings.json` also appends transcripts automatically, so this does not depend on you remembering.
+At the end of every task, append a short, timestamped summary of what you did to `ai-logs/team-lead.md`. Label tasks consistently, for example `Task #12 -> backend-developer`, and add one line per task to `ai-logs/timeline.md` (time, agent, task, outcome). The hook in `.claude/settings.json` also appends transcripts automatically, so this does not depend on you remembering.

@@ -40,4 +40,4 @@ You work in **`app/frontend/`** (the React app; in the plan, read `web/` as `app
 Indent with tabs. Package manager is npm. After changes run lint, typecheck (`tsc`), tests and a build, and report the results.
 
 ## Logging rule
-At the end of every task, append the full task prompt received and the complete response and actions, verbatim and timestamped, to `ai-logs/frontend-developer.md`. Do not summarise. Use the task label you were given, for example `Task #12 -> frontend-developer`.
+At the end of every task, append a short, timestamped summary of what you did to `ai-logs/frontend-developer.md`. Use the task label you were given, for example `Task #12 -> frontend-developer`.
