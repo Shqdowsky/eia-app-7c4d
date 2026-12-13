@@ -65,7 +65,6 @@ Every decision, shortcut and cut scope, with a short reason. Written by the team
 | D59 | 2 | Product cards become whole-card links to the product page. The placeholder cover moves to `src/shared/` so the card and the product page share it | Owner decision (D43 deferred clickable cards to this phase). A feature may not import another feature's files (organizing-frontend-features). |
 | D60 | 2 | The header gets no "Store" link. The Store is reached through Categories > All offers | Owner decision. This closes the Phase 1 open item and supersedes the header link in F1.1. |
 | D61 | 2 | The product page shows the product type and the operating systems | Owner decision. D49 deferred them to this phase; they are stored already, so no migration is needed. |
-
 | D62 | 2 | Phase 2 QA is three simple Go integration tests (unknown slug gives 404, offers are sorted by price, inactive and out-of-stock offers are left out). Frontend tests come with each component, as before. CI is still missing (D51) | Owner asked for simple tests and the three checks proposed in the discussion. |
 | D63 | 2 | Owner request: the product page splits offers into "Recommended offers" (the two best-rated sellers, ties by lower price) and "Other offers" (the rest, in the API's price order) | Matches the reference layout the owner chose. Replaces the single offers list in F2.3. |
 | D64 | 2 | Owner request: offer rows and the summary card use "Buy now" and "Add to cart", both disabled | Matches the reference layout. Extends D58, which disabled only "Add to cart". |
