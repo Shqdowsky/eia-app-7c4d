@@ -1,7 +1,6 @@
 import { useRef } from 'react';
 import { Link } from 'react-router';
-import { useGetCartQuery } from '../api/api';
-import { CartLines, CartStatus, EmptyCart } from '../features/cart';
+import { CartLines, CartStatus, EmptyCart, useGetCartQuery } from '../features/cart';
 import { formatPrice } from '../shared';
 
 const PROCEED = 'flex h-9 w-full items-center justify-center bg-accent font-extrabold text-on-accent';

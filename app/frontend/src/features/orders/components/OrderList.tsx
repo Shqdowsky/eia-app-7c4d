@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { METHOD_NAMES, type Order } from '../../../api/orders';
+import { METHOD_NAMES, type Order } from '../api/ordersApi';
 import { formatPrice } from '../../../shared';
 import { formatDate } from '../utils/formatDate';
 

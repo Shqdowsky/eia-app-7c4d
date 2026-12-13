@@ -70,7 +70,19 @@ func run() error {
 		log.Info("deleted old guest carts", "count", removed)
 	}
 
-	router := server.NewRouter(log, pool, catalogHandler, searchHandler, homeHandler, authHandler, cartHandler, ordersHandler, liveHandler, media.Handler(), web.Handler(cfg.WebDir, log))
+	router := server.NewRouter(server.Deps{
+		Logger:   log,
+		DB:       pool,
+		Catalog:  catalogHandler,
+		Suggest:  searchHandler,
+		Home:     homeHandler,
+		Auth:     authHandler,
+		Cart:     cartHandler,
+		Orders:   ordersHandler,
+		Live:     liveHandler,
+		Media:    media.Handler(),
+		Frontend: web.Handler(cfg.WebDir, log),
+	})
 	err = server.Run(ctx, server.NewHTTPServer(cfg.Addr(), router), log)
 	// The server's shutdown does not reach WebSocket connections.
 	hub.Close()

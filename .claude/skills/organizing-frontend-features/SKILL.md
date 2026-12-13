@@ -22,7 +22,16 @@ place to record a new case, not a one-off decision to make again by hand.
 - `src/features` has drifted and needs re-sorting.
 
 Not for `app/shared/` (cross-app constants and design tokens shared with the
-backend) or for `src/api/` (the RTK Query layer) — neither is a "feature".
+backend) or for `src/api/`, which holds only `base.ts`: the shared RTK Query
+`createApi` and its helpers. Neither is a "feature".
+
+## API endpoints
+
+Each feature owns its endpoints in `features/<name>/api/<name>Api.ts`, added to
+the base with `api.injectEndpoints`, next to their types and tests. Endpoints
+and types that several features use (one product, the filter options) live in
+`src/shared/api/`. A component folder that is not a feature keeps its API file
+beside the component (`components/layout/healthApi.ts`).
 
 ## Core pattern
 
@@ -47,9 +56,8 @@ features/store/
   utils/         # formatPrice
 ```
 
-`store` here has no `api/` or `store/` subfolder: it owns no RTK Query
-endpoints or Redux slice of its own (those live in `src/api/`, a separate,
-non-feature layer) — "only what's needed" means dropping subfolders a
+`store` here also has `api/` for its endpoints, but no `store/` subfolder: it
+owns no Redux slice — "only what's needed" means dropping subfolders a
 feature doesn't use, not adding them pre-emptively.
 
 `index.ts` exports exactly what outside code uses, and nothing else:
@@ -114,7 +122,7 @@ src/shared/
   the feature actually imports.
 - **Forgetting the external callers.** After moving a file, `grep` for the
   old relative path across `src/` (e.g. `features/store/useStoreParams`) —
-  pages, other features' tests, and `src/api/*.test.ts` can all hold a stale
+  pages, other features' tests, and `features/*/api/*.test.ts` can all hold a stale
   path.
 - **Verify after every restructure:** `npm run lint`, `npm run typecheck`,
   `npm test`, `npm run build`, all from `app/frontend/`. A pure file move

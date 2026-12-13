@@ -44,3 +44,7 @@ One line per task. Label tasks `Task #N -> agent` so they match the logs.
 | 2026-12-13 | Task #37 | orchestrator | Header orders icon removed at the owner's request, `DECISIONS.md` D126–D128, `api.md` status | done |
 | 2026-12-13 | Task #38 | qa-tester | Phase 6b QA, T6.3 checkout integration tests (3 of 3 pass) and T6.4 two-tab browser run, no bugs | done |
 | 2026-12-13 | Task #39 | orchestrator | Phase 6 close: `api.md` verified, handoff note, README, timeline | done (live check pending) |
+| 2026-12-13 | Task #40 | orchestrator | Phase 7 set up as an owner-led review: `dev.docs/task-*.md` say there are no agent tasks | done |
+| 2026-12-13 | Task #41 | frontend-developer | Owner requests: endpoints moved into feature folders, categories menu scroll fix, cart button on offers, "Added to cart" pop-up, warnings that close, "Instant refunds" removed | done |
+| 2026-12-13 | Task #42 | backend-developer | Owner request: router cleanup (`server.Deps`, grouped `/api` routes) | done |
+| 2026-12-13 | Task #43 | orchestrator | Phase 7 close: `DECISIONS.md` D129–D134, handoff note, README, timeline | done (live check pending) |

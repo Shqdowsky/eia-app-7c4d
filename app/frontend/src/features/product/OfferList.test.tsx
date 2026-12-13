@@ -4,14 +4,16 @@ import { expect, test, vi } from 'vitest';
 import { offer } from '../../test/mockApi';
 import OfferList from './OfferList';
 
-const actions = { busy: false, onBuyNow: () => {} };
+const actions = { busy: false, onBuyNow: () => {}, onAddToCart: () => {} };
 
-test('shows the seller, rating, price, stock and a Buy now button per offer', async () => {
+test('shows the seller, rating, price, stock, Buy now and add to cart per offer', async () => {
 	const onBuyNow = vi.fn();
+	const onAddToCart = vi.fn();
 	render(
 		<OfferList
 			busy={false}
 			onBuyNow={onBuyNow}
+			onAddToCart={onAddToCart}
 			offers={[
 				offer(),
 				offer({ id: 2, seller_name: 'PixelKeys', seller_rating: 4, price_cents: 699, stock_count: 1 }),
@@ -31,6 +33,8 @@ test('shows the seller, rating, price, stock and a Buy now button per offer', as
 
 	await userEvent.click(screen.getAllByRole('button', { name: 'Buy now' })[1]);
 	expect(onBuyNow).toHaveBeenCalledWith(2);
+	await userEvent.click(screen.getByRole('button', { name: 'Add to cart: PixelKeys' }));
+	expect(onAddToCart).toHaveBeenCalledWith(2);
 });
 
 test('puts the two best-rated offers under "Recommended offers" and keeps the rest in API order under "Other offers"', () => {

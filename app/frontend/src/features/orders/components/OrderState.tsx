@@ -1,7 +1,7 @@
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import type { SerializedError } from '@reduxjs/toolkit';
 import { Link } from 'react-router';
-import { isNotFound } from '../../../api/api';
+import { isNotFound } from '../../../api/base';
 
 interface Props {
 	error: FetchBaseQueryError | SerializedError | undefined;

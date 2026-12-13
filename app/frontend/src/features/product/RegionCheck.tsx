@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useGetFiltersQuery } from '../../api/api';
+import { useGetFiltersQuery } from '../../shared';
 import { countryFitsRegion } from './countryFitsRegion';
 
 const DEFAULT_COUNTRY = 'Lithuania';

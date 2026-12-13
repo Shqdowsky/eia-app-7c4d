@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { api } from '../api/api';
+import { api } from '../api/base';
+import { cartApi } from '../features/cart';
+import { ordersApi } from '../features/orders';
+import { authApi } from '../features/auth';
 import { cartItem, mockShop, order } from '../test/mockApi';
 import { makeStore } from './store';
 
@@ -29,9 +32,9 @@ afterEach(() => void vi.useRealTimers());
 async function signedInStore() {
 	const { reads } = mockShop({ items: [cartItem()], orders: [order()] });
 	const store = makeStore();
-	store.dispatch(api.endpoints.getCart.initiate());
-	store.dispatch(api.endpoints.getOrders.initiate());
-	store.dispatch(api.endpoints.getMe.initiate());
+	store.dispatch(cartApi.endpoints.getCart.initiate());
+	store.dispatch(ordersApi.endpoints.getOrders.initiate());
+	store.dispatch(authApi.endpoints.getMe.initiate());
 	await expect.poll(() => FakeSocket.all.length).toBe(1);
 	const count = (path: string) => reads.filter((read) => read === path).length;
 	await expect.poll(() => [count('/api/cart'), count('/api/orders')]).toEqual([1, 1]);
@@ -44,7 +47,7 @@ async function signedInStore() {
 test('a signed-out visitor gets no socket', async () => {
 	mockShop({ signedIn: false });
 	const store = makeStore();
-	await store.dispatch(api.endpoints.getMe.initiate());
+	await store.dispatch(authApi.endpoints.getMe.initiate());
 	expect(FakeSocket.all).toHaveLength(0);
 });
 
@@ -90,7 +93,7 @@ test('log out closes the socket for good', async () => {
 	// A reconnect is waiting when the user logs out.
 	FakeSocket.all[0].onclose!();
 
-	await store.dispatch(api.endpoints.logout.initiate());
+	await store.dispatch(authApi.endpoints.logout.initiate());
 	await vi.advanceTimersByTimeAsync(60_000);
 
 	expect(FakeSocket.all).toHaveLength(1);
@@ -98,7 +101,7 @@ test('log out closes the socket for good', async () => {
 
 test('log out closes an open socket', async () => {
 	const { store } = await signedInStore();
-	await store.dispatch(api.endpoints.logout.initiate());
+	await store.dispatch(authApi.endpoints.logout.initiate());
 	expect(FakeSocket.all[0].closed).toBe(true);
 	expect(FakeSocket.all).toHaveLength(1);
 });

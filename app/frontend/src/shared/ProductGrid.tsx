@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { ProductList } from '../api/catalog';
+import type { ProductList } from './api/catalogApi';
 import ProductCard from './ProductCard';
 
 const GRID = 'grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4 lg:grid-cols-4';

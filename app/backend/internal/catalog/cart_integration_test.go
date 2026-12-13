@@ -43,7 +43,19 @@ func cartAPI(t *testing.T) (call, *pgxpool.Pool) {
 	cartHandler := cart.NewHandler(cart.NewService(cart.NewRepository(pool), realtime.NewHub()), authService, logger, false)
 	authHandler := auth.NewHandler(authService, logger, false, cartHandler.MergeOnSignIn)
 	ordersHandler := orders.NewHandler(orders.NewService(orders.NewRepository(pool), payment.Simulated{}, realtime.NewHub()), auth.UserID, logger)
-	router := server.NewRouter(logger, fakePinger{}, NewHandler(nil, logger), fakeSearch{}, fakeHome{}, authHandler, cartHandler, ordersHandler, http.NotFoundHandler(), http.NotFoundHandler(), http.NotFoundHandler())
+	router := server.NewRouter(server.Deps{
+		Logger:   logger,
+		DB:       fakePinger{},
+		Catalog:  NewHandler(nil, logger),
+		Suggest:  fakeSearch{},
+		Home:     fakeHome{},
+		Auth:     authHandler,
+		Cart:     cartHandler,
+		Orders:   ordersHandler,
+		Live:     http.NotFoundHandler(),
+		Media:    http.NotFoundHandler(),
+		Frontend: http.NotFoundHandler(),
+	})
 
 	return func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

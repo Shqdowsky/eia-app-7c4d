@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useGetHomeGenresQuery } from '../../api/api';
+import { useGetHomeGenresQuery } from './api/homeApi';
 import HomeBlock from './HomeBlock';
 import { GenericGenreIcon, genreIcons } from './icons/genreIcons';
 import Section, { outlineButtonClass } from './Section';

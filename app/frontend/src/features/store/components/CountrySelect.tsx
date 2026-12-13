@@ -1,5 +1,4 @@
-import type { FilterValue } from '../../../api/catalog';
-import { Chevron } from '../../../shared';
+import { Chevron, type FilterValue } from '../../../shared';
 import FilterBlock from './FilterBlock';
 
 interface Props {

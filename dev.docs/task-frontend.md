@@ -13,6 +13,10 @@ General rules for every task:
 - Until the backend endpoints exist (B6.6 to B6.8), mock `fetch` and the socket in tests.
 - Feature folders follow the `organizing-frontend-features` skill: outside code imports a feature only through its `index.ts`, and a feature never imports another feature's files. Code used by two features goes to `src/shared/`.
 
+## Phase 7: Styling, hardening, delivery
+
+**No frontend tasks.** The owner checks everything and makes the changes themselves. The frontend-developer starts no Phase 7 work; if the owner asks for one specific change, do only that, under the general rules above. The Phase 6 tasks below are done.
+
 ## Phase 6b: Payment, keys, orders, live updates
 
 Contract: `dev.docs/api.md` (the "Checkout, orders and live updates" section). Decisions D109, D116 and D120–D125 apply. The cart page is `/checkout`, the payment page `/payment`.

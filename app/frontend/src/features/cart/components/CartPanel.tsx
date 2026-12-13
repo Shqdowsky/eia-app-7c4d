@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { useGetCartQuery } from '../../../api/api';
+import { useGetCartQuery } from '../api/cartApi';
 import { formatPrice } from '../../../shared';
 import CartLines from './CartLines';
 import CartStatus from './CartStatus';

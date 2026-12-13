@@ -1,74 +1,110 @@
-﻿# eia-app-7c4d: Phase 6, Cart, checkout and key delivery
+﻿# eia-app-7c4d
 
-Branch `feature/phase-6-cart-checkout`. A game-key marketplace in Eneba's style (Go API, React app, PostgreSQL). Live: https://eia-app-7c4d.onrender.com/
+A game-key marketplace demo in Eneba's style: a Go API, a React app and PostgreSQL. Live: https://eia-app-7c4d.onrender.com/
 
-Phase 6 adds buying. Phase 5 (accounts) is closed: [docs/phase-notes/phase-5-auth.md](docs/phase-notes/phase-5-auth.md).
+**Payment is simulated.** No money moves, no card details are entered, and every key is a made-up `DEMO-` key. This is a student project and is not connected to Eneba.
 
-**Goal:** a signed-in user can buy a game from start to finish and see the key later in their orders.
+## What it does
 
-**Status:** closed, see [docs/phase-notes/phase-6-cart-checkout.md](docs/phase-notes/phase-6-cart-checkout.md). CI is still missing (D51), and the live site is not checked yet.
+- **Browse:** a homepage built from API blocks, a store with filters and sorting, typo-tolerant search with suggestions, and product pages that compare sellers.
+- **Accounts:** register and sign in with email and password.
+- **Cart:** kept on the server for guests and accounts; a guest's cart moves into the account at sign-in.
+- **Buying:** a simulated payment (a test card that succeeds or is declined, PayPal, bank transfer), then the keys and the order history.
+- **Live updates:** the cart and orders in other tabs update over a WebSocket.
 
-**Payment is simulated.** No money moves, no card details are entered, and every key is a made-up `DEMO-` key.
+## Architecture
 
-## Sign-in secret
+One Go server serves the API, the WebSocket and the built React app from a single origin.
 
-The server does not start without `JWT_SECRET` (at least 32 bytes), which signs the sign-in cookie. Generate one with:
+```mermaid
+flowchart LR
+	B["Browser: React, Redux Toolkit, RTK Query"]
+	subgraph S["Go server (chi)"]
+		A["JSON API /api/*"]
+		W["WebSocket /ws"]
+		F["Built frontend and banner images"]
+	end
+	D[("PostgreSQL")]
+	B -->|"HTTP, sign-in cookie"| A
+	B --- W
+	B -->|"HTTP"| F
+	A --> D
+	A -->|"invalidation events after a commit"| W
+```
+
+| Folder | What is in it |
+|---|---|
+| `app/backend` | Go server and seed command; one package per domain under `internal/` |
+| `app/frontend` | React, TypeScript, Tailwind; one folder per feature under `src/features/` |
+| `app/shared` | Constants and design tokens used by both |
+| `api/openapi.yaml` | API contract; summary in [dev.docs/api.md](dev.docs/api.md) |
+| `build/package` | Dockerfile (Render, with a Neon database) |
+
+## Run it locally
+
+You need Go 1.27.5, Node 22.13 or newer and PostgreSQL (tested with 16) with the `pg_trgm` extension available.
+
+1. Create an empty database.
+2. Create `.env` in the repository root. Never commit it.
 
 ```
-openssl rand -base64 48
+DATABASE_URL=postgres://USER:PASSWORD@localhost:5432/DBNAME
+JWT_SECRET=at-least-32-random-bytes
 ```
 
-Put it in `.env` as `JWT_SECRET=...` for local development, and set it in the environment of the live site. Never commit it.
+`openssl rand -base64 48` makes a suitable secret. Optional: `PORT` (default 8080) and `MEDIA_BASE_URL` (put in front of image paths).
 
-## What was built
+3. Fill the database and start the server. Migrations run by themselves.
 
-- **Cart:** kept on the server for guests and accounts; a guest's cart moves into the account at sign-in (D110–D112).
-- **Checkout:** the cart page at `/checkout` and the payment page at `/payment`, with a test card that succeeds or is declined, PayPal and bank transfer (D120, D122).
-- **Keys:** created in advance, one per unit of stock (D121).
-- **Orders:** "My orders" in the account menu, an order page and "Get your product" with the keys (D123, D125, D126).
-- **Live updates:** the cart and orders in other tabs update over a WebSocket (D124).
+```
+cd app/backend
+go run ./cmd/seed
+go run ./cmd/server
+```
 
-The endpoints are in [dev.docs/api.md](dev.docs/api.md).
+`go run ./cmd/seed -reset` replaces the catalog.
 
-## Tasks
+4. In a second terminal, start the frontend and open the address it prints (usually http://localhost:5173).
 
-Task details are in `dev.docs/`. Results are reported in `status/`.
+```
+cd app/frontend
+npm ci
+npm run dev
+```
 
-### Backend ([task-backend.md](dev.docs/task-backend.md))
+To serve everything from the Go server instead, run `npm run build` and open http://localhost:8080.
 
-| Task | What | Status |
-|---|---|---|
-| B6.1 | Migration `0007`: carts | done |
-| B6.2 | `internal/cart` and its endpoints | done |
-| B6.3 | Merge at sign-in, guest cart cleanup | done |
-| B6.4 | Cart tests | done |
-| B6.5 | Migration `0009`: orders | done |
-| B6.6 | Simulated payment and checkout | done |
-| B6.7 | Reading orders | done |
-| B6.8 | Live updates (`/ws`) | done |
-| B6.9 | Checkout, order and socket tests | done |
+### Trying a purchase
 
-### Frontend ([task-frontend.md](dev.docs/task-frontend.md))
+There is no seeded test account: register your own with any made-up email. On the payment page, choose the card method and then the succeeding or the declined test card.
 
-| Task | What | Status |
-|---|---|---|
-| F6.1 | Cart endpoints and state | done |
-| F6.2 | Header cart | done |
-| F6.3 | "Add to cart" and "Buy now" | done |
-| F6.4 | Cart page | done |
-| F6.5 | Payment page | done |
-| F6.6 | Checkout and order endpoints | done |
-| F6.7 | Paying | done |
-| F6.8 | "Get your product" page | done |
-| F6.9 | Orders list | done |
-| F6.10 | Live updates | done |
-| F6.11 | Order page | done |
+## Tests
 
-### Tester ([task-tester.md](dev.docs/task-tester.md))
+```
+cd app/backend
+go test -p 1 ./...
 
-| Task | What | Status |
-|---|---|---|
-| T6.1 | Cart integration tests | done |
-| T6.2 | One browser run, cart to payment page | done |
-| T6.3 | Checkout integration tests | done |
-| T6.4 | One browser run, buying in two tabs | done |
+cd app/frontend
+npm run lint
+npm run typecheck
+npm test
+```
+
+Database tests are skipped unless `TEST_DATABASE_URL` is set in the shell. Use a database you do not mind changing.
+
+## Known limitations
+
+- Payments and keys are simulated.
+- There is no CI pipeline (D51).
+- Signing out does not invalidate a copied sign-in token; it expires after 24 hours (D7).
+- The sign-in attempt limit can probably be bypassed on the live site (D106). The cart endpoints have no rate limit (D117).
+- Live updates work for one server instance only (D127).
+- The order list is not paginated (D123).
+- Cart warnings close after 2 seconds, which is short for some readers (D131).
+- On free hosting the first request after a quiet period is slow and can fail once (D25).
+- The branding, layout and some wording copy Eneba's, for this demo only (D26).
+- Not checked in Firefox, Safari or with a screen reader.
+
+## How it was built
+
+In phases, with AI agents and the owner's review. Choices and shortcuts are in [DECISIONS.md](DECISIONS.md), phase handoff notes in [docs/phase-notes/](docs/phase-notes/), task briefs in `dev.docs/`, results in `status/` and agent logs in [ai-logs/](ai-logs/).

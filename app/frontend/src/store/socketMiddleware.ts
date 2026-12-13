@@ -1,5 +1,6 @@
 import type { Middleware } from '@reduxjs/toolkit';
-import { api } from '../api/api';
+import { api } from '../api/base';
+import { authApi } from '../features/auth';
 import { events } from '../shared/constants';
 
 const FIRST_DELAY = 1000;
@@ -7,7 +8,7 @@ const MAX_DELAY = 30_000;
 
 // Keeps a socket to /ws open while signed in. Messages only say what to read again.
 export const socketMiddleware: Middleware = (store) => {
-	const selectMe = api.endpoints.getMe.select();
+	const selectMe = authApi.endpoints.getMe.select();
 	let wanted = false;
 	let socket: WebSocket | null = null;
 	let retry: ReturnType<typeof setTimeout> | undefined;

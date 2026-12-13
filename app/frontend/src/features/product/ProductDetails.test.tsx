@@ -25,16 +25,11 @@ test('skips empty badges, and shows only the product type when there is no opera
 	expect(screen.getByText('Game')).toBeInTheDocument();
 });
 
-test('shows the digital-key and instant-refunds information', () => {
+test('shows the digital-key information', () => {
 	mockApi();
 	renderWithStore(<ProductDetails product={productDetail()} />);
 	expect(screen.getByText('Digital key')).toBeInTheDocument();
-	expect(screen.getByText(/This is a digital edition of the product \(CD-KEY\)/)).toBeInTheDocument();
-	expect(screen.getByText('Instant refunds')).toBeInTheDocument();
-	expect(
-		screen.getByText(/get an instant refund for unviewed keys, under the Vendor's refund terms/),
-	).toBeInTheDocument();
-});
+	expect(screen.getByText(/This is a digital edition of the product \(CD-KEY\)/)).toBeInTheDocument();});
 
 test('shows the region restriction check, with a country selector, for a non-Global region', async () => {
 	mockApi();

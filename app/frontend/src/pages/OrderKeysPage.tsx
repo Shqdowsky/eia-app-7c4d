@@ -1,6 +1,5 @@
 import { Link, useParams } from 'react-router';
-import { useGetOrderQuery } from '../api/api';
-import { KeyCard, OrderState } from '../features/orders';
+import { KeyCard, OrderState, useGetOrderQuery } from '../features/orders';
 
 export default function OrderKeysPage() {
 	const { id = '' } = useParams();

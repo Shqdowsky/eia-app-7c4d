@@ -1,6 +1,12 @@
 import { useEffect } from 'react';
-import { useGetProductsQuery } from '../api/api';
-import { ActiveFilters, FilterSidebar, NoMatch, SortSelect, useStoreParams } from '../features/store';
+import {
+	ActiveFilters,
+	FilterSidebar,
+	NoMatch,
+	SortSelect,
+	useStoreParams,
+	useGetProductsQuery,
+} from '../features/store';
 import { Pagination, ProductGrid } from '../shared';
 
 export default function StorePage() {
