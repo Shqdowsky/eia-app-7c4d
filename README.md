@@ -16,22 +16,6 @@ A game-key marketplace demo in Eneba's style: a Go API, a React app and PostgreS
 
 One Go server serves the API, the WebSocket and the built React app from a single origin.
 
-```mermaid
-flowchart LR
-	B["Browser: React, Redux Toolkit, RTK Query"]
-	subgraph S["Go server (chi)"]
-		A["JSON API /api/*"]
-		W["WebSocket /ws"]
-		F["Built frontend and banner images"]
-	end
-	D[("PostgreSQL")]
-	B -->|"HTTP, sign-in cookie"| A
-	B --- W
-	B -->|"HTTP"| F
-	A --> D
-	A -->|"invalidation events after a commit"| W
-```
-
 | Folder | What is in it |
 |---|---|
 | `app/backend` | Go server and seed command; one package per domain under `internal/` |
@@ -89,21 +73,6 @@ npm run lint
 npm run typecheck
 npm test
 ```
-
-Database tests are skipped unless `TEST_DATABASE_URL` is set in the shell. Use a database you do not mind changing.
-
-## Known limitations
-
-- Payments and keys are simulated.
-- There is no CI pipeline (D51).
-- Signing out does not invalidate a copied sign-in token; it expires after 24 hours (D7).
-- The sign-in attempt limit can probably be bypassed on the live site (D106). The cart endpoints have no rate limit (D117).
-- Live updates work for one server instance only (D127).
-- The order list is not paginated (D123).
-- Cart warnings close after 2 seconds, which is short for some readers (D131).
-- On free hosting the first request after a quiet period is slow and can fail once (D25).
-- The branding, layout and some wording copy Eneba's, for this demo only (D26).
-- Not checked in Firefox, Safari or with a screen reader.
 
 ## How it was built
 
