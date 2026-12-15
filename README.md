@@ -69,18 +69,6 @@ Database tests are skipped unless `TEST_DATABASE_URL` is set in the shell. Use a
 
 Details are in [dev.docs/api.md](dev.docs/api.md).
 
-## Known limitations
-
-- Payments and keys are simulated.
-- There is no CI pipeline.
-- Signing out does not invalidate a copied sign-in token. It expires after 24 hours.
-- The sign-in attempt limit can probably be bypassed on the live site, and the cart endpoints have no rate limit.
-- Live updates work with one server instance only.
-- The order list is not paginated.
-- Cart warnings close after 2 seconds, which is short for some readers.
-- The branding, layout and some wording copy Eneba's, for this demo only.
-- Not checked in Firefox, Safari or with a screen reader.
-
 ## How it was built
 
 The project was built in phases with AI agents, directed and reviewed by the owner.
